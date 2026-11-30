@@ -75,6 +75,7 @@ Run `npm run typecheck && npm test` before you finish any change, and `npm run t
 | `scripts/export-notes.mjs` | Kept items to Markdown notes |
 | `scripts/set-webhook.mjs` | `npm run webhook`: points the Telegram bot at the site, with the secret and `callback_query` |
 | `SETUP-WITH-AN-AGENT.md` | Step-by-step Vercel setup written for a coding agent; keep it true when setup changes |
+| `docs/configuration.md` | Every optional setting, the AI provider table and switching providers; the README links to it |
 | `lib/auth.ts`, `lib/session.ts`, `proxy.ts` | Password gate and session cookie (signed for one user id); `requireUser()` loads the user |
 | `app/page.tsx`, `app/item/[id]/page.tsx` | Inbox and item page (server components) |
 | `app/s/[token]/` | Public share page and its image route; no sign-in, the random token is the key |
@@ -167,7 +168,7 @@ Behavior:
 - Settings read through `lib/config.ts` that a user can also set (time zone, digest day, expiry days, daily
   pick) take the user (`expireDays(user)`, `timeZone(user.timezone)`); the `SIFT_...` value is the default.
 - Settings are read through `lib/config.ts`, never `process.env` directly in features. A new optional
-  feature gets a setting there, a line on the Settings page, a row in the README table and `.env.example`.
+  feature gets a setting there, a line on the Settings page, a row in the table in `docs/configuration.md` and `.env.example`.
 - Only Telegram, the database and one AI provider are required. Everything else must work, or step aside
   quietly, when its setting is off or its key is missing.
 - Embeddings are stored in an unsized `vector` column with `embed_model` ("provider:model"). Compare a query

@@ -76,7 +76,7 @@ Vercel only. The morning run and the weekly digest use Vercel Schedules, which t
    - **Their time zone**, as an IANA name such as `Europe/London` or `America/New_York`. Morning messages
      arrive at 09:00 there. Check it: `node -e "new Intl.DateTimeFormat('en',{timeZone:process.argv[1]})" '<zone>'`
      must print nothing.
-   - **The AI provider.** Explain the choice in a few lines (the README's table has the details):
+   - **The AI provider.** Explain the choice in a few lines (`docs/configuration.md` has the details):
      - **Vercel AI Gateway** (`gateway`, the default): no key to create; billed through their Vercel account.
        The free allowance is small and limited to some models. Reading screenshots needs paid credit.
      - **OpenAI** (`openai`): their own key; summaries, screenshots, search by meaning and voice all work.
@@ -222,7 +222,7 @@ Tell the person, in this order:
 3. **Sign in**, press **Connect Telegram** on the inbox page, and press Start in the chat that opens. Until
    then the bot ignores them; that is on purpose.
 4. **Send the bot any link.** A summary arrives in about a minute, and the item appears on the site.
-5. **Settings** (link at the bottom of the inbox) shows what is on and which key is missing. The README lists
+5. **Settings** (link at the bottom of the inbox) shows what is on and which key is missing. `docs/configuration.md` lists
    the optional features (video transcripts, search by meaning, voice).
 
 Then check, and report anything that is not right:

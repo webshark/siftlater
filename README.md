@@ -1,10 +1,31 @@
-# SiftLater
+<p align="center">
+  <img src="brand/sift-logo-640.png" width="88" alt="">
+</p>
 
-A private place for the things you want to read or watch later. Send a link or a screenshot to the Telegram bot; SiftLater summarizes it, sorts it into a topic, and shows it on a site you can open from your phone or desktop.
+<h1 align="center">SiftLater</h1>
 
-## Set it up with an AI agent
+<p align="center"><b>A self-hosted read-later inbox you fill from Telegram, summarized by AI.</b></p>
 
-Paste this into Claude Code, Codex, Cursor or another coding agent:
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/webshark/siftlater" alt="License: AGPL-3.0"></a>
+  <a href="https://github.com/webshark/siftlater/commits/main"><img src="https://img.shields.io/github/last-commit/webshark/siftlater" alt="Last commit"></a>
+</p>
+
+<p align="center">
+  <a href="https://siftlater.com"><img src="docs/media/demo.gif" width="800" alt="A YouTube link is sent to the SiftLater bot in Telegram; SiftLater summarizes it and files it under Design on the inbox page."></a>
+  <br>
+  <sub>The 43-second film is on <a href="https://siftlater.com">siftlater.com</a>.</sub>
+</p>
+
+Send a link or a screenshot to your Telegram bot. SiftLater reads it, summarizes it in its own language, files
+it under a topic and lists it on a private site you open from your phone or desktop. Each morning it picks what
+is worth your time, and what you never open is archived after a last call. It runs on your own Vercel account,
+with the AI provider you choose.
+
+## Quick start
+
+You need a Telegram bot, a database and an AI key, so it takes longer than 30 seconds. A coding agent does the
+rest. Paste this into Claude Code, Codex, Cursor or another coding agent:
 
 ```text
 Set up SiftLater for me on Vercel: clone https://github.com/webshark/siftlater and follow
@@ -16,7 +37,22 @@ connects your bot. You do the parts only a person can: signing in to Vercel, cre
 pasting your AI key, and anything that costs money. It runs on Vercel's free plan. To do it by hand, see
 [Setup](#setup).
 
-## Everyday use
+## What it does
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/telegram.jpg" alt="A link sent to the bot, and the card it sends back with Keep, Later, Done and Drop buttons."><br><b>Save from Telegram.</b> Send a link or a screenshot. Words next to the link become your note.</td>
+    <td width="50%"><img src="docs/media/inbox.jpg" alt="The inbox page with topic chips and item cards."><br><b>Sorted by topic.</b> A private site, searchable by words and by meaning.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/languages.jpg" alt="A Hebrew video and a Spanish recipe, each summarized in its own language."><br><b>In its own language.</b> Each item is summarized in the language it was written in.</td>
+    <td><img src="docs/media/one-tap.jpg" alt="A saved card in Telegram marked Kept."><br><b>One tap.</b> Keep, Later, Done or Drop, from the chat.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/ask.jpg" alt="A question to the bot and its answer, which links the saved item."><br><b>Ask what you saved.</b> A plain question gets an answer from your items.</td>
+    <td><img src="docs/media/morning.jpg" alt="The morning message at 09:00 with today's pick."><br><b>A pick every morning.</b> 1 to 3 items at 09:00, and a last call for the rest.</td>
+  </tr>
+</table>
 
 - **Save:** send a link or screenshot to the bot. Words next to the link become your note. It is summarized in its own language.
 - **Decide from the chat:** every card has Keep, Later, Done and Drop buttons, plus Listen and Share. `/next` goes through what is waiting.
@@ -26,7 +62,31 @@ pasting your AI key, and anything that costs money. It runs on Vercel's free pla
 - **Sunday:** a digest of what is waiting, most relevant first, and one kept item brought back. `/digest` sends it now.
 - **Play it here:** videos, posts and audio from YouTube, TikTok, Instagram, X, Vimeo, Spotify and a few more play on the item page after one tap.
 - **Site:** New, Viewed, Keep, Archive and Everything tabs; search by words and by meaning; public share links per item, with the summary, takeaways and, for videos, the transcript (the Shared chip lists them); add it to your phone's home screen to open it like an app.
+- **Your notes:** load a folder of Markdown notes, and each item says how it connects to your work.
 - **Export:** Settings has two downloads of everything you saved: a JSON file with all the text (summaries, notes, full text) and a CSV for a spreadsheet. Pictures are not included.
+
+## Why I built this
+
+I saved far more links than I ever opened. They piled up in bookmarks, open tabs and a chat with myself, and
+the pile got too long to be useful. I wanted one place that reads a link the moment I send it, so I can decide
+in a few seconds whether it is worth my time, and that lets the things I never open leave quietly instead of
+piling up. It had to run on my own server with the AI model I picked, so it is open source.
+
+## Setup
+
+<img src="docs/media/your-server.jpg" width="640" alt="Your server, your AI model: pick a provider with SIFT_AI, migrate, deploy.">
+
+Three things are required; everything else is optional and can be turned on later.
+
+1. **A database.** Neon Postgres (free plan is enough). On Vercel, add it from the Marketplace and `DATABASE_URL` is set for you. Then run `npm run db:migrate`. When updating SiftLater, run it again **before** deploying the new version: new code can need new columns. Updating from a version without users (before every item had a `user_id`): run `npm run db:migrate -- --before-deploy`, deploy, then `npm run db:migrate` once more, and sign in again (older sign-in cookies stop working).
+2. **A Telegram bot.** Create one with @BotFather, then set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, a random `TELEGRAM_WEBHOOK_SECRET` and a random `TELEGRAM_LINK_CODE` (24+ characters). Point the bot at the site with `npm run webhook -- https://your-site` (it registers the webhook with the secret and the updates the bot needs), sign in to the site, and press **Connect Telegram**.
+3. **An AI model.** Pick one provider with `SIFT_AI` and give it its key: the gateway (the default, no key needed on Vercel), OpenAI, Anthropic, OpenRouter or Ollama.
+
+Plus `SIFT_PASSWORD` (12+ random characters) and `SESSION_SECRET` (32+). `.env.example` lists every setting. The site's **Settings** page (link at the bottom of the inbox) shows what is on, what is off, and which key is missing.
+
+[Configuration](docs/configuration.md) has the rest: what each AI provider can do, switching providers, the
+optional features (transcripts, search, Listen, sharing, expiry, the morning pick, the digest, the time zone) and
+loading your notes.
 
 ## Commands
 
@@ -42,70 +102,6 @@ npm run export-notes -- "/path/to/folder"         # write every kept item as a M
 npm run webhook -- https://your-site.vercel.app    # point your Telegram bot at the site
 ```
 
-## Setup
-
-Three things are required; everything else is optional and can be turned on later.
-
-1. **A database.** Neon Postgres (free plan is enough). On Vercel, add it from the Marketplace and `DATABASE_URL` is set for you. Then run `npm run db:migrate`. When updating SiftLater, run it again **before** deploying the new version: new code can need new columns. Updating from a version without users (before every item had a `user_id`): run `npm run db:migrate -- --before-deploy`, deploy, then `npm run db:migrate` once more, and sign in again (older sign-in cookies stop working).
-2. **A Telegram bot.** Create one with @BotFather, then set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, a random `TELEGRAM_WEBHOOK_SECRET` and a random `TELEGRAM_LINK_CODE` (24+ characters). Point the bot at the site with `npm run webhook -- https://your-site` (it registers the webhook with the secret and the updates the bot needs), sign in to the site, and press **Connect Telegram**.
-3. **An AI model.** Pick one provider with `SIFT_AI` (below) and give it its key.
-
-Plus `SIFT_PASSWORD` (12+ random characters) and `SESSION_SECRET` (32+). `.env.example` lists every setting. The site's **Settings** page (link at the bottom of the inbox) shows what is on, what is off, and which key is missing.
-
-### AI provider
-
-| `SIFT_AI` | Key | Default model | Summaries | Screenshots | Search by meaning | Listen in Telegram |
-|---|---|---|---|---|---|---|
-| `gateway` (default) | none on Vercel (uses the project's credentials) | `openai/gpt-6-luna` | yes | paid plan | yes | yes |
-| `openai` | `OPENAI_API_KEY` | `gpt-6-luna` | yes | yes | yes | yes |
-| `anthropic` | `ANTHROPIC_API_KEY` | `claude-haiku-5-5` | yes | yes | no | no |
-| `openrouter` | `OPENROUTER_API_KEY` | `openai/gpt-6-luna` | yes | with a vision model | yes | no |
-| `ollama` | `OLLAMA_URL` (default `http://localhost:11434`) | `qwen3:8b` | yes; quality depends on the model's size | with a vision model | yes | no |
-
-Search and Listen can use a different provider from summaries: `SIFT_EMBED_AI` / `SIFT_EMBED_MODEL` and `SIFT_SPEECH_AI` / `SIFT_SPEECH_MODEL`. For example, Anthropic for summaries plus an OpenAI key for search and Listen. Where no provider can do a job, it is simply off: search matches words only, and Listen on the site uses the device's own voice.
-
-Tested for real so far: the gateway, OpenAI and Ollama. The Anthropic and OpenRouter paths follow those providers' official packages but have not been run with a live key.
-
-#### Switching providers
-
-1. **Set the provider and its key.** In the Vercel project's environment variables (or `.env.local` for local runs), set `SIFT_AI` and that provider's key from the table.
-2. **Fix the model name.** Model names are not the same across providers: the gateway and OpenRouter use `openai/gpt-6-luna`, OpenAI itself uses `gpt-6-luna`, Anthropic uses `claude-haiku-5-5`, Ollama uses names like `qwen3:8b`. If `SIFT_MODEL` still holds the old provider's name, every summary fails. Either set it to a name the new provider knows, or remove it to use the default in the table. The same goes for `SIFT_EMBED_MODEL` and `SIFT_SPEECH_MODEL` if you set them.
-3. **Decide about search and Listen.** If the new provider cannot do them (see the table), either accept that they turn off, or point `SIFT_EMBED_AI` / `SIFT_SPEECH_AI` at a provider that can and add its key.
-4. **Redeploy**, then open **Settings** on the site: it shows the provider and model now in use for each job, and names any key that is missing.
-5. **Send the bot a link** to confirm a save goes through.
-
-Nothing already saved is lost or changed by a switch. Two things adjust by themselves afterwards:
-
-- **Search by meaning.** Each stored vector remembers the model that made it, and vectors from different models are never compared. After a change of embedding model, older items are found by words only until the morning run has re-made their vectors (50 items a day).
-- **The match floor.** Embedding models score on different scales. The default floor suits the three default models (`0.35` for the gateway's, `0.2` for OpenAI's `text-embedding-3`, `0.55` for Ollama's `nomic-embed-text`); with any other model, set `SIFT_SEARCH_CUTOFF` by hand if searches return noise or miss obvious matches.
-
-On the gateway only: if the account has no credits and the chosen model is refused, SiftLater falls back to a free model so saves keep working. Other providers have no such fallback; a refused call fails the save, and the item shows a Retry button.
-
-If your shell already exports a key such as `OPENAI_API_KEY`, that value wins over the one in `.env.local` for local runs (`npm run ...`, the dev server). An old key there makes every local AI call fail with "Incorrect API key"; remove or update the export. Vercel is not affected.
-
-Ollama runs on your own machine. A SiftLater hosted on Vercel can reach it only at a public address (for example through a tunnel); otherwise run SiftLater on the same machine. Pull the models first, for example `ollama pull qwen3:8b` and `ollama pull nomic-embed-text`.
-
-### Optional features
-
-| Setting | Values | Default | Notes |
-|---|---|---|---|
-| `SIFT_TRANSCRIBE` | `off`, `ask`, `auto` | `ask` | Video transcripts. `ask` fetches subtitles automatically and asks in Telegram before paying for audio |
-| `SIFT_TRANSCRIPT_PROVIDER` | `treg`, `scrapecreators` | whichever key is set | `TREG_TOKEN` or `SCRAPECREATORS_API_KEY`. No key means transcripts are off. Audio for TikToks without subtitles, and a second YouTube source, need treg |
-| `SIFT_SEARCH_MEANING` | `on`, `off` | `on` | Off: word search only, no embedding calls |
-| `SIFT_SEARCH_CUTOFF` | between 0 and 1 | `0.35` (`0.2` for OpenAI's `text-embedding-3`, `0.55` for `nomic-embed-text`) | How close a meaning match must be. Models score on different scales; set it by hand for models other than the two defaults |
-| `SIFT_LISTEN` | `on`, `off` | `on` | The paid voice in Telegram. The site's Listen button is free and always there |
-| `SIFT_SHARING` | `on`, `off` | `on` | Off: no share links, and every existing link stops working |
-| `SIFT_EXPIRE_DAYS` | days, `0` | `21` | Unopened items are archived after this, with a warning first. `0` turns it off |
-| `SIFT_DAILY_PICK` | `on`, `off` | `on` | The morning pick of 1 to 3 items |
-| `SIFT_DIGEST_DAY` | a weekday, `off` | `sunday` | The weekly digest |
-| `SIFT_TIMEZONE` | IANA name | `UTC` | For the 09:00 runs and snooze dates. Like every setting on Vercel, a change applies from the next deploy |
-| `SITE_URL` | address | the Vercel production address | Used in bot links |
-| `GITHUB_TOKEN` | token | none | Higher GitHub API limits for repo links |
-
-### Your notes (optional)
-
-`npm run import-notes -- "/path/to/notes"` loads any folder of Markdown files (an Obsidian vault folder, Logseq, a plain folder). With notes, each item gets a "connects to your work" section and a 1 to 5 score; without, those simply do not appear. `npm run export-notes -- "/path/to/folder"` writes kept items back as Markdown notes.
-
 ## Security
 
 SiftLater is for one person, but it runs on the public internet: the site has a public address and Telegram must be able to reach the webhook. So the sign-in protections matter even with a single user.
@@ -117,6 +113,8 @@ SiftLater is for one person, but it runs on the public internet: the site has a 
 - **Keep it updated.** Pull new versions and run `npm run db:migrate` before deploying. `.github/dependabot.yml` asks GitHub to propose dependency updates each week.
 - **Keys stay in the environment.** The Settings page shows which keys are set, never their values. Do not commit `.env.local`.
 
+Found a security problem? [SECURITY.md](SECURITY.md) says how to report it privately.
+
 ## How it fits together
 
 - `app/api/telegram/route.ts` receives bot messages; `lib/bot.ts` decides what to do with them.
@@ -126,3 +124,29 @@ SiftLater is for one person, but it runs on the public internet: the site has a 
 - `app/api/daily/route.ts`, `app/api/digest/route.ts` plus `vercel.ts` run the morning job and the weekly digest.
 
 See `AGENTS.md` for the architecture, the rules the code relies on, and the gotchas.
+
+## Contributing
+
+Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how to run it and what a change needs.
+
+## What's next
+
+Ideas written up but not built yet:
+
+- **WhatsApp** as a second way to send links. [The plan](docs/whatsapp-plan.md).
+- **Email**: forward a link from your own address. [The plan](docs/email-plan.md); not decided yet.
+
+## Alternatives
+
+If SiftLater is not the right fit, these are open source and self-hosted too:
+[Wallabag](https://github.com/wallabag/wallabag) (a mature read-later app),
+[Karakeep](https://github.com/karakeep-app/karakeep) (bookmarks with AI tags),
+[Linkwarden](https://github.com/linkwarden/linkwarden) (bookmarks with page archives) and
+[Readeck](https://codeberg.org/readeck/readeck) (a light read-later server).
+
+## License
+
+[AGPL-3.0](LICENSE). You can run, change and host it. If you offer a changed version to other people over a
+network, you must share your changes under the same license.
+
+<p align="center"><sub>Made with ♥ by <a href="https://x.com/webshark">Webshark</a></sub></p>
