@@ -28,7 +28,7 @@ beforeEach(async () => {
   await sql`truncate notes`;
   await sql`truncate login_attempts`;
   await sql`delete from users where id <> ${U}`;
-  await sql`update users set status = 'active', tg_chat_id = null, tg_link_code = null, sessions_after = null where id = ${U}`;
+  await sql`update users set status = 'active', tg_chat_id = null, tg_link_code = null, sessions_after = null, timezone = null where id = ${U}`;
 });
 
 /** A ready item of user `uid`; `set` is raw SQL for the fields a test cares about. */
@@ -357,6 +357,31 @@ test('signing out is remembered per user', async () => {
   await endSessions(U, 1_800_000_000_123);
   assert.equal((await getUser(U))!.sessions_after, 1_800_000_000_123);
   assert.equal((await getUser(B))!.sessions_after, null, 'another user stays signed in');
+});
+
+test('the hourly run acts for each user at 09:00 on their own clock, and one failure stops no one else', async () => {
+  const { forMorningUsers } = await import('./daily.ts');
+  const add = async (email: string, tz: string, chat: number) =>
+    Number((await sql`insert into users (email, timezone, tg_chat_id) values (${email}, ${tz}, ${chat}) returning id`)[0].id);
+  await sql`update users set timezone = 'Europe/Athens', tg_chat_id = 1001 where id = ${U}`;
+  const B = await add('b@t.invalid', 'Asia/Jerusalem', 1002); // also 09:00 at 07:00 UTC in December
+  const C = await add('c@t.invalid', 'America/New_York', 1003); // 02:00 then
+  await sql`insert into users (email, timezone) values ('d@t.invalid', 'Europe/Athens')`; // no chat: nothing to send to
+  const ran: number[] = [];
+  const quiet = console.error;
+  console.error = () => {};
+  try {
+    await forMorningUsers('test', new Date('2026-12-05T07:00:00Z'), async (u) => {
+      ran.push(u.id);
+      if (u.id === U) throw new Error('boom');
+    });
+  } finally {
+    console.error = quiet;
+  }
+  assert.deepEqual(ran, [U, B], 'U failing does not stop B; C is asleep; a user with no chat is skipped');
+  ran.length = 0;
+  await forMorningUsers('test', new Date('2026-12-05T14:00:00Z'), async (u) => void ran.push(u.id));
+  assert.deepEqual(ran, [C]);
 });
 
 test('export: pages walk every item once, oldest first, and leave the secrets out', async () => {
