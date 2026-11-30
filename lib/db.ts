@@ -3,8 +3,10 @@ import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
 let client: NeonQueryFunction<false, false> | null = null;
 
 // Lazy so `next build` does not need DATABASE_URL.
+// DATABASE_APP_URL, when set, is a role that can read and write rows but not change tables; the running app uses
+// it, and migrations keep the owner (DATABASE_URL). See docs/configuration.md.
 function get() {
-  return (client ??= neon(process.env.DATABASE_URL!));
+  return (client ??= neon(process.env.DATABASE_APP_URL || process.env.DATABASE_URL!));
 }
 
 /** Tagged-template query: await sql`select ... where id = ${id}` */

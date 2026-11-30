@@ -103,6 +103,9 @@ Security and privacy:
   addresses as the connection is made (`publicLookup`) and re-check every redirect hop. Never `fetch` a user URL directly.
 - SQL stays parameterized through the `sql` tagged template. `sql.unsafe` is only for constant column
   lists and conditions defined in code.
+- The running app may connect as a role that can read and write rows but not change tables (`DATABASE_APP_URL`,
+  `lib/db.ts`). So app code never creates, alters or truncates anything: schema changes go in `scripts/migrate.mjs`,
+  which runs as the owner.
 - Never print, log or commit secrets (`.env*` is git-ignored). Log error messages, not full model errors,
   because prompts carry the owner's private notes.
 - `proxy.ts` lets through, without a session, only: sign-in and `/s/<token>` (`isPublicPath` in `lib/auth.ts`),

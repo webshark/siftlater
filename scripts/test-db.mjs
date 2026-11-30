@@ -10,7 +10,8 @@ if (!(await sql`select 1 from pg_database where datname = 'sift_test'`).length) 
 
 const url = new URL(main);
 url.pathname = '/sift_test';
-const env = { ...process.env, DATABASE_URL: url.href, DATABASE_URL_UNPOOLED: url.href, SIFT_TEST_DB: '1' };
+// DATABASE_APP_URL too: the app prefers it, and it points at the real database.
+const env = { ...process.env, DATABASE_URL: url.href, DATABASE_URL_UNPOOLED: url.href, DATABASE_APP_URL: url.href, SIFT_TEST_DB: '1' };
 const run = (args) => spawnSync(process.execPath, args, { env, stdio: 'inherit' }).status ?? 1;
 
 // Same schema as the real database, then the tests one file at a time (they share tables).

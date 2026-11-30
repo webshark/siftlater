@@ -38,7 +38,10 @@ export default async function SettingsPage() {
                (select count(*)::int from items where user_id = ${uid}) as total,
                (select count(*)::int from items where user_id = ${uid} and status = 'ready') as ready,
                (select count(*)::int from items where user_id = ${uid} and status = 'ready' and embed_model = ${embed?.key ?? null}) as embedded,
-               (select count(*)::int from items where user_id = ${uid} and share_token is not null) as shared`,
+               (select count(*)::int from items where user_id = ${uid} and share_token is not null) as shared,
+               current_user as db_role,
+               (select tableowner = current_user from pg_tables where schemaname = 'public' and tablename = 'items')
+                 or has_schema_privilege('public', 'CREATE') as db_can_change`,
     getSetting(uid, 'career_profile').catch(() => null),
   ]);
   const missing = missingKeys();
@@ -52,6 +55,7 @@ export default async function SettingsPage() {
       items: [
         ['Telegram', owner ? `Connected to your chat${botUsername() ? ` (@${botUsername()})` : ''}` : 'Not connected yet: use Connect Telegram on the inbox', 'TELEGRAM_BOT_TOKEN'],
         ['AI model', `${PROVIDER_NAME[aiProvider()]}, ${aiModel()}${missing.length ? `. Missing: ${missing.join(', ')}` : ''}`, 'SIFT_AI, SIFT_MODEL'],
+        ['Database', stats.db_can_change ? `Connected as ${stats.db_role}, which can also change tables` : `Connected as ${stats.db_role}: rows only, tables cannot be changed`, 'DATABASE_APP_URL'],
       ],
     },
     {

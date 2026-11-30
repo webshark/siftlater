@@ -51,6 +51,28 @@ Ollama runs on your own machine. A SiftLater hosted on Vercel can reach it only 
 | `SIFT_TIMEZONE` | IANA name | `UTC` | For the 09:00 runs and snooze dates. Like every setting on Vercel, a change applies from the next deploy |
 | `SITE_URL` | address | the Vercel production address | Used in bot links |
 | `GITHUB_TOKEN` | token | none | Higher GitHub API limits for repo links |
+| `DATABASE_APP_URL` | database address | `DATABASE_URL` | A role for the running app that can read and write rows but not change tables. Migrations keep using `DATABASE_URL`. See below |
+
+### A database role that cannot change tables
+
+By default the app connects as the database's owner, which could also drop tables. To give the running app
+less, make a role that can only read and write rows. Run this as the owner (in Neon's SQL editor, or `psql`),
+with your owner's name (Neon calls it `neondb_owner`) and a long random password:
+
+```sql
+create role sift_app with login nosuperuser nocreatedb nocreaterole noinherit password 'long-random-password';
+grant connect on database neondb to sift_app;
+grant usage on schema public to sift_app;
+grant select, insert, update, delete on all tables in schema public to sift_app;
+grant usage, select on all sequences in schema public to sift_app;
+-- tables a later migration creates get the same rights
+alter default privileges for role neondb_owner in schema public grant select, insert, update, delete on tables to sift_app;
+alter default privileges for role neondb_owner in schema public grant usage, select on sequences to sift_app;
+```
+
+Then set `DATABASE_APP_URL` to `DATABASE_URL` with `sift_app` and its password in place of the owner's, and
+redeploy. Keep `DATABASE_URL` as it is: `npm run db:migrate` needs the owner. **Settings** shows which role the
+app is connected as.
 
 ## Your notes (optional)
 
