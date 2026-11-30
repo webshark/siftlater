@@ -1,0 +1,458 @@
+// Every read and write of saved items goes through here. Each function takes the user it is for as its first
+// argument, and every query names that user (a test in lib/sift.test.ts checks this), so one user can never
+// see, change or be matched against another user's items. The one exception is a public share link, which is
+// found by its random token alone.
+import { randomBytes } from 'node:crypto';
+import { sql } from './db.ts';
+import { embedSetup, expireDays, searchCutoff, sharing } from './config.ts';
+import { bust, cached, DAY, deployment, itemTag } from './cache.ts';
+import type { ExportItem } from './export.ts';
+
+/** Runs a write to one item, then drops that item's cached page so the next open shows the change. */
+async function writing<T>(id: number, write: Promise<T>): Promise<T> {
+  const result = await write;
+  await bust(itemTag(id));
+  return result;
+}
+
+export type Tab = 'new' | 'viewed' | 'keep' | 'archive' | 'all';
+
+export type Item = {
+  id: number;
+  url: string | null;
+  kind: string;
+  source: string | null;
+  title: string | null;
+  author: string | null;
+  thumbnail: string | null;
+  length: string | null;
+  note: string | null;
+  summary: string | null;
+  takeaways: string[];
+  relevance: string | null;
+  related_notes: string[];
+  topic: string | null;
+  topic_color: number | null;
+  tags: string[];
+  status: 'pending' | 'ready' | 'failed';
+  /** Still "pending" long after it should have finished: the run was probably cut off. */
+  stale: boolean;
+  error: string | null;
+  viewed_at: string | null;
+  kept: boolean;
+  /** A screenshot the owner sent (the item itself is the image). */
+  has_image: boolean;
+  /** A stored copy of the thumbnail, for sites whose image links expire. */
+  has_cover: boolean;
+  /** 1 to 5, how much it matters to the reader's work; null without imported notes. */
+  score: number | null;
+  archived_at: string | null;
+  snooze_until: string | null;
+  /** Set while the item has a public share link. */
+  share_token: string | null;
+  /** ISO 639-1 code of the item's language, when known. */
+  lang: string | null;
+  created_at: string;
+};
+
+// Everything except the heavy columns (full text and image bytes).
+const cols = `id, url, kind, source, title, author, thumbnail, length, note, summary, takeaways, relevance,
+  related_notes, topic, topic_color, tags, status, error, viewed_at, kept, image is not null as has_image, cover is not null as has_cover, created_at,
+  score, archived_at, snooze_until, share_token, lang,
+  (status = 'pending' and updated_at < now() - interval '6 minutes') as stale`;
+
+const asItem = (r: Record<string, any>): Item => ({ ...r, id: Number(r.id) }) as Item;
+
+// "Waiting" is what the New tab, the digest and the daily pick show: not opened, not archived, not snoozed.
+const WAITING = `viewed_at is null and archived_at is null and (snooze_until is null or snooze_until <= now())`;
+
+// The similarity floor for search by meaning is SIFT_SEARCH_CUTOFF (lib/config.ts), 0.35 by default, set by
+// hand from test queries on the gateway's default model. Other embedding models may need their own value.
+
+export async function listItems(uid: number, opts: { tab?: Tab; topic?: string; q?: string; qv?: number[] | null; shared?: boolean }): Promise<Item[]> {
+  const tab = opts.tab ?? 'new';
+  const topic = opts.topic || null;
+  const q = opts.q?.trim() || null;
+  const qv = q && opts.qv?.length ? JSON.stringify(opts.qv) : null;
+  // Only vectors made by the current model are comparable (and of the same size) with the query's.
+  const model = embedSetup()?.key ?? null;
+  const shared = Boolean(opts.shared);
+  // A search looks through everything, by words and by meaning; the tabs only apply when browsing.
+  const rows = await sql`
+    select * from (
+      select ${sql.unsafe(cols)},
+        (${q}::text is not null and search @@ websearch_to_tsquery('english', coalesce(${q}::text, ''))) as word_hit,
+        case when ${qv}::vector is null or embedding is null or embed_model is distinct from ${model} then 0
+             else 1 - (embedding <=> ${qv}::vector) end as meaning
+      from items
+      where user_id = ${uid} and (${q}::text is not null
+             or ${shared}
+             or ${tab} = 'all'
+             or (${tab} = 'new' and ${sql.unsafe(WAITING)})
+             or (${tab} = 'viewed' and viewed_at is not null and archived_at is null)
+             or (${tab} = 'keep' and kept)
+             or (${tab} = 'archive' and archived_at is not null))
+        and (${topic}::text is null or topic = ${topic})
+        and (not ${shared} or share_token is not null)
+    ) x
+    where ${q}::text is null or word_hit or meaning >= ${searchCutoff()}
+    order by case when ${q}::text is null then 0 else word_hit::int * 0.3 + meaning end desc,
+             case when ${tab} = 'new' then score end desc nulls last,
+             created_at desc
+    limit 200`;
+  return rows.map(asItem);
+}
+
+export type Counts = Record<Tab, number> & { /** Items with a public link right now. */ shared: number };
+
+export async function counts(uid: number): Promise<Counts> {
+  const [r] = await sql`
+    select count(*) filter (where ${sql.unsafe(WAITING)})::int as new,
+           count(*) filter (where viewed_at is not null and archived_at is null)::int as viewed,
+           count(*) filter (where kept)::int as keep,
+           count(*) filter (where archived_at is not null)::int as archive,
+           count(*) filter (where share_token is not null)::int as shared,
+           count(*)::int as all
+    from items where user_id = ${uid}`;
+  return r as Counts;
+}
+
+export async function topics(uid: number): Promise<{ topic: string; n: number; color: number | null }[]> {
+  return (await sql`
+    select topic, count(*)::int as n, min(topic_color)::int as color from items where user_id = ${uid} and topic is not null
+    group by topic order by n desc, topic`) as { topic: string; n: number; color: number | null }[];
+}
+
+export async function getItem(uid: number, id: number): Promise<Item | null> {
+  const rows = await sql`select ${sql.unsafe(cols)} from items where user_id = ${uid} and id = ${id}`;
+  return rows[0] ? asItem(rows[0]) : null;
+}
+
+class NotCacheable extends Error {}
+
+/**
+ * Everything the item page needs to draw its main part, from the cache when it is there. A new item is put
+ * here as soon as it finishes processing (see lib/process.ts), so its first open does not wait for the
+ * database. Kept for 24 hours and dropped on any change to a column the page shows (`writing` above).
+ *
+ * Only finished ("ready") items are ever cached. An item still being worked on, a failed one or a missing
+ * one is read from the database every time. That is what lets a new item be cached the moment it is ready
+ * without first having to clear anything.
+ */
+export async function itemPage(uid: number, id: number): Promise<{ item: Item; content: string | null } | null> {
+  const fresh = async () => {
+    const item = await getItem(uid, id);
+    return item ? { item, content: await getContent(uid, id) } : null;
+  };
+  try {
+    // The user is part of the key: an entry is only ever served to the user it was read for.
+    return await cached(['item-page', deployment(), String(uid), String(id)], [itemTag(id)], DAY, async () => {
+      const page = await fresh();
+      if (page?.item.status !== 'ready') throw new NotCacheable(); // an error is never stored
+      return page;
+    });
+  } catch (e) {
+    if (e instanceof NotCacheable) return fresh();
+    throw e;
+  }
+}
+
+export async function getContent(uid: number, id: number): Promise<string | null> {
+  const rows = await sql`select content from items where user_id = ${uid} and id = ${id}`;
+  return rows[0]?.content ?? null;
+}
+
+// The screenshot when there is one, otherwise the stored thumbnail.
+const IMAGE = `coalesce(image, cover) as image, coalesce(image_mime, cover_mime) as image_mime`;
+
+/**
+ * The user's next items after `after` for the export downloads, oldest first, full text included. Read a few
+ * at a time (a long transcript is hundreds of kilobytes) so no single answer from the database gets too large.
+ * Share tokens, chat ids, vectors and image bytes are deliberately not selected.
+ */
+export async function exportPage(uid: number, after: number, limit = 20): Promise<ExportItem[]> {
+  const rows = await sql`
+    select id, url, kind, source, title, author, thumbnail, length, lang, topic, tags, note, summary, takeaways,
+           relevance, related_notes, score, content, status, kept, share_token is not null as shared,
+           image is not null as has_image, created_at, viewed_at, archived_at, snooze_until
+    from items where user_id = ${uid} and id > ${after} order by id limit ${limit}`;
+  return rows.map((r) => ({ ...r, id: Number(r.id) }) as ExportItem);
+}
+
+export async function getImage(uid: number, id: number): Promise<{ data: Buffer; mime: string } | null> {
+  return asImage(await sql`select ${sql.unsafe(IMAGE)} from items
+    where user_id = ${uid} and id = ${id} and (image is not null or cover is not null)`);
+}
+
+function asImage(rows: Record<string, any>[]): { data: Buffer; mime: string } | null {
+  if (!rows[0]) return null;
+  const raw = rows[0].image as Buffer | string;
+  // The HTTP driver returns bytea as a "\x..." hex string.
+  const data = typeof raw === 'string' ? Buffer.from(raw.replace(/^\\x/, ''), 'hex') : Buffer.from(raw);
+  return { data, mime: rows[0].image_mime ?? 'image/jpeg' };
+}
+
+export async function related(uid: number, item: Item): Promise<Item[]> {
+  if (!item.topic) return [];
+  const rows = await sql`
+    select ${sql.unsafe(cols)} from items
+    where user_id = ${uid} and topic = ${item.topic} and id <> ${item.id} and status = 'ready'
+    order by created_at desc limit 3`;
+  return rows.map(asItem);
+}
+
+export const markViewed = (uid: number, id: number) =>
+  writing(id, sql`update items set viewed_at = now() where user_id = ${uid} and id = ${id} and viewed_at is null`);
+// No cache drop here on purpose: only failed or stuck items are retried, and those are never cached. A drop
+// in this request would also throw away the entry that processing fills when the item becomes ready.
+// False when the user has no such item, so the caller does not go on to process it.
+export const markPending = async (uid: number, id: number) =>
+  (await sql`update items set status = 'pending', error = null, updated_at = now() where user_id = ${uid} and id = ${id} returning id`).length > 0;
+export async function findByUrl(uid: number, url: string): Promise<{ id: number; title: string | null; status: string } | null> {
+  const [r] = await sql`select id, title, status from items where user_id = ${uid} and url = ${url} order by id limit 1`;
+  return r ? { id: Number(r.id), title: r.title, status: r.status } : null;
+}
+/** Back to New: unread, unarchived, unsnoozed, and its waiting time starts again. */
+export const markNew = (uid: number, id: number) => writing(id, sql`update items set viewed_at = null, archived_at = null, snooze_until = null,
+  waiting_since = now(), last_call_at = null where user_id = ${uid} and id = ${id}`);
+export const setArchived = (uid: number, id: number, archived: boolean) =>
+  writing(id, sql`update items set archived_at = ${archived ? new Date().toISOString() : null}, snooze_until = null where user_id = ${uid} and id = ${id}`);
+// A snooze restarts the waiting time from the day it ends and cancels any warning already sent.
+export const snooze = (uid: number, id: number, until: Date) =>
+  writing(id, sql`update items set snooze_until = ${until.toISOString()}, archived_at = null, viewed_at = null,
+    last_call_at = null, waiting_since = ${until.toISOString()} where user_id = ${uid} and id = ${id}`);
+/** Turns the public link on (a new random token) or off. Turning it back on gives a new link, so old ones stay dead. */
+export async function setShared(uid: number, id: number, on: boolean): Promise<void> {
+  if (on && !sharing()) throw new Error('Sharing is turned off (SIFT_SHARING)');
+  const token = on ? randomBytes(18).toString('base64url') : null;
+  await writing(id, sql`update items set share_token = case when ${on} then coalesce(share_token, ${token}) end where user_id = ${uid} and id = ${id}`);
+}
+
+export type SharedItem = Pick<Item, 'id' | 'lang' | 'url' | 'kind' | 'source' | 'title' | 'author' | 'thumbnail' | 'length' | 'summary' | 'takeaways' | 'topic' | 'topic_color' | 'tags' | 'has_image' | 'has_cover' | 'created_at'> & {
+  /** What was said in a video (or in the video of a post), when a transcript exists. Null for everything else. */
+  transcript: string | null;
+};
+
+/**
+ * What a share link shows. Only the public parts: never your note, the "connects to your work" text (it is
+ * drawn from your private notes) or the score. A video's transcript is included, since the video itself is
+ * public; the full text of an article or repository is not, because that would republish someone's page.
+ */
+export async function getShared(token: string): Promise<SharedItem | null> {
+  // With sharing off, every link stops working (the tokens stay, so turning it back on revives them).
+  if (!sharing() || !/^[A-Za-z0-9_-]{24}$/.test(token)) return null;
+  // The marker text is NO_TRANSCRIPT in lib/extract.ts (a test keeps the two in step).
+  const rows = await sql`select id, lang, url, kind, source, title, author, thumbnail, length, summary, takeaways, topic, topic_color,
+      tags, image is not null as has_image, cover is not null as has_cover, created_at,
+      case when content like '%No transcript was available for this video%' then null
+           when kind in ('video', 'short') then nullif(btrim(content), '')
+           when kind = 'post' and content like '%Said in the video:%' then btrim(content)
+      end as transcript
+    from items where share_token = ${token} and status = 'ready'`;
+  return rows[0] ? ({ ...rows[0], id: Number(rows[0].id) } as SharedItem) : null;
+}
+
+export async function getSharedImage(token: string) {
+  if (!(await getShared(token))) return null; // the same checks as the page: sharing on, a real token, a ready item
+  return asImage(await sql`select ${sql.unsafe(IMAGE)} from items where share_token = ${token} and status = 'ready' and (image is not null or cover is not null)`);
+}
+
+/** Stores an item's vector with the key of the model that made it. */
+export const setEmbedding = (uid: number, id: number, v: number[], model: string) =>
+  sql`update items set embedding = ${JSON.stringify(v)}::vector, embed_model = ${model} where user_id = ${uid} and id = ${id}`;
+
+export type Triage = 'keep' | 'later' | 'done' | 'drop';
+
+/** One tap from Telegram. Keep and Done take it out of New; Drop archives it (never deletes). */
+export async function triage(uid: number, id: number, action: Triage, laterUntil: Date): Promise<boolean> {
+  const rows =
+    action === 'keep' ? await sql`update items set kept = true, viewed_at = coalesce(viewed_at, now()), archived_at = null, snooze_until = null where user_id = ${uid} and id = ${id} returning id` // same as setKept(uid, id, true)
+    : action === 'done' ? await sql`update items set viewed_at = coalesce(viewed_at, now()), snooze_until = null where user_id = ${uid} and id = ${id} returning id`
+    : action === 'drop' ? await sql`update items set archived_at = now(), snooze_until = null where user_id = ${uid} and id = ${id} returning id`
+    : await sql`update items set snooze_until = ${laterUntil.toISOString()}, viewed_at = null, archived_at = null,
+        last_call_at = null, waiting_since = ${laterUntil.toISOString()} where user_id = ${uid} and id = ${id} returning id`;
+  await bust(itemTag(id));
+  return rows.length > 0;
+}
+/**
+ * Keeping works the same from the site and from Telegram: the item is decided, so it leaves New (and Archive).
+ * Un-keeping restarts the waiting time, so an old warning cannot archive it the next morning.
+ */
+export const setKept = (uid: number, id: number, kept: boolean) =>
+  writing(
+    id,
+    kept
+      ? sql`update items set kept = true, viewed_at = coalesce(viewed_at, now()), archived_at = null, snooze_until = null where user_id = ${uid} and id = ${id}`
+      : sql`update items set kept = false, last_call_at = null, waiting_since = now() where user_id = ${uid} and id = ${id}`,
+  );
+
+/** Moves an item to another category. An existing category keeps its spelling and color; a new one takes the least-used color. */
+export async function setTopic(uid: number, id: number, wanted: string): Promise<void> {
+  const name = wanted.replace(/\s+/g, ' ').trim().slice(0, 40);
+  if (!name) return;
+  const all = await topics(uid);
+  const known = all.find((t) => t.topic.toLowerCase() === name.toLowerCase());
+  await writing(id, sql`update items set topic = ${known?.topic ?? name}, topic_color = ${known?.color ?? leastUsedColor(all)} where user_id = ${uid} and id = ${id}`);
+}
+
+/** A new category takes the palette color used least so far. */
+export function leastUsedColor(existing: { color: number | null }[], palette = 6): number {
+  const used = Array.from({ length: palette }, (_, i) => existing.filter((t) => t.color === i).length);
+  return used.indexOf(Math.min(...used));
+}
+/** Adds a line to the item's note (a reply to its card in Telegram). Returns the item's title, or null if it is gone. */
+export async function addNote(uid: number, id: number, text: string): Promise<{ title: string | null; added: boolean } | null> {
+  const line = text.trim().slice(0, 2000);
+  // `added` is false when the note was already at its 2000-character limit, so the bot can say so.
+  const rows = await sql`with old as (select length(coalesce(note, '')) as n from items where user_id = ${uid} and id = ${id})
+    update items set note = case when coalesce(note, '') = '' then ${line} else left(note || E'\n' || ${line}, 2000) end
+    where user_id = ${uid} and id = ${id} returning title, length(note) > (select n from old) as added`;
+  await bust(itemTag(id));
+  return rows[0] ? { title: rows[0].title, added: Boolean(rows[0].added) } : null;
+}
+
+export const setNote = (uid: number, id: number, note: string) =>
+  writing(id, sql`update items set note = ${note.trim() || null} where user_id = ${uid} and id = ${id}`);
+export const deleteItem = (uid: number, id: number) => writing(id, sql`delete from items where user_id = ${uid} and id = ${id}`);
+
+export async function createItem(uid: number, v: {
+  url?: string | null;
+  note?: string | null;
+  kind?: string;
+  source?: string;
+  image?: Buffer;
+  imageMime?: string;
+  chatId?: number;
+}): Promise<number> {
+  const image = v.image ? `\\x${v.image.toString('hex')}` : null;
+  const rows = await sql`
+    insert into items (user_id, url, note, kind, source, image, image_mime, tg_chat_id)
+    values (${uid}, ${v.url ?? null}, ${v.note?.trim() || null}, ${v.kind ?? 'article'}, ${v.source ?? null},
+            ${image}::bytea, ${v.imageMime ?? null}, ${v.chatId ?? null})
+    returning id`;
+  return Number(rows[0].id);
+}
+
+/** Items for the bot to answer from: the best text matches plus the most recent ones. */
+export async function itemsForQuestion(uid: number, question: string, qv?: number[] | null) {
+  const v = qv?.length ? JSON.stringify(qv) : null;
+  const model = embedSetup()?.key ?? null;
+  // Any word may match (OR), because a whole question rarely matches as a phrase.
+  const words = question.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [];
+  const tsq = [...new Set(words)].slice(0, 20).join(' | ') || 'zzzzzz';
+  return (await sql`
+    with matches as (
+      select id, ts_rank(search, to_tsquery('english', ${tsq})) as rank from items
+      where user_id = ${uid} and status = 'ready' and search @@ to_tsquery('english', ${tsq})
+      order by rank desc limit 40
+    ), meaning as (
+      select id, rank from (
+        select id, case when embed_model = ${model} then (1 - (embedding <=> ${v}::vector))::real end as rank from items
+        where user_id = ${uid} and ${v}::vector is not null and status = 'ready' and embedding is not null
+      ) m where rank is not null order by rank desc limit 20
+    ), recent as (
+      select id, 0::real as rank from items where user_id = ${uid} and status = 'ready' order by created_at desc limit 80
+    )
+    select i.id, i.title, i.topic, i.summary, i.note, to_char(i.created_at, 'YYYY-MM-DD') as saved
+    from items i join (select id, max(rank) as rank from (select * from matches union all select * from meaning union all select * from recent) u group by id) p
+      on p.id = i.id
+    where i.user_id = ${uid}
+    order by p.rank desc, i.created_at desc`).map((r) => ({ ...r, id: Number(r.id) })) as {
+    id: number; title: string; topic: string | null; summary: string | null; note: string | null; saved: string;
+  }[];
+}
+
+/** What the weekly digest lists: everything waiting, most relevant first within each topic. */
+export async function unviewed(uid: number): Promise<Item[]> {
+  const rows = await sql`select ${sql.unsafe(cols)} from items
+    where user_id = ${uid} and ${sql.unsafe(WAITING)} and status = 'ready'
+    order by max(score) over (partition by topic) desc nulls last, topic nulls last, score desc nulls last, created_at desc
+    limit 60`;
+  return rows.map(asItem);
+}
+
+/** The next waiting item to go through in chat. Every decision takes an item out of waiting, so no skip list is needed. */
+export async function nextWaiting(uid: number): Promise<Item | null> {
+  const rows = await sql`select ${sql.unsafe(cols)} from items
+    where user_id = ${uid} and ${sql.unsafe(WAITING)} and status = 'ready'
+    order by last_call_at nulls last, score desc nulls last, created_at desc limit 1`;
+  return rows[0] ? asItem(rows[0]) : null;
+}
+
+/** Today's pick: the most relevant waiting items not picked in the last week. Call markPicked for the ones sent. */
+export async function pickForToday(uid: number, n: number): Promise<Item[]> {
+  const rows = await sql`select ${sql.unsafe(cols)} from items where user_id = ${uid} and ${sql.unsafe(WAITING)} and status = 'ready'
+      and (picked_at is null or picked_at < now() - interval '7 days')
+    order by score desc nulls last, picked_at nulls first, created_at desc limit ${n}`;
+  return rows.map(asItem);
+}
+export const markPicked = (uid: number, id: number) => sql`update items set picked_at = now() where user_id = ${uid} and id = ${id}`;
+
+/** Snoozed items whose time has come. Their waiting time starts again from today. */
+export async function wakeSnoozed(uid: number): Promise<Item[]> {
+  const rows = await sql`update items set snooze_until = null, waiting_since = now(), last_call_at = null, picked_at = now()
+    where user_id = ${uid} and snooze_until <= now() and archived_at is null returning ${sql.unsafe(cols)}`;
+  await bust(...rows.map((r) => itemTag(Number(r.id))));
+  // Opened while snoozed: nothing to bring back.
+  return rows.map(asItem).filter((i) => !i.viewed_at);
+}
+
+// A warning older than this no longer counts (expiry was switched off for a while, or the morning run did
+// not happen): the item is warned again before anything is archived.
+const STALE_WARNING_DAYS = 14;
+
+/**
+ * How many days before archiving the "last call" warning goes out. `days` is the whole wait: the user's
+ * expireDays() (SIFT_EXPIRE_DAYS by default).
+ */
+export const warnDays = (days = expireDays()) => (days >= 6 ? 3 : 1);
+
+/** Items that will be archived soon and have not been warned yet. Call markWarned once the warning is sent. */
+export async function dueForLastCall(uid: number, days = expireDays()): Promise<Item[]> {
+  if (!days) return []; // expiry is off
+  const rows = await sql`select ${sql.unsafe(cols)} from items
+    where user_id = ${uid} and ${sql.unsafe(WAITING)} and not kept and status <> 'pending'
+      and (last_call_at is null or last_call_at < now() - make_interval(days => ${STALE_WARNING_DAYS}))
+      and waiting_since < now() - make_interval(days => ${Math.max(0, days - warnDays(days))})
+    order by waiting_since limit 50`;
+  return rows.map(asItem);
+}
+export const markWarned = (uid: number, ids: number[]) =>
+  sql`update items set last_call_at = now() where user_id = ${uid} and id = any(${ids}::bigint[])`;
+
+/** Archives only items that were warned at least warnDays() ago and are still untouched. Returns how many. */
+export async function archiveExpired(uid: number, days = expireDays()): Promise<number> {
+  if (!days) return 0; // expiry is off
+  const rows = await sql`update items set archived_at = now()
+    where user_id = ${uid} and ${sql.unsafe(WAITING)} and not kept and last_call_at < now() - make_interval(days => ${warnDays(days)})
+      and last_call_at > now() - make_interval(days => ${STALE_WARNING_DAYS})
+    returning id`;
+  await bust(...rows.map((r) => itemTag(Number(r.id))));
+  return rows.length;
+}
+
+/** One kept item to bring back, the one seen least recently, opened at least two weeks ago. Call markResurfaced once sent. */
+export async function resurfaceKept(uid: number): Promise<Item | null> {
+  const rows = await sql`select ${sql.unsafe(cols)} from items where user_id = ${uid} and kept and status = 'ready' and archived_at is null
+      and coalesce(resurfaced_at, viewed_at, created_at) < now() - interval '14 days'
+    order by coalesce(resurfaced_at, viewed_at, created_at) limit 1`;
+  return rows[0] ? asItem(rows[0]) : null;
+}
+export const markResurfaced = (uid: number, id: number) => sql`update items set resurfaced_at = now() where user_id = ${uid} and id = ${id}`;
+
+/** Ready items with no vector from the current model: saved before search by meaning, a failed embedding, or a model change. */
+export async function missingEmbeddings(uid: number, limit: number, model: string): Promise<{ id: number; text: string }[]> {
+  return (await sql`select id, concat_ws(E'\n', title, topic, summary, takeaways::text, tags::text, note) as text
+    from items where user_id = ${uid} and status = 'ready' and (embedding is null or embed_model is distinct from ${model}) and coalesce(summary, title, '') <> ''
+    order by id desc limit ${limit}`).map((r) => ({ id: Number(r.id), text: r.text }));
+}
+
+/** Imported notes (any folder of Markdown files) that share words with this item. */
+export async function matchingNotes(uid: number, text: string): Promise<{ title: string; body: string }[]> {
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [];
+  const tsq = [...new Set(words)].slice(0, 25).join(' | ');
+  if (!tsq) return [];
+  return (await sql`
+    select title, body from notes where user_id = ${uid} and search @@ to_tsquery('english', ${tsq})
+    order by ts_rank(search, to_tsquery('english', ${tsq})) desc limit 4`) as { title: string; body: string }[];
+}

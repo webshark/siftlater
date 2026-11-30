@@ -1,0 +1,139 @@
+'use server';
+
+import { cookies, headers } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
+import { OWNER_ID, SESSION_COOKIE, SESSION_DAYS, isCorrectPassword, newSessionToken, outlivesSignOut, readSession, safeNext } from '@/lib/auth.ts';
+import { requireUser } from '@/lib/session.ts';
+import { endSessions, getUser } from '@/lib/users.ts';
+import { forgetAttempts, LOCK_MINUTES, recordAttempt, tooManyAttempts } from '@/lib/attempts.ts';
+import * as items from '@/lib/items.ts';
+import { processItem } from '@/lib/process.ts';
+import { dateFromInput, timeZone } from '@/lib/when.ts';
+import { sharing } from '@/lib/config.ts';
+
+// Server actions are reachable by direct POST, so each one checks the session itself, and acts only on the
+// signed-in user's own items (every function in lib/items.ts takes the user first).
+
+const idOf = (form: FormData) => {
+  const id = Number(form.get('id'));
+  if (!Number.isInteger(id) || id <= 0) throw new Error('Bad item id');
+  return id;
+};
+
+export async function login(_prev: { error?: string } | undefined, form: FormData) {
+  // A fixed pause makes guessing slow; the password itself is long and random.
+  // Vercel sets this header itself, so a visitor cannot fake another address.
+  const ip = (await headers()).get('x-forwarded-for')?.split(',')[0].trim() || 'unknown';
+  // Record first, pause, then count: guesses fired at the same moment are all counted before any is judged.
+  await recordAttempt(ip);
+  await new Promise((r) => setTimeout(r, 600));
+  if (await tooManyAttempts(ip)) return { error: `Too many attempts. Try again in ${LOCK_MINUTES} minutes.` };
+  if (!isCorrectPassword(String(form.get('password') ?? ''))) return { error: 'That password is not right.' };
+  await forgetAttempts(ip);
+  // The password is the self-hosted owner's; it signs in user 1.
+  const token = await newSessionToken(OWNER_ID);
+  (await cookies()).set(SESSION_COOKIE, token!, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 60 * 60 * 24 * SESSION_DAYS,
+  });
+  redirect(safeNext(form.get('next')));
+}
+
+export async function logout() {
+  const jar = await cookies();
+  // Ends this user's sessions on every device, so a copy of the cookie stops working too. Decided from the
+  // cookie alone, so it also holds for a disabled account; a failure still signs this browser out.
+  const session = await readSession(jar.get(SESSION_COOKIE)?.value);
+  // Only a cookie still in force moves the time: an old one that was already ended cannot sign the owner out again.
+  const user = session ? await getUser(session.userId).catch(() => null) : null;
+  if (session && user && outlivesSignOut(session.issued, user.sessions_after))
+    await endSessions(session.userId).catch((e) => console.error('logout: sessions not ended:', (e as Error)?.message));
+  jar.delete(SESSION_COOKIE);
+  redirect('/login');
+}
+
+/** Called from the browser once an item's page is actually on screen. */
+export async function viewed(id: number) {
+  const { id: uid } = await requireUser();
+  if (!Number.isInteger(id) || id <= 0) return;
+  await items.markViewed(uid, id);
+}
+
+export async function toggleKeep(form: FormData) {
+  const { id: uid } = await requireUser();
+  await items.setKept(uid, idOf(form), form.get('kept') === 'true');
+  revalidatePath('/', 'layout');
+}
+
+export async function markAsNew(form: FormData) {
+  const { id: uid } = await requireUser();
+  await items.markNew(uid, idOf(form));
+  revalidatePath('/', 'layout');
+  redirect('/');
+}
+
+export async function saveNote(form: FormData) {
+  const { id: uid } = await requireUser();
+  await items.setNote(uid, idOf(form), String(form.get('note') ?? '').slice(0, 2000));
+  revalidatePath('/', 'layout');
+}
+
+export async function retry(form: FormData) {
+  const { id: uid } = await requireUser();
+  const id = idOf(form);
+  // Flip to "working" before the page re-renders, so the click visibly does something. Not this user's item: nothing.
+  if (!(await items.markPending(uid, id))) return;
+  // Retry is a deliberate tap, so it may pay to read a video's audio when there are no subtitles.
+  after(() => processItem(id, { notify: false, audio: true }));
+  revalidatePath('/', 'layout');
+}
+
+export async function remove(form: FormData) {
+  const { id: uid } = await requireUser();
+  await items.deleteItem(uid, idOf(form));
+  revalidatePath('/', 'layout');
+  redirect('/');
+}
+
+export async function snoozeItem(form: FormData) {
+  const { id: uid, timezone } = await requireUser();
+  const until = dateFromInput(String(form.get('until') ?? ''), new Date(), timeZone(timezone));
+  if (!until) return; // the date field only offers valid days; anything else is ignored
+  await items.snooze(uid, idOf(form), until);
+  revalidatePath('/', 'layout');
+  redirect('/');
+}
+
+/** Delete from the gallery: stays on the same list (tab, topic, search) instead of going home. */
+export async function removeFromList(form: FormData) {
+  const { id: uid } = await requireUser();
+  await items.deleteItem(uid, idOf(form));
+  revalidatePath('/', 'layout');
+}
+
+export async function changeTopic(form: FormData) {
+  const { id: uid } = await requireUser();
+  await items.setTopic(uid, idOf(form), String(form.get('topic') ?? ''));
+  revalidatePath('/', 'layout');
+}
+
+export async function shareItem(form: FormData) {
+  const { id: uid } = await requireUser();
+  const on = form.get('shared') === 'true';
+  if (on && !sharing()) return; // the panel is hidden when sharing is off; a hand-made POST changes nothing
+  await items.setShared(uid, idOf(form), on);
+  revalidatePath('/', 'layout');
+}
+
+export async function archiveItem(form: FormData) {
+  const { id: uid } = await requireUser();
+  const archived = form.get('archived') === 'true';
+  await items.setArchived(uid, idOf(form), archived);
+  revalidatePath('/', 'layout');
+  if (archived) redirect('/');
+}

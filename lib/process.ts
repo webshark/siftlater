@@ -1,0 +1,161 @@
+// Takes a freshly saved item from "pending" to "ready": read it, summarize it, file it.
+import { sql, getSetting, setSetting } from './db.ts';
+import { expiringImage, extract, fetchImage, NeedsAudio, NO_TRANSCRIPT, THIN, type Extracted } from './extract.ts';
+import { buildProfile, cleanLang, cleanScore, embed, embedKey, scriptLanguage, summarize } from './ai.ts';
+import { getImage, itemPage, leastUsedColor, matchingNotes, setEmbedding, topics } from './items.ts';
+import { bust, itemTag } from './cache.ts';
+import { safe, siteUrl, update } from './telegram.ts';
+import { cardButtons } from './bot.ts';
+import { PALETTE } from './topics.ts';
+
+// Postgres text columns reject NUL characters, which turn up in scraped pages and READMEs.
+const clean = (s: string | null | undefined) => (s ?? '').replace(/\u0000/g, '').trim();
+
+function plainError(e: unknown, isImage: boolean): string {
+  const msg = e instanceof Error ? e.message : String(e);
+  // The free model cannot look at images; say so instead of showing a bare API error.
+  if (isImage && /Bad Request|image|file|vision/i.test(msg))
+    return 'The current AI model cannot read images. Switch SIFT_MODEL to a Claude model, then press Retry.';
+  if (/timeout|timed out|aborted/i.test(msg)) return 'That took too long. Press Retry to try again.';
+  if (/Free tier|credits/i.test(msg)) return 'The AI model is not available on the current plan.';
+  if (/No (object|output) generated|did not match schema/i.test(msg)) return 'The AI model gave an answer that could not be read. Try again.';
+  return clean(msg).slice(0, 300);
+}
+
+/**
+ * The reader's work profile, built once from imported notes. Never throws:
+ * a failed profile must not stop things from being saved.
+ */
+async function careerProfile(uid: number, deadline: number): Promise<string | null> {
+  try {
+    const saved = await getSetting(uid, 'career_profile');
+    if (saved) return saved;
+    // ponytail: reads the longest notes up to ~120k characters. Import a focused folder, not a whole vault.
+    const all = (await sql`select title, body from notes where user_id = ${uid} order by length(body) desc limit 60`) as { title: string; body: string }[];
+    if (!all.length) return null;
+    const profile = clean(await buildProfile(all, deadline));
+    if (profile) await setSetting(uid, 'career_profile', profile);
+    return profile || null;
+  } catch (e) {
+    console.error('work profile not built:', (e as Error)?.message);
+    return null;
+  }
+}
+
+/**
+ * Callers pass only ids of items they found through the user's own queries; everything below is done for the
+ * item's own user. `notify` sends the result to Telegram; `ackId` is the "sifting" message to turn into that result;
+ * `audio` allows paying to read a video's audio when it has no subtitles.
+ */
+export async function processItem(id: number, opts: { notify: boolean; ackId?: number; audio?: boolean }): Promise<void> {
+  let row: Record<string, any> | undefined;
+  try {
+    [row] = await sql`select id, user_id, url, note, status, image is not null as has_image, tg_chat_id from items where id = ${id}`;
+  } catch (e) {
+    console.error(`processItem ${id}: could not load the item:`, (e as Error)?.message);
+    return;
+  }
+  if (!row) return;
+  const uid = Number(row.user_id);
+  const chatId = row.tg_chat_id ? Number(row.tg_chat_id) : null;
+  const link = `${siteUrl()}/item/${id}`;
+  // The function is cut off at 300 seconds; stop model calls early enough to record a clean failure.
+  const deadline = Date.now() + 270_000;
+  const wasReady = row.status === 'ready';
+  try {
+    await sql`update items set status = 'pending', error = null, updated_at = now() where user_id = ${uid} and id = ${id}`;
+    // Only a finished item can be in the cache. Re-reading one (rare) must drop that entry; a new, failed
+    // or stuck item has none, and dropping here would also discard the entry filled at the end.
+    if (wasReady) await bust(itemTag(id));
+    const image = row.has_image ? await getImage(uid, id) : null;
+    const ex: Extracted = image
+      ? { kind: 'image', source: 'Image you sent', content: '' }
+      : await extract(row.url, { audio: opts.audio });
+
+    const readable = ex.content.replace(NO_TRANSCRIPT, '').replace(THIN, '').trim();
+    if (!image && !ex.title && readable.length < 80) throw new Error('No text could be read from this link.');
+
+    const topicRows = await topics(uid);
+    const profile = await careerProfile(uid, deadline);
+    const notes = profile ? await matchingNotes(uid, `${ex.title ?? ''} ${row.note ?? ''} ${ex.content.slice(0, 3000)}`).catch(() => []) : [];
+    const s = await summarize({
+      kind: ex.kind,
+      source: ex.source,
+      title: ex.title,
+      author: ex.author,
+      content: ex.content,
+      note: row.note,
+      topics: topicRows.map((t) => t.topic),
+      profile,
+      notes,
+      image: image ? { data: new Uint8Array(image.data), mime: image.mime } : undefined,
+      deadline,
+    });
+
+    // Reuse an existing topic whatever its capitalization; it keeps the color it got when first seen.
+    const wanted = clean(s.topic).slice(0, 40);
+    const known = topicRows.find((t) => t.topic.toLowerCase() === wanted.toLowerCase());
+    const topic = known?.topic ?? (wanted || null);
+    const topicColor = topic ? (known?.color ?? leastUsedColor(topicRows, PALETTE.length)) : null;
+    const title = clean(s.title).slice(0, 200) || clean(ex.title).slice(0, 200) || null;
+
+    // Related notes: the model's picks when it names real ones, otherwise the two best text matches.
+    const relevance = profile ? clean(s.relevance) || null : null;
+    const allowedNotes = new Set(notes.map((n) => n.title));
+    const picked = s.relatedNotes.filter((t) => allowedNotes.has(t));
+    const relatedNotes = !relevance ? [] : picked.length ? picked.slice(0, 3) : notes.slice(0, 2).map((n) => n.title);
+    // Keep a copy of thumbnails whose links expire. Failing to get one is not worth failing the save.
+    const cover = !image && expiringImage(ex.thumbnail) ? await fetchImage(ex.thumbnail!).catch(() => null) : null;
+    await sql`update items set
+        cover = coalesce(${cover ? `\\x${cover.data.toString('hex')}` : null}::bytea, cover),
+        cover_mime = coalesce(${cover?.mime ?? null}, cover_mime),
+        kind = ${ex.kind}, source = ${clean(ex.source)}, title = ${title}, author = ${clean(ex.author) || null},
+        thumbnail = ${ex.thumbnail ?? null}, length = ${ex.length ?? null}, content = ${clean(ex.content).slice(0, 400_000) || null},
+        summary = ${clean(s.summary)}, takeaways = ${JSON.stringify(s.takeaways.slice(0, 6).map(clean))}::jsonb,
+        relevance = ${relevance}, score = ${relevance ? cleanScore(s.score) : null},
+        lang = ${cleanLang(s.language, scriptLanguage(`${ex.title ?? ''}\n${ex.content}`))},
+        related_notes = ${JSON.stringify(relatedNotes)}::jsonb,
+        topic = ${topic}, topic_color = ${topicColor}, tags = ${JSON.stringify(s.tags.slice(0, 5).map(clean))}::jsonb,
+        status = 'ready', error = null, updated_at = now()
+      where user_id = ${uid} and id = ${id}`;
+
+    // Pre-cache: load the finished page data into the cache now, so the first open does not wait for the
+    // database. (No drop first: nothing is cached for an item that was not ready, see itemPage.)
+    // Never worth failing a save over.
+    if (!wasReady) await itemPage(uid, id).catch((e) => console.error(`pre-cache ${id} failed:`, (e as Error)?.message));
+
+    // Search by meaning, when it is on. Its own catch: a failed embedding must not fail the save (the morning run retries it).
+    const model = embedKey();
+    if (model)
+      await embed([title, topic, s.summary, s.takeaways.join('\n'), s.tags.join(', '), row.note].filter(Boolean).join('\n'))
+        .then((v) => setEmbedding(uid, id, v, model))
+        .catch((e) => console.error(`embedding ${id} not saved:`, (e as Error)?.message));
+
+    if (opts.notify && chatId) {
+      const filed = topic ? `Filed under ${safe(topic)}${row.note ? ', with your note' : ''}.` : 'Saved without a topic.';
+      // A failed confirmation must not undo a successful save.
+      await update(chatId, opts.ackId, `<b>Saved.</b> ${safe(title ?? 'Untitled')}\n<i>${filed}</i>`, cardButtons(id)).catch((e) =>
+        console.error('confirmation not sent:', (e as Error)?.message),
+      );
+    }
+  } catch (e) {
+    const reason = plainError(e, Boolean(row.has_image));
+    // Log the message only: full model errors can carry the prompt, which holds the reader's notes.
+    console.error(`processItem ${id} failed:`, (e as Error)?.message);
+    await sql`update items set status = 'failed', error = ${reason}, updated_at = now() where user_id = ${uid} and id = ${id}`.catch((err) =>
+      console.error(`processItem ${id}: could not record the failure:`, (err as Error)?.message),
+    );
+    if (wasReady) await bust(itemTag(id));
+    if (opts.notify && chatId && e instanceof NeedsAudio) {
+      // Saved, and waiting for a yes before spending on the audio.
+      await update(chatId, opts.ackId, `Saved, but this video has no subtitles. I can listen to the audio instead, for about 1 cent.`, [
+        [{ text: '🎙 Transcribe audio', callback_data: `audio:${id}` }],
+        [{ text: 'Open in SiftLater', url: link }],
+      ]).catch(() => {});
+    } else if (opts.notify && chatId) {
+      await update(chatId, opts.ackId, `Saved the link, but I could not read it: ${safe(reason)}\nYou can retry it in SiftLater.`, [
+        [{ text: 'Open in SiftLater', url: link }],
+      ]).catch(() => {});
+    }
+  }
+}

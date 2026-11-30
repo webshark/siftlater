@@ -1,0 +1,610 @@
+// Turns a URL into readable content: what kind of thing it is, where it came from, and its text.
+import { lookup } from 'node:dns';
+import http from 'node:http';
+import https from 'node:https';
+import { BlockList, isIP, type LookupFunction } from 'node:net';
+import { Readable, pipeline } from 'node:stream';
+import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
+import { transcribeMode, transcriptProvider } from './config.ts';
+import { imageType } from './image.ts';
+import { parseHTML } from 'linkedom';
+import { Readability } from '@mozilla/readability';
+
+export type Kind = 'video' | 'short' | 'article' | 'post' | 'repo' | 'image';
+
+export type Extracted = {
+  kind: Kind;
+  source: string;
+  title?: string;
+  author?: string;
+  thumbnail?: string;
+  length?: string;
+  content: string;
+};
+
+const UA = 'Mozilla/5.0 (compatible; SiftBot/1.0; personal read-later)';
+
+/** Stand-ins for text we could not get, so the summary says so instead of guessing. */
+export const NO_TRANSCRIPT = '(No transcript was available for this video. Only its title and creator are known.)';
+export const THIN = '(Very little text could be read from this page. It may need a sign-in.)';
+
+export function firstUrl(text: string): string | null {
+  const m = text.match(/https?:\/\/[^\s<>"']+/i);
+  if (!m) return null;
+  let u = m[0].replace(/[.,;!?]+$/, '');
+  // "(see https://x.org/a)." ends with a bracket that is not part of the link; "/wiki/Foo_(bar)" does not.
+  while (u.endsWith(')') && (u.match(/\(/g)?.length ?? 0) < (u.match(/\)/g)?.length ?? 0)) u = u.slice(0, -1).replace(/[.,;!?]+$/, '');
+  return u;
+}
+
+/** Drops tracking parameters so the same link shared twice is recognized as one. */
+export function cleanUrl(raw: string): string {
+  const url = new URL(raw);
+  for (const key of [...url.searchParams.keys()])
+    if (/^(utm_.+|si|feature|fbclid|gclid|igshid|igsh|mc_cid|mc_eid)$/i.test(key)) url.searchParams.delete(key);
+  return url.href;
+}
+
+// Addresses that are never on the public internet: loopback, private ranges, link-local, carrier NAT, etc.
+const deny = new BlockList();
+for (const [a, p] of [
+  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
+  ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 3],
+] as const)
+  deny.addSubnet(a, p, 'ipv4');
+// Note: no "::ffff:0:0/96" rule here. Node treats that as "every IPv4 address", which would block
+// the whole internet; IPv4 addresses wrapped in IPv6 are unwrapped in isPrivate() instead.
+for (const [a, p] of [
+  ['::', 96], ['::ffff:0:0:0', 96], ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['2002::', 16], ['fc00::', 7], ['fe80::', 10],
+  ['fec0::', 10], ['ff00::', 8],
+] as const)
+  deny.addSubnet(a, p, 'ipv6');
+
+/** True for an IP address that is not on the public internet. */
+function isPrivate(address: string): boolean {
+  // "::ffff:7f00:1" and "::ffff:127.0.0.1" are IPv4 addresses in IPv6 clothing: check the IPv4 inside.
+  const hex = address.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
+  const dotted = address.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
+  if (hex) {
+    const n = (parseInt(hex[1], 16) << 16) | parseInt(hex[2], 16);
+    return deny.check([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.'), 'ipv4');
+  }
+  if (dotted) return deny.check(dotted[1], 'ipv4');
+  const family = isIP(address);
+  return family === 0 || deny.check(address, family === 6 ? 'ipv6' : 'ipv4');
+}
+
+// Ports of other kinds of service (mail, shells, file shares, chat) that fetch itself refuses to talk to,
+// so a link cannot be used to send a request at one of them. Ports under 1024 other than 80 and 443 are refused too.
+const OTHER_SERVICES = new Set([1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080]);
+
+const bareHost = (url: URL) => url.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+
+/** Only public http(s) hosts. SiftLater fetches whatever link it is sent, so block the internal network. */
+export function assertPublicUrl(raw: string): URL {
+  const url = new URL(raw);
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error('Only http and https links are supported');
+  const h = bareHost(url);
+  const blocked = isIP(h)
+    ? isPrivate(h)
+    : h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal') || !h.includes('.');
+  if (blocked) throw new Error('That address is not on the public internet');
+  const port = Number(url.port); // empty for the usual 80 and 443
+  if (url.port && ((port < 1024 && port !== 80 && port !== 443) || OTHER_SERVICES.has(port))) throw new Error('That port is not one web pages are served on');
+  return url;
+}
+
+/**
+ * The name lookup the connection itself uses. A public-looking name can still point at a private address, so
+ * one private address among the answers refuses them all. Checking here, not before the request, means the
+ * socket connects to exactly what was checked: a name cannot give one answer to a check and another to the fetch.
+ */
+export const publicLookup: LookupFunction = (hostname, options, callback) => {
+  lookup(hostname, { ...options, all: true }, (err, found) => {
+    if (!err && (!found.length || found.some((a) => isPrivate(a.address)))) err = new Error('That address is not on the public internet');
+    if (err) return callback(err, '', 0);
+    options.all ? callback(null, found) : callback(null, found[0].address, found[0].family);
+  });
+};
+
+/**
+ * One request, redirects not followed, answered as a normal Response. Made with Node's own http client
+ * instead of fetch, because fetch offers no way to check the address it is about to connect to.
+ * Not for callers: an address written as numbers skips the lookup, so only `follow` (which checks those
+ * itself) may use this. Exported for its test.
+ */
+export function getOnce(url: URL, timeoutMs = 20_000): Promise<Response> {
+  const signal = AbortSignal.timeout(timeoutMs);
+  return new Promise((resolve, reject) => {
+    const req = (url.protocol === 'https:' ? https : http).request(
+      url,
+      {
+        lookup: publicLookup,
+        agent: false, // a fresh connection each time: never one that was opened without the check above
+        signal,
+        headers: {
+          'user-agent': UA,
+          accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5',
+          'accept-language': '*',
+          'accept-encoding': 'gzip, deflate, br',
+        },
+      },
+      (msg) => {
+        try {
+          const headers = new Headers();
+          for (const [name, value] of Object.entries(msg.headers)) for (const v of [value].flat()) if (v !== undefined) headers.append(name, v);
+          const code = msg.statusCode ?? 502;
+          // A Response takes 200 to 599 only, and some sites answer programs with others (LinkedIn's 999).
+          const status = code < 200 || code > 599 ? 502 : code;
+          if (code < 200 || code === 204 || code === 205 || code === 304) {
+            msg.resume(); // these carry no body
+            return resolve(new Response(null, { status, headers }));
+          }
+          // fetch unpacked compressed pages by itself; here it is done by hand.
+          const packed = String(msg.headers['content-encoding'] ?? '').trim().toLowerCase();
+          const unpack = packed === 'gzip' || packed === 'x-gzip' ? createGunzip() : packed === 'br' ? createBrotliDecompress() : packed === 'deflate' ? createInflate() : null;
+          if (unpack) {
+            pipeline(msg, unpack, () => {}); // an error or an early stop on either side ends both, and the connection
+            headers.delete('content-encoding');
+            headers.delete('content-length'); // it counted the packed bytes
+          }
+          const body = unpack ?? msg;
+          // Out of time part way through: the read must fail, not end early looking like a whole page.
+          signal.addEventListener('abort', () => body.destroy(signal.reason), { once: true });
+          resolve(new Response(Readable.toWeb(body) as ReadableStream<Uint8Array>, { status, headers }));
+        } catch (e) {
+          msg.destroy();
+          reject(e);
+        }
+      },
+    );
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+/** Fetches a public page, checking every redirect hop. Returns the response and where it ended up. */
+async function follow(raw: string): Promise<{ res: Response; url: URL }> {
+  let url = assertPublicUrl(raw);
+  for (let hop = 0; hop < 5; hop++) {
+    const res = await getOnce(url);
+    const location = res.headers.get('location');
+    if (res.status < 300 || res.status >= 400 || !location) return { res, url };
+    await res.body?.cancel();
+    url = assertPublicUrl(new URL(location, url).href); // an address written as numbers skips the lookup, so check it here
+  }
+  throw new Error('Too many redirects');
+}
+
+const safeGet = (raw: string) => follow(raw).then((r) => r.res);
+
+/**
+ * The same thing shared twice should give the same address, so duplicates are recognized:
+ * tracking parameters dropped, youtu.be links expanded, TikTok and Instagram links cut to their path.
+ */
+export function normalizeUrl(raw: string): string {
+  const url = new URL(cleanUrl(raw));
+  const host = url.hostname.replace(/^(www|m)\./, '');
+  if (host === 'youtu.be' && url.pathname.length > 1) return `https://www.youtube.com/watch?v=${url.pathname.slice(1).split('/')[0]}`;
+  if (host === 'tiktok.com' || host === 'instagram.com') return `${url.origin}${url.pathname}`;
+  if (host === 'facebook.com') {
+    // A watch page is identified by its "v"; every other Facebook address by its path alone.
+    const v = url.pathname.startsWith('/watch') ? url.searchParams.get('v') : null;
+    return `https://www.facebook.com${url.pathname}${v ? `?v=${v}` : ''}`;
+  }
+  return url.href;
+}
+
+/** normalizeUrl, plus following TikTok and Facebook share links (a new one is made on every share) to the video itself. */
+export async function canonicalUrl(raw: string): Promise<string> {
+  const url = assertPublicUrl(raw);
+  const full = await fullTikTokUrl(url).then(fullFacebookUrl).catch(() => url);
+  return normalizeUrl(full.href);
+}
+
+/** The real address behind a Facebook share link (facebook.com/share/..., fb.watch/...). */
+export async function fullFacebookUrl(url: URL): Promise<URL> {
+  const host = url.hostname.replace(/^(www|m|mobile)\./, '');
+  const share = host === 'fb.watch' || (host === 'facebook.com' && url.pathname.startsWith('/share/'));
+  if (!share) return url;
+  const { res, url: end } = await follow(url.href);
+  await res.body?.cancel();
+  // Only trust the answer if it stayed on Facebook and is no longer a share link (a sign-in wall is neither).
+  const landed = end.hostname.replace(/^(www|m|mobile)\./, '') === 'facebook.com' && !/^\/(share|login|checkpoint)(\/|$)/.test(end.pathname);
+  return landed ? end : url;
+}
+
+/** The full video address behind a share link (vt.tiktok.com/…, vm.tiktok.com/…, tiktok.com/t/…). */
+export async function fullTikTokUrl(url: URL): Promise<URL> {
+  const short = /^(vt|vm)\.tiktok\.com$/.test(url.hostname) || url.pathname.startsWith('/t/');
+  if (!short) return url;
+  const { res, url: end } = await follow(url.href);
+  await res.body?.cancel();
+  // The lookups want the plain video address, without the share tracking.
+  return new URL(`${end.origin}${end.pathname}`);
+}
+
+/** Downloads a public image (at most 2 MB) so it can be kept after its link expires. Null when it is not a usable image. */
+export async function fetchImage(raw: string): Promise<{ data: Buffer; mime: string } | null> {
+  const res = await safeGet(raw);
+  if (!res.ok) {
+    await res.body?.cancel();
+    return null;
+  }
+  const { data, more } = await readBytes(res, 2_000_000);
+  const mime = imageType(data);
+  return mime && !more ? { data, mime } : null;
+}
+
+/** Image links from these sites are signed and stop working after a few days; their images are downloaded instead. */
+export const expiringImage = (url: string | undefined) =>
+  Boolean(url && /(^|\.)(tiktokcdn\.com|tiktokcdn-us\.com|cdninstagram\.com|fbcdn\.net)$/.test(new URL(url).hostname));
+
+/** Reads at most `max` bytes, so an endless answer cannot exhaust memory. `more` says the answer was longer. */
+async function readBytes(res: Response, max: number): Promise<{ data: Buffer; more: boolean }> {
+  if (!res.body) return { data: Buffer.alloc(0), more: false };
+  const reader = res.body.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return { data: Buffer.concat(parts), more: false };
+    parts.push(value);
+    size += value.length;
+    if (size > max) {
+      await reader.cancel();
+      return { data: Buffer.concat(parts).subarray(0, max), more: true };
+    }
+  }
+}
+
+const readCapped = async (res: Response, max = 3_000_000): Promise<string> => new TextDecoder().decode((await readBytes(res, max)).data);
+
+/** For the fixed services we call ourselves (oEmbed, GitHub). Not for user-supplied links. */
+function api(url: string, headers: Record<string, string> = {}): Promise<Response> {
+  return fetch(url, { headers: { 'user-agent': UA, ...headers }, signal: AbortSignal.timeout(20_000) });
+}
+
+const isDomain = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
+
+const GITHUB_PAGES = new Set([
+  'orgs', 'features', 'topics', 'settings', 'marketplace', 'sponsors', 'about', 'pricing', 'collections', 'trending',
+  'search', 'login', 'apps', 'enterprise', 'explore', 'notifications', 'pulls', 'issues',
+]);
+
+export function classify(url: URL): { kind: Kind; source: string } {
+  const host = url.hostname.toLowerCase().replace(/^(www|m|mobile)\./, '');
+  const path = url.pathname;
+  const segments = path.split('/').filter(Boolean);
+  if (host === 'youtu.be' || isDomain(host, 'youtube.com'))
+    return { kind: path.startsWith('/shorts/') ? 'short' : 'video', source: 'YouTube' };
+  if (isDomain(host, 'tiktok.com')) return { kind: 'short', source: 'TikTok' };
+  if (isDomain(host, 'instagram.com'))
+    return { kind: /^\/(reels?|tv)\//.test(path) ? 'short' : 'post', source: 'Instagram' };
+  if (host === 'github.com' && segments.length === 2 && !GITHUB_PAGES.has(segments[0])) return { kind: 'repo', source: 'GitHub' };
+  if (host === 'x.com' || host === 'twitter.com') return { kind: 'post', source: 'X' };
+  if (host === 'fb.watch' || isDomain(host, 'facebook.com')) {
+    // Reels (and the "share/r" links the app makes for them) are short videos; watch pages and
+    // .../videos/... are ordinary ones; everything else on Facebook is a post.
+    if (/^\/(reel|share\/r)\//.test(path)) return { kind: 'short', source: 'Facebook' };
+    if (host === 'fb.watch' || /^\/(watch|share\/v)(\/|$)/.test(path) || /\/videos\//.test(path)) return { kind: 'video', source: 'Facebook' };
+    return { kind: 'post', source: 'Facebook' };
+  }
+  if (isDomain(host, 'linkedin.com')) return { kind: 'post', source: 'LinkedIn' };
+  if (isDomain(host, 'threads.net') || isDomain(host, 'threads.com')) return { kind: 'post', source: 'Threads' };
+  return { kind: 'article', source: host };
+}
+
+export function minutes(seconds: number): string {
+  if (seconds < 90) return `${Math.max(1, Math.round(seconds))} sec`;
+  return `${Math.round(seconds / 60)} min`;
+}
+
+// Transcripts come from ScrapeCreators, either directly with your own key (SCRAPECREATORS_API_KEY) or
+// through treg (TREG_TOKEN), which also offers the extra sources below. Both take the same paths and answer
+// in the same shape. SIFT_TRANSCRIBE turns them off entirely (see lib/config.ts).
+const TRANSCRIPT_PATH = {
+  youtube: '/v1/youtube/video/transcript',
+  tiktok: '/v1/tiktok/video/transcript',
+  instagram: '/v2/instagram/media/transcript',
+  x: '/v1/twitter/tweet/transcript',
+  facebook: '/v1/facebook/post/transcript',
+} as const;
+
+const secret = (name: string) => (process.env[name] ?? '').trim().replace(/^["']|["']$/g, '');
+
+/** A transcript from the configured service, or null when transcripts are off or there is none. Never throws. */
+async function transcript(site: keyof typeof TRANSCRIPT_PATH, url: string): Promise<{ text: string; seconds?: number } | null> {
+  if (transcribeMode() === 'off') return null;
+  const provider = transcriptProvider();
+  const query = `${TRANSCRIPT_PATH[site]}?url=${encodeURIComponent(url)}`;
+  const request: { url: string; headers: Record<string, string> } =
+    provider === 'treg'
+      ? { url: `https://treg.to/call/scrapecreators${query}`, headers: { 'X-Treg-Token': secret('TREG_TOKEN'), 'X-Treg-Route-Max-Cost': '0.01' } }
+      : { url: `https://api.scrapecreators.com${query}`, headers: { 'x-api-key': secret('SCRAPECREATORS_API_KEY') } };
+  try {
+    const res = await fetch(request.url, { headers: request.headers, signal: AbortSignal.timeout(60_000) });
+    return res.ok ? parseTranscript(await res.json()) : null;
+  } catch {
+    return null; // a missing transcript should not sink the whole save
+  }
+}
+
+/** The transcript providers each shape their answer differently; this reads all three. */
+export function parseTranscript(data: any): { text: string; seconds?: number } | null {
+  if (!data || typeof data !== 'object') return null;
+  // YouTube: transcript_only_text + transcript[{text,endMs}]
+  if (typeof data.transcript_only_text === 'string' && data.transcript_only_text.trim()) {
+    const last = Array.isArray(data.transcript) ? data.transcript.at(-1) : null;
+    const seconds = last?.endMs ? Number(last.endMs) / 1000 : undefined;
+    return { text: data.transcript_only_text.replace(/\s+/g, ' ').trim(), seconds };
+  }
+  // TikTok: transcript_with_timestamp[{start,end,text}] (transcript itself is WEBVTT)
+  if (Array.isArray(data.transcript_with_timestamp) && data.transcript_with_timestamp.length) {
+    const rows = data.transcript_with_timestamp;
+    return { text: rows.map((r: any) => r.text).join(' ').trim(), seconds: Number(rows.at(-1)?.end) || undefined };
+  }
+  // Instagram and anything else: transcripts[{text}] or a plain transcript/text string
+  if (Array.isArray(data.transcripts) && data.transcripts.length) {
+    const text = data.transcripts.map((t: any) => t?.text ?? t?.transcript ?? '').join(' ').trim();
+    if (text) return { text };
+  }
+  for (const key of ['transcript', 'text']) {
+    const v = data[key];
+    // Facebook's answer also carries the video's length.
+    if (typeof v === 'string' && v.trim() && !v.startsWith('WEBVTT')) return { text: v.trim(), seconds: Number(data.duration_seconds) || undefined };
+  }
+  return null;
+}
+
+async function oembed(endpoint: string, url: string, extra = ''): Promise<any> {
+  try {
+    const res = await api(`${endpoint}?url=${encodeURIComponent(url)}&format=json${extra}`);
+    return res.ok ? await res.json() : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Thumbnails are loaded by the browser, so keep only https ones. */
+function httpsImage(raw: string | undefined, base?: URL): string | undefined {
+  if (!raw) return undefined;
+  try {
+    const u = new URL(raw, base);
+    return u.protocol === 'https:' ? u.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function youtube(url: URL, kind: Kind): Promise<Extracted> {
+  const meta = await oembed('https://www.youtube.com/oembed', url.href);
+  const t =
+    (await transcript('youtube', url.href)) ??
+    (await secondTranscript('anyapi.youtube.video_transcript_full', url.href, '0.005'));
+  return {
+    kind,
+    source: 'YouTube',
+    title: meta.title,
+    author: meta.author_name,
+    thumbnail: httpsImage(meta.thumbnail_url),
+    length: t?.seconds ? minutes(t.seconds) : undefined,
+    content: t?.text ?? NO_TRANSCRIPT,
+  };
+}
+
+/**
+ * A second transcript source through treg, for videos the first lookup has nothing for.
+ * For TikTok it listens to the audio (about $0.004 to $0.02, so the owner is asked first);
+ * for YouTube it reads the caption tracks another way (about $0.003, so it just runs).
+ */
+async function secondTranscript(tool: string, url: string, maxCost: string): Promise<{ text: string; seconds?: number; owner?: string; thumbnail?: string } | null> {
+  // Only treg offers these extra sources.
+  const token = secret('TREG_TOKEN');
+  if (transcribeMode() === 'off' || transcriptProvider() !== 'treg' || !token) return null;
+  try {
+    const res = await fetch(`https://treg.to/call/${tool}`, {
+      method: 'POST',
+      headers: { 'X-Treg-Token': token, 'X-Treg-Route-Max-Cost': maxCost, 'content-type': 'application/json' },
+      body: JSON.stringify({ url }),
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (!res.ok) return null;
+    const d: any = (await res.json())?.output?.data;
+    const text = typeof d?.transcript === 'string' ? d.transcript.trim() : '';
+    if (!text) return null;
+    return { text, seconds: Number(d.durationSeconds) || undefined, owner: d.ownerUsername, thumbnail: d.thumbnailUrl };
+  } catch {
+    return null;
+  }
+}
+
+/** A video with no subtitles: reading its audio costs extra, so the save stops and asks first. */
+export class NeedsAudio extends Error {
+  constructor() {
+    super('This video has no subtitles. Reading its audio costs about 1 cent.');
+  }
+}
+
+/**
+ * Caption, creator and cover from the video's own page. TikTok's oEmbed often returns none of them now,
+ * but the page still carries them in its embedded data.
+ */
+async function tiktokPage(url: URL): Promise<{ title?: string; author_name?: string; thumbnail_url?: string }> {
+  try {
+    const html = await safeGet(url.href).then((r) => (r.ok ? readCapped(r, 2_000_000) : ''));
+    // The values are JSON strings inside the page; JSON.parse undoes their escapes (\u002F and the like).
+    const field = (name: string) => {
+      const raw = html.match(new RegExp(`"${name}":"((?:[^"\\\\]|\\\\.)*)"`))?.[1];
+      try {
+        return raw ? (JSON.parse(`"${raw}"`) as string).trim() || undefined : undefined;
+      } catch {
+        return undefined;
+      }
+    };
+    return { title: field('desc'), author_name: field('uniqueId'), thumbnail_url: field('cover') };
+  } catch {
+    return {};
+  }
+}
+
+async function tiktok(shared: URL, opts: { audio?: boolean }): Promise<Extracted> {
+  const url = await fullTikTokUrl(shared);
+  const embed = await oembed('https://www.tiktok.com/oembed', url.href);
+  const meta = embed.title && embed.thumbnail_url ? embed : { ...(await tiktokPage(url)), ...Object.fromEntries(Object.entries(embed).filter(([, v]) => v)) };
+  const captions = await transcript('tiktok', url.href);
+  // No subtitles: listening to the audio costs more. In "ask" mode the save stops for a yes; in "auto" it
+  // just goes ahead; with transcripts off, or a provider without audio, it carries on with the caption alone.
+  const canListen = transcriptProvider() === 'treg' && transcribeMode() !== 'off';
+  if (!captions && canListen && transcribeMode() === 'ask' && !opts.audio) throw new NeedsAudio();
+  const audio = captions ? null : await secondTranscript('anyapi.tiktok.video_transcript_full', url.href, '0.10');
+  const t = captions ?? audio;
+  return {
+    kind: 'short',
+    source: 'TikTok',
+    title: meta.title || undefined,
+    author: meta.author_name ?? audio?.owner,
+    thumbnail: httpsImage(meta.thumbnail_url ?? audio?.thumbnail),
+    length: t?.seconds ? minutes(t.seconds) : undefined,
+    // The caption is part of the content: many clips have no speech at all.
+    content: [meta.title, t?.text ?? NO_TRANSCRIPT].filter(Boolean).join('\n\n'),
+  };
+}
+
+async function instagram(url: URL, kind: Kind): Promise<Extracted> {
+  const page = await article(url, { kind, source: 'Instagram' }).catch(() => null);
+  const t = kind === 'short' ? await transcript('instagram', url.href) : null;
+  return {
+    kind,
+    source: 'Instagram',
+    title: page?.title,
+    author: page?.author,
+    thumbnail: page?.thumbnail,
+    content: [page?.content, t?.text ?? (kind === 'short' ? NO_TRANSCRIPT : '')].filter(Boolean).join('\n\n'),
+  };
+}
+
+/**
+ * Facebook shows a signed-out visitor only a cut-off caption ("Put in your..."), so a video's words come
+ * from the transcript service; the page still gives the title, the picture and the start of the caption.
+ */
+async function facebook(shared: URL, kind: Kind): Promise<Extracted> {
+  const url = new URL(normalizeUrl((await fullFacebookUrl(shared).catch(() => shared)).href));
+  const page = await article(url, { kind, source: 'Facebook' }).catch(() => null);
+  const isVideo = kind === 'short' || kind === 'video';
+  const t = isVideo ? await transcript('facebook', url.href) : null;
+  const caption = (page?.content ?? '').replace(THIN, '').trim();
+  return {
+    kind,
+    source: 'Facebook',
+    // Facebook puts view and reaction counts in front of the title ("7.5K views · 30 reactions | ..."),
+    // in the language of wherever the request came from. Only what follows is the title.
+    title: page?.title?.split(' | ').at(-1)?.trim() || undefined,
+    author: page?.author,
+    thumbnail: page?.thumbnail,
+    length: t?.seconds ? minutes(t.seconds) : undefined,
+    content: isVideo ? [caption, t?.text ?? NO_TRANSCRIPT].filter(Boolean).join('\n\n') : (page?.content ?? ''),
+  };
+}
+
+/** X serves posts only to signed-in browsers, but its embed endpoint returns the post text. */
+async function xPost(url: URL): Promise<Extracted> {
+  const o = await oembed('https://publish.twitter.com/oembed', url.href.replace('//x.com', '//twitter.com'), '&omit_script=1');
+  const text = o.html ? parseHTML(`<html><body>${o.html}</body></html>`).document.body?.textContent?.trim() ?? '' : '';
+  if (!text) return article(url, { kind: 'post', source: 'X' });
+  // A post with media may be a video: what is said in it matters more than the caption. The embed does not
+  // say whether the media is a photo or a video, so photo posts pay for this lookup too (about $0.002 each).
+  const spoken = /pic\.twitter\.com|\/video\//.test(o.html) ? await transcript('x', url.href) : null;
+  return {
+    kind: 'post',
+    source: 'X',
+    title: o.author_name ? `Post by ${o.author_name}` : undefined,
+    author: o.author_name,
+    content: spoken ? `${text}\n\nSaid in the video:\n${spoken.text}` : text,
+  };
+}
+
+async function github(url: URL): Promise<Extracted> {
+  const [owner, repo] = url.pathname.split('/').filter(Boolean);
+  const headers: Record<string, string> = { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' };
+  if (process.env.GITHUB_TOKEN) headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+  const infoRes = await api(`https://api.github.com/repos/${owner}/${repo}`, headers);
+  // Unsigned GitHub API calls are rate-limited per IP, and cloud IPs are shared. Fall back to the web page.
+  if (!infoRes.ok) return article(url, { kind: 'repo', source: 'GitHub' });
+  const info: any = await infoRes.json();
+  const readme = await api(`https://api.github.com/repos/${owner}/${repo}/readme`, {
+    ...headers,
+    accept: 'application/vnd.github.raw+json',
+  }).then((r) => (r.ok ? readCapped(r, 500_000) : ''));
+  const facts = [
+    info.description,
+    info.language && `Main language: ${info.language}`,
+    info.stargazers_count != null && `Stars: ${info.stargazers_count}`,
+    info.license?.spdx_id && `License: ${info.license.spdx_id}`,
+  ].filter(Boolean);
+  return {
+    kind: 'repo',
+    source: 'GitHub',
+    title: info.full_name ? `${info.full_name}${info.description ? `: ${info.description}` : ''}` : `${owner}/${repo}`,
+    author: owner,
+    thumbnail: `https://opengraph.githubassets.com/1/${owner}/${repo}`,
+    length: `${owner}/${repo}`,
+    content: [facts.join('\n'), readme].filter(Boolean).join('\n\n'),
+  };
+}
+
+async function article(url: URL, base?: { kind: Kind; source: string }): Promise<Extracted> {
+  const res = await safeGet(url.href);
+  if (!res.ok) throw new Error(`The page answered ${res.status}`);
+  const type = (res.headers.get('content-type') ?? '').toLowerCase();
+  const { kind, source } = base ?? classify(url);
+  if (type.includes('pdf')) throw new Error('That link is a PDF, which SiftLater cannot read yet.');
+  if (type.startsWith('image/')) throw new Error('That link is an image file. Send the image itself to the bot instead.');
+  if (!type.includes('html') && !type.includes('text')) throw new Error(`That link is not a readable page (${type || 'unknown type'}).`);
+  const body = await readCapped(res);
+  if (!type.includes('html')) {
+    // Plain text or markdown: the body is the content.
+    const words = body.split(/\s+/).filter(Boolean).length;
+    return { kind, source, content: body, length: words > 150 ? `${Math.max(1, Math.round(words / 230))} min read` : undefined };
+  }
+  const { document } = parseHTML(body);
+  const meta = (name: string) =>
+    document.querySelector(`meta[property="${name}"]`)?.getAttribute('content') ??
+    document.querySelector(`meta[name="${name}"]`)?.getAttribute('content') ??
+    undefined;
+  const ogTitle = meta('og:title');
+  const ogImage = meta('og:image');
+  const description = meta('og:description') ?? meta('description');
+  const site = meta('og:site_name');
+  const author = meta('author') ?? meta('article:author');
+  const docTitle = document.querySelector('title')?.textContent?.trim();
+  let text = '';
+  try {
+    text = new Readability(document as unknown as Document).parse()?.textContent?.replace(/\n{3,}/g, '\n\n').trim() ?? '';
+  } catch {
+    // Readability gives up on some pages; the description below still gives the model something.
+  }
+  const words = text.split(/\s+/).filter(Boolean).length;
+  return {
+    kind,
+    source: kind === 'article' && site ? site : source,
+    title: ogTitle ?? docTitle,
+    author,
+    thumbnail: httpsImage(ogImage, url),
+    length: kind === 'article' && words > 150 ? `${Math.max(1, Math.round(words / 230))} min read` : undefined,
+    content: [description, text, text.length < 200 ? THIN : ''].filter(Boolean).join('\n\n'),
+  };
+}
+
+/** `audio`: the owner agreed to pay for reading a video's audio when it has no subtitles. */
+export async function extract(rawUrl: string, opts: { audio?: boolean } = {}): Promise<Extracted> {
+  const url = assertPublicUrl(rawUrl);
+  const c = classify(url);
+  if (c.source === 'YouTube') return youtube(url, c.kind);
+  if (c.source === 'TikTok') return tiktok(url, opts);
+  if (c.source === 'Instagram') return instagram(url, c.kind);
+  if (c.source === 'Facebook') return facebook(url, c.kind);
+  if (c.source === 'GitHub') return github(url);
+  if (c.source === 'X') return xPost(url);
+  return article(url, c);
+}

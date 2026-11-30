@@ -1,0 +1,134 @@
+// Every optional feature and provider choice, read from the environment in one place.
+// Only Telegram, a database and an AI model are required; everything else has a default and can be
+// turned off. Values are read on each call, so tests can change them and a redeploy picks them up.
+
+import type { Prefs } from './users.ts';
+
+export type AiProvider = 'gateway' | 'openai' | 'anthropic' | 'openrouter' | 'ollama';
+export type TranscribeMode = 'off' | 'ask' | 'auto';
+export type TranscriptProvider = 'treg' | 'scrapecreators';
+
+const PROVIDERS: AiProvider[] = ['gateway', 'openai', 'anthropic', 'openrouter', 'ollama'];
+const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
+/** A setting without the quotes `vercel env pull` wraps values in. */
+const env = (name: string) => (process.env[name] ?? '').trim().replace(/^["']|["']$/g, '').trim();
+const OFF_WORDS = ['off', 'false', '0', 'no', 'none', 'disabled'];
+const on = (name: string, fallback = true) => {
+  const v = env(name).toLowerCase();
+  return v ? !OFF_WORDS.includes(v) : fallback;
+};
+
+/** The main model for summaries, answers and the work profile. */
+export function aiProvider(): AiProvider {
+  const p = env('SIFT_AI').toLowerCase() as AiProvider;
+  return PROVIDERS.includes(p) ? p : 'gateway';
+}
+
+// A sensible model per provider when SIFT_MODEL is not set.
+const DEFAULT_MODEL: Record<AiProvider, string> = {
+  gateway: 'openai/gpt-6-luna',
+  openai: 'gpt-6-luna',
+  anthropic: 'claude-haiku-5-5', // Anthropic's own ids use hyphens; the gateway's use a dot
+  openrouter: 'openai/gpt-6-luna',
+  ollama: 'qwen3:8b',
+};
+// Where the source lives, linked from the footers. The license (AGPL) asks anyone running a changed copy for
+// others to offer its source, so point this at your own fork if you change the code.
+export const SOURCE_URL = 'https://github.com/webshark/siftlater';
+
+export const aiModel = () => env('SIFT_MODEL') || DEFAULT_MODEL[aiProvider()];
+
+// Which provider can do what. Anthropic has no embeddings or voices; only OpenAI and the gateway have voices.
+export const CAN_EMBED: Record<AiProvider, boolean> = { gateway: true, openai: true, anthropic: false, openrouter: true, ollama: true };
+export const CAN_SPEAK: Record<AiProvider, boolean> = { gateway: true, openai: true, anthropic: false, openrouter: false, ollama: false };
+
+const DEFAULT_EMBED: Record<AiProvider, string> = {
+  gateway: 'alibaba/qwen3-embedding-0.6b',
+  openai: 'text-embedding-3-small',
+  anthropic: '',
+  openrouter: 'openai/text-embedding-3-small',
+  ollama: 'nomic-embed-text',
+};
+const DEFAULT_SPEECH: Record<AiProvider, string> = { gateway: 'openai/tts-1', openai: 'tts-1', anthropic: '', openrouter: '', ollama: '' };
+
+/** A provider for one job: its own setting, else the main provider when that can do the job, else none. */
+function jobProvider(setting: string, can: Record<AiProvider, boolean>): AiProvider | null {
+  const own = env(setting).toLowerCase() as AiProvider;
+  if (PROVIDERS.includes(own)) return can[own] ? own : null;
+  return can[aiProvider()] ? aiProvider() : null;
+}
+
+/** Search by meaning: which provider and model make the vectors, or null when it is off or nothing can. */
+export function embedSetup(): { provider: AiProvider; model: string; key: string } | null {
+  if (!on('SIFT_SEARCH_MEANING')) return null;
+  const provider = jobProvider('SIFT_EMBED_AI', CAN_EMBED);
+  if (!provider) return null;
+  const model = env('SIFT_EMBED_MODEL') || DEFAULT_EMBED[provider];
+  // The key is stored with every vector, so vectors from different models are never compared.
+  return model ? { provider, model, key: `${provider}:${model}` } : null;
+}
+
+/** Listen in Telegram (a paid voice). The site's Listen button uses the device's own voice and is always there. */
+export function speechSetup(): { provider: AiProvider; model: string } | null {
+  if (!on('SIFT_LISTEN')) return null;
+  const provider = jobProvider('SIFT_SPEECH_AI', CAN_SPEAK);
+  if (!provider) return null;
+  const model = env('SIFT_SPEECH_MODEL') || DEFAULT_SPEECH[provider];
+  return model ? { provider, model } : null;
+}
+
+/** Video transcripts: off, ask before paid audio (default), or always. */
+export function transcribeMode(): TranscribeMode {
+  if (!transcriptProvider()) return 'off';
+  const m = env('SIFT_TRANSCRIBE').toLowerCase() as TranscribeMode;
+  return ['off', 'ask', 'auto'].includes(m) ? m : 'ask';
+}
+
+/** Where transcripts come from: the chosen service when its key is set, else whichever key is set. */
+export function transcriptProvider(): TranscriptProvider | null {
+  const keys: Record<TranscriptProvider, string> = { treg: env('TREG_TOKEN'), scrapecreators: env('SCRAPECREATORS_API_KEY') };
+  const chosen = env('SIFT_TRANSCRIPT_PROVIDER').toLowerCase() as TranscriptProvider;
+  if (Object.hasOwn(keys, chosen)) return keys[chosen] ? chosen : null;
+  return keys.treg ? 'treg' : keys.scrapecreators ? 'scrapecreators' : null;
+}
+
+// The settings below are also a user's own preferences: the user's value wins, the SIFT_... setting is the default.
+
+/** Days an unopened item waits before it is archived (after a last-call warning). 0 turns expiry off. */
+export function expireDays(p: Prefs = {}): number {
+  const n = Number(p.expire_days ?? (env('SIFT_EXPIRE_DAYS') || 21));
+  if (!Number.isInteger(n) || n < 0) return 21; // not a number of days: the default
+  return Math.min(n, 365); // "very long" stays long instead of snapping back to three weeks
+}
+
+export const dailyPick = (p: Prefs = {}) => p.daily_pick ?? on('SIFT_DAILY_PICK');
+export const sharing = () => on('SIFT_SHARING');
+
+/** The weekday of the digest, 0 = Sunday, or null when it is off. */
+export function digestDay(p: Prefs = {}): number | null {
+  const v = (p.digest_day ?? env('SIFT_DIGEST_DAY')).trim().toLowerCase();
+  if (!v) return 0;
+  if (OFF_WORDS.includes(v)) return null;
+  const i = DAYS.indexOf(v);
+  return i >= 0 ? i : 0;
+}
+/** The bot's @name, for display. */
+export const botUsername = () => env('TELEGRAM_BOT_USERNAME');
+
+export const dayName = (d: number) => DAYS[d][0].toUpperCase() + DAYS[d].slice(1);
+
+/**
+ * The similarity floor for search by meaning. Embedding models score on different scales, so the default
+ * depends on the model: measured on a few test queries, qwen3 puts related items at 0.40 to 0.58 and
+ * unrelated ones under 0.27, nomic-embed-text at 0.60 to 0.75 and under 0.50, and OpenAI's text-embedding-3
+ * at 0.24 to 0.67 and under 0.17. Other models start from 0.35 and may need SIFT_SEARCH_CUTOFF set by hand.
+ */
+export function searchCutoff(): number {
+  const n = Number(env('SIFT_SEARCH_CUTOFF'));
+  if (Number.isFinite(n) && n > 0 && n < 1) return n;
+  const model = embedSetup()?.model ?? '';
+  if (/nomic-embed/i.test(model)) return 0.55;
+  if (/text-embedding-3/i.test(model)) return 0.2; // OpenAI: related 0.24 to 0.67, unrelated under 0.17
+  return 0.35;
+}

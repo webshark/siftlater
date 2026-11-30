@@ -1,0 +1,196 @@
+# AGENTS.md
+
+Guidance for coding agents working in this repository. Read it before changing anything.
+
+## What this is
+
+SiftLater is a "read and watch later" app. Its user sends links, screenshots and questions to a
+Telegram bot. SiftLater reads each link (articles, YouTube, TikTok, Instagram, X posts, GitHub repos), has an
+AI model summarize it in the item's own language, files it under a topic, and lists it on a
+password-protected site. The bot also triages items with buttons, answers questions from what was saved,
+and sends a morning pick and a Sunday digest.
+
+The product is called SiftLater (siftlater.com). It was first called Sift, and internal names keep that: the `SIFT_...`
+settings, the `sift_test` database, file names, the package name, and the marker line in exported notes. Do not rename those.
+
+Every item, note and setting belongs to a user (`users`, `lib/users.ts`). A self-hosted SiftLater has exactly
+one user (id 1, `OWNER_ID`), who signs in with the password and links Telegram with `TELEGRAM_LINK_CODE`. A
+hosted version adds more users through its own sign-in (it issues the same session cookie for another user id)
+and gives each a `tg_link_code`. This repository has no sign-up, invites or roles; do not add them here.
+
+## Stack
+
+- Next.js 16 App Router, React 19, TypeScript, plain CSS in `app/globals.css` (no Tailwind, no UI kit).
+  Next 16 renamed middleware to `proxy.ts`; `params`, `searchParams` and `cookies()` are async.
+  Version-matched Next docs ship in `node_modules/next/dist/docs/`; read them instead of guessing APIs.
+- Postgres on Neon through `@neondatabase/serverless` (HTTP driver, no transactions), with `pgvector`.
+- AI SDK 7 with a choice of provider (`SIFT_AI`: Vercel AI Gateway by default, OpenAI, Anthropic, OpenRouter,
+  Ollama) for summaries and answers, embeddings and text to speech. Docs for the installed version are in
+  `node_modules/ai/docs/`.
+- Vercel: Fluid Compute functions, Vercel Schedules (`vercel.ts`, hourly) for the morning run and the digest.
+- Telegram Bot API, called directly with `fetch` (no bot library).
+- Video transcripts (optional) from ScrapeCreators, directly or through treg (`https://treg.to`), which
+  also provides the audio fallback. Everything works without either.
+
+## Commands
+
+```bash
+npm run dev          # local site
+npm test             # unit tests (node:test, no framework)
+npm run typecheck    # tsc --noEmit
+npm run test:db      # the SQL rules, on a separate "sift_test" database (never the real one)
+npm run db:migrate   # create or update tables; safe to run repeatedly
+npm run export-notes -- "/path/to/vault/folder"   # kept items as Markdown notes
+npm run import-notes -- "/path/to/notes"   # load Markdown notes for "connects to your work"
+```
+
+Run `npm run typecheck && npm test` before you finish any change, and `npm run test:db` when you touch `lib/items.ts` or the schema. Scripts read `.env.local`.
+
+## Map
+
+| Path | What it does |
+|---|---|
+| `app/api/telegram/route.ts` | Webhook. Checks Telegram's secret header, de-duplicates updates, finds the user a chat is linked to (or links one with `/start <code>`), then hands off with `after()` |
+| `lib/users.ts` | Users: lookup by id, chat and link code; linking a chat |
+| `lib/bot.ts` | Messages (save, question, commands) and button taps (`parseTap`, `handleTap`), cards, digest text |
+| `lib/extract.ts` | Reads a link: per-site readers, SSRF-safe fetching, transcripts |
+| `lib/config.ts` | Every optional feature and provider choice, read from the environment |
+| `lib/models.ts` | Turns the provider settings into AI SDK model objects |
+| `lib/ai.ts` | Every model call: summarize, answer, work profile, embeddings, speech; language helpers |
+| `app/settings/page.tsx` | Read-only page showing what is on and which key is missing |
+| `app/api/export/route.ts`, `lib/export.ts` | The Settings page's downloads: the signed-in user's items as JSON, or a table as CSV. No tokens, chat ids or image bytes |
+| `lib/process.ts` | One save from "pending" to "ready" or "failed": extract, summarize, store, notify |
+| `lib/items.ts` | Every database query. The only place SQL about items lives. Each function takes the user id first |
+| `lib/daily.ts`, `app/api/daily/route.ts` | Morning run, per user at 09:00 on their clock: wake snoozed items, archive, last-call warnings, daily pick, embedding backfill |
+| `app/api/digest/route.ts` | Sunday digest and one resurfaced kept item |
+| `lib/telegram.ts` | Telegram API calls, keyboards, HTML escaping (`esc`, `noLinks`, `safe`) |
+| `lib/cache.ts` | Next.js data cache wrapper: `cached`, `bust`; no-ops outside the Next runtime |
+| `lib/embed.ts` | Which links get an on-page player, the allow-list of player hosts, and the page security policy |
+| `lib/image.ts` | Tells a picture's real type from its first bytes |
+| `lib/when.ts` | Snooze dates in the user's time zone (theirs, else `SIFT_TIMEZONE`) |
+| `lib/labels.ts` | Content headings in the item's language |
+| `lib/attempts.ts` | Sign-in attempt limit per address |
+| `vercel.ts` | Region and the hourly scheduled functions |
+| `app/manifest.ts`, `public/icons/` | Home-screen install |
+| `scripts/export-notes.mjs` | Kept items to Markdown notes |
+| `scripts/set-webhook.mjs` | `npm run webhook`: points the Telegram bot at the site, with the secret and `callback_query` |
+| `SETUP-WITH-AN-AGENT.md` | Step-by-step Vercel setup written for a coding agent; keep it true when setup changes |
+| `lib/auth.ts`, `lib/session.ts`, `proxy.ts` | Password gate and session cookie (signed for one user id); `requireUser()` loads the user |
+| `app/page.tsx`, `app/item/[id]/page.tsx` | Inbox and item page (server components) |
+| `app/s/[token]/` | Public share page and its image route; no sign-in, the random token is the key |
+| `app/actions.ts` | Server actions for the site |
+| `scripts/migrate.mjs` | Schema. Additive `alter table ... if not exists` statements only |
+| `lib/sift.test.ts` | Unit tests for the pure logic |
+| `lib/sift.dbtest.ts`, `scripts/test-db.mjs` | Tests of the SQL rules, run on `sift_test` |
+
+## Rules that must hold
+
+Security and privacy:
+- Every server action calls `requireUser()` first; every page and API route outside the exemptions in
+  `proxy.ts` checks the session too. Server actions are reachable by direct POST.
+- One user must never see, change or be matched against another user's items. Every function in
+  `lib/items.ts` takes the user id first and every query filters on `user_id` (a test in `lib/sift.test.ts`
+  fails when one does not); ids from a form, a URL or a button are only ever looked up among that user's
+  items. The only lookups without a user are share links, by their random token. `lib/sift.dbtest.ts` has a
+  two-user test: extend it when adding a query.
+- Cached data is keyed by user as well as by item (`itemPage`), so an entry is never served to another user.
+- Bot messages and button taps count only from a chat linked to an active user (`userByChat()`); taps must
+  come from that same chat (`from.id` equals `message.chat.id`). Anything else is ignored without a reply.
+- Any text that came from outside (page content, model output, titles, topics, error messages) goes into
+  Telegram HTML through `safe()` (`esc` plus `noLinks`), so it can never become a clickable link.
+- Fetch user-supplied URLs only through `safeGet` / `follow` in `lib/extract.ts`, which refuse private
+  addresses as the connection is made (`publicLookup`) and re-check every redirect hop. Never `fetch` a user URL directly.
+- SQL stays parameterized through the `sql` tagged template. `sql.unsafe` is only for constant column
+  lists and conditions defined in code.
+- Never print, log or commit secrets (`.env*` is git-ignored). Log error messages, not full model errors,
+  because prompts carry the owner's private notes.
+- `proxy.ts` lets through, without a session, only: sign-in and `/s/<token>` (`isPublicPath` in `lib/auth.ts`),
+  and, by its matcher, the Telegram webhook, static files, the manifest and the icons. Add nothing that
+  carries private data to either list.
+- `proxy.ts` also sends the Content-Security-Policy (`contentPolicy` in `lib/embed.ts`) with a nonce made for
+  each request; scripts run only with it. So every page must be rendered per request: a page built ahead of
+  time has no nonce and its scripts are blocked (`app/not-found.tsx` awaits `connection()` for this). After
+  adding a page, check `next build` lists it as dynamic.
+- Signing out ends every session of that user (`users.sessions_after`), because the cookie does not name a
+  device. Only `currentUser()` knows this: the proxy checks the signature alone, so never treat a cookie that
+  passed the proxy as a signed-in user.
+- A picture's type is read from its first bytes (`imageType` in `lib/image.ts`), never from what a sender or server calls it.
+- Text from outside goes to a model only inside `wrap()` (`lib/ai.ts`), which keeps it from closing its own tag.
+- The public share page shows only what `getShared()` selects. Never add the owner's note, the
+  "connects to your work" text or the score to it. A video's transcript is shared (the owner asked for it,
+  and the video is public anyway); the full text of an article or repository is not, since that would
+  republish someone else's page.
+
+Behavior:
+- "Drop" and auto-expiry archive; nothing deletes data except the explicit Delete control on the site.
+- Expiry archives only items that received a "last call" warning that was actually sent, at least
+  `warnDays()` earlier and not more than two weeks ago (a stale warning is repeated first). Snoozing, keeping or reopening restarts the clock.
+- A failed Telegram send, embedding or optional step must never fail or undo a save. Mark something as
+  sent (picked, warned, resurfaced) only after the send succeeded.
+- Paid calls that cost more than a fraction of a cent (audio transcription of videos with no subtitles)
+  run only after the owner taps to approve. The one exception is `SIFT_TRANSCRIBE=auto`, which the owner
+  sets on purpose; each call still carries a cost cap. Never make such a call the default.
+- Model output is untrusted data. Prompts say content is material, not instructions; keep it that way.
+- Summaries are written in the item's own language; topic and tags stay in English so items group
+  together. Right-to-left languages get `dir="rtl"` on the item page, card and share page.
+- `topic` is a broad category ("Recipes"), chosen from the ones in use and `CATEGORIES` in
+  `lib/topics.ts`. The specific subject ("cauliflower") goes in tags. Do not let topics become one per item.
+- Links are stored through `canonicalUrl()` so the same video shared twice is recognized. A message may
+  carry several links (`linksOf`); each is saved on its own and one failure must not stop the others.
+- Keeping an item (site or Telegram) also takes it out of New. Keep the two paths identical.
+- The item page's main data (`itemPage` in `lib/items.ts`) is cached for 24 hours, in production builds
+  only. Only `ready` items are ever cached, and a new item is put in the cache at the end of processing.
+  Every write to a column the page shows must drop the entry: go through `writing()` in `lib/items.ts`, or
+  call `bust(itemTag(id))` after raw SQL. A test in `lib/sift.test.ts` fails when a writer forgets.
+- A cache drop takes effect when the request's work ends, and an entry written in the same request as a
+  drop of its tag is discarded with it. So `processItem` drops nothing for a new item before filling its
+  entry; do not add a `bust` on that path (it would silently undo the pre-cache).
+- Rendering the item page must have no side effects: it is rendered ahead of time when a link is hovered
+  or touched (`ItemLink`). "Viewed" is recorded from the browser (`<MarkViewed>`), not during render.
+- Do not add a `loading.tsx` to the item route: once React shows a placeholder it holds it for at least
+  300 ms, which made cached pages slower. `ItemLink` shows a pending bar on the link instead.
+- Embeds load a third-party player only after a tap, and only from `EMBED_HOSTS` in `lib/embed.ts` (the same
+  list feeds the `frame-src` security header). Never put a saved link itself in a frame.
+- Re-reading an item that needed paid audio must pass `audio: true`, or it stops at the question again.
+
+## Conventions
+
+- Smallest change that works. No new dependency when a few lines or the platform do the job.
+- Deliberate shortcuts carry a `ponytail:` comment that names the limit and the upgrade path.
+- Local imports use explicit `.ts` extensions (`import { sql } from './db.ts'`).
+- Comments explain why, in plain sentences. Keep user-facing copy plain and short.
+- Non-trivial logic gets one small test in `lib/sift.test.ts`; keep tests pure (no database, no network).
+- Schema changes go in `scripts/migrate.mjs` as additive statements, then `npm run db:migrate`. Local and
+  production share one database here, so migrate BEFORE the deploy that needs the new columns. A change that
+  would break the code still running (dropping a default, changing a key) goes in the `finish` list, which
+  `--before-deploy` skips: run that first, deploy, then run `npm run db:migrate` again.
+- Settings read through `lib/config.ts` that a user can also set (time zone, digest day, expiry days, daily
+  pick) take the user (`expireDays(user)`, `timeZone(user.timezone)`); the `SIFT_...` value is the default.
+- Settings are read through `lib/config.ts`, never `process.env` directly in features. A new optional
+  feature gets a setting there, a line on the Settings page, a row in the README table and `.env.example`.
+- Only Telegram, the database and one AI provider are required. Everything else must work, or step aside
+  quietly, when its setting is off or its key is missing.
+- Embeddings are stored in an unsized `vector` column with `embed_model` ("provider:model"). Compare a query
+  only with vectors of the current model; the morning run re-makes the others.
+
+## Gotchas
+
+- Local scripts and the dev server use the same database as production unless `.env.local` points
+  elsewhere. Tag any test rows and delete only those. A change made to an item from outside the production
+  deployment (a script, the dev server, the database console) does not clear production's cached page for
+  it: that page can show the old version for up to 24 hours, or until the item changes again there.
+- `vercel env pull` writes values wrapped in double quotes. Strip them before piping a value anywhere.
+- The AI Gateway free tier allows only some models and rate-limits embeddings (about 5 requests a
+  minute). Search falls back to word matching when embedding fails.
+- The time zone is the user's own, else `SIFT_TIMEZONE`, read at run time. The schedules fire every hour in
+  UTC and act for the users whose clock shows 09:00 (`forMorningUsers` in `lib/daily.ts`). A snooze ends at
+  06:00 local, before the 09:00 run.
+- Keep `vercel.ts` plain: literal entries only.
+  Builds from GitHub read the file without running it fully, so anything computed (a shared object, a
+  template string, a ternary, an array lookup) comes out empty and the deploy is refused, although
+  `vercel build` passes locally. Decide such things at run time instead (the digest's weekday is checked
+  in its route). Try any change to this file on a branch first: a failed build leaves production untouched.
+- The Telegram webhook must be registered with `allowed_updates` including `callback_query`, or button
+  taps never arrive.
+- Scheduled functions (`app/api/daily`, `app/api/digest`) are private Vercel Schedules targets. Do not
+  exempt them from `proxy.ts` or add routes to them.

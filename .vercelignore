@@ -1,0 +1,8 @@
+.claude/
+tsconfig.tsbuildinfo
+README.md
+lib/*.test.ts
+brand/
+# Local settings hold secrets; the deployment reads its own from the project instead.
+.env*
+!.env.example

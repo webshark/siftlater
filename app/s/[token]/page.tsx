@@ -1,0 +1,127 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { getShared } from '@/lib/items.ts';
+import { KIND_LABEL, topicColor } from '@/lib/topics.ts';
+import { Icon } from '@/app/_components/Icon.tsx';
+import { Logo } from '@/app/_components/Logo.tsx';
+import { Thumb } from '@/app/_components/Thumb.tsx';
+import { Credit } from '@/app/_components/Credit.tsx';
+import { isRtl } from '@/lib/ai.ts';
+import { labels } from '@/lib/labels.ts';
+import { isHttp } from '@/app/_components/format.ts';
+import { SOURCE_URL } from '@/lib/config.ts';
+
+// The public page behind a share link. No sign-in: the random token in the address is the key.
+// It shows only the public parts of an item (see getShared).
+
+type Props = { params: Promise<{ token: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const item = await getShared((await params).token);
+  if (!item) return { title: 'SiftLater' };
+  const title = item.title ?? 'Shared from SiftLater';
+  // Link previews in chat apps use these. Stored screenshots stay out of the preview.
+  return {
+    title,
+    description: item.summary ?? undefined,
+    openGraph: { title, description: item.summary ?? undefined, images: item.thumbnail ? [item.thumbnail] : undefined, siteName: 'SiftLater' },
+  };
+}
+
+export default async function SharedPage({ params }: Props) {
+  const { token } = await params;
+  const item = await getShared(token);
+  if (!item) notFound();
+  const c = topicColor(item.topic, item.topic_color);
+  const kind = KIND_LABEL[item.kind] ?? item.kind;
+  const title = item.title ?? 'Untitled';
+
+  return (
+    <div className="page">
+      {/* The page follows the item's language: right to left for Hebrew, Arabic and the like. */}
+      <div className="wrap wrap--item" lang={item.lang ?? undefined} dir={isRtl(item.lang) ? 'rtl' : undefined}>
+        <header className="bar bar--item" dir="ltr">
+          <div className="brand">
+            <Logo />
+            <span className="brand__name">Sift<span>Later</span></span>
+          </div>
+          {isHttp(item.url) && (
+            <div className="bar__actions">
+              <a className="btn btn--cta" href={item.url} target="_blank" rel="noopener noreferrer">
+                <span>Open original</span>
+                <Icon name="external" />
+              </a>
+            </div>
+          )}
+        </header>
+
+        <section className="hero">
+          <div className="hero__media">
+            <Thumb item={item} contain={item.has_image} iconSize={40} imageSrc={`/s/${token}/image`}>
+              {item.source && <span className="pill pill--dark pill--tl pill--lg">{item.source}</span>}
+              {item.length && <span className="pill pill--light pill--br pill--lg">{item.length}</span>}
+            </Thumb>
+          </div>
+          <div className="hero__text">
+            <div className="hero__meta">
+              {item.topic && (
+                <span className="topic-pill" style={{ background: c.tint }}>
+                  <span className="dot" style={{ background: c.dot }} aria-hidden="true" />
+                  <span dir="auto">{item.topic}</span>
+                </span>
+              )}
+              <span className="hero__kind">{kind}</span>
+              {item.author && <span dir="auto">{item.author}</span>}
+            </div>
+            <h1 dir="auto">{title}</h1>
+          </div>
+        </section>
+
+        <article className="main">
+          {item.summary && (
+            <section className="panel">
+              <h2 className="eyebrow">{labels(item.lang).summary}</h2>
+              <p className="summary" dir="auto">{item.summary}</p>
+            </section>
+          )}
+
+          {item.takeaways.length > 0 && (
+            <section className="takes">
+              <h2 className="eyebrow">{labels(item.lang).takeaways}</h2>
+              <ol className="takes__grid">
+                {item.takeaways.map((t, i) => (
+                  <li key={i} className="take">
+                    <span className="take__n" aria-hidden="true">{i + 1}</span>
+                    <p dir="auto">{t}</p>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
+          {item.transcript && (
+            <details className="more">
+              <summary>Show transcript</summary>
+              <div className="transcript" dir="auto" tabIndex={0}>{item.transcript}</div>
+            </details>
+          )}
+
+          {item.tags.length > 0 && (
+            <section className="panel panel--sm">
+              <ul className="tags">
+                {item.tags.map((t, i) => (
+                  <li key={i} dir="auto">{t}</li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </article>
+
+        <footer className="foot" dir="ltr">
+          <p className="muted">Summarized with <a href={SOURCE_URL} target="_blank" rel="noopener">SiftLater</a>. The summary is AI-written and may contain mistakes.</p>
+          <Credit />
+        </footer>
+      </div>
+    </div>
+  );
+}
