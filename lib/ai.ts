@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { CATEGORIES } from './topics.ts';
 import { aiModel, aiProvider, embedSetup, speechSetup } from './config.ts';
 import { embeddingModel, languageModel, speechModel } from './models.ts';
-import { gatewayCost, spent } from './usage.ts';
+import { priced, spent } from './usage.ts';
 
 // What still answers on the Vercel AI Gateway when the account has no credits.
 const FREE_MODEL = 'nvidia/nemotron-3.5-lightning-free';
@@ -81,7 +81,8 @@ async function generateJson<T>(
           abortSignal: callSignal(opts.deadline),
         }),
       );
-      await spent(opts.kind, gatewayCost(r.providerMetadata), r.response.modelId, r.usage.totalTokens);
+      const use = { input: r.usage.inputTokens, output: r.usage.outputTokens };
+      await spent(opts.kind, await priced(r.providerMetadata, aiProvider(), aiModel(), use), r.response.modelId, r.usage.totalTokens);
       return r.output as T;
     } catch (e) {
       if (!NoObjectGeneratedError.isInstance(e) && !NoOutputGeneratedError.isInstance(e)) throw e;
@@ -252,7 +253,8 @@ export async function buildProfile(notes: { title: string; body: string }[], dea
       prompt: material,
     }),
   );
-  await spent('profile', gatewayCost(r.providerMetadata), r.response.modelId, r.usage.totalTokens);
+  const use = { input: r.usage.inputTokens, output: r.usage.outputTokens };
+  await spent('profile', await priced(r.providerMetadata, aiProvider(), aiModel(), use), r.response.modelId, r.usage.totalTokens);
   return r.text.trim();
 }
 
@@ -288,16 +290,21 @@ const asDocument = (t: string) => (/nomic-embed/i.test(embedSetup()?.model ?? ''
 
 // The gateway's free plan allows 5 embedding requests a minute, so saves embed one at a time and backfills go in one batch.
 
+async function embedSpent(meta: unknown, tokens?: number) {
+  const s = embedSetup();
+  if (s) await spent('embed', await priced(meta, s.provider, s.model, { input: tokens }), s.model, tokens);
+}
+
 /** The meaning of a saved item as a vector, for search by meaning. */
 export async function embed(text: string): Promise<number[]> {
   const r = await embedOne({ model: needEmbedder(), value: asDocument(text.slice(0, 8000)), maxRetries: 1, abortSignal: AbortSignal.timeout(20_000) });
-  await spent('embed', gatewayCost(r.providerMetadata), embedSetup()?.model, r.usage?.tokens);
+  await embedSpent(r.providerMetadata, r.usage?.tokens);
   return r.embedding;
 }
 
 export async function embedAll(texts: string[]): Promise<number[][]> {
   const r = await embedMany({ model: needEmbedder(), values: texts.map((t) => asDocument(t.slice(0, 8000))), maxRetries: 1, abortSignal: AbortSignal.timeout(60_000) });
-  await spent('embed', gatewayCost(r.providerMetadata), embedSetup()?.model, r.usage?.tokens);
+  await embedSpent(r.providerMetadata, r.usage?.tokens);
   return r.embeddings;
 }
 
@@ -319,6 +326,7 @@ export async function speak(text: string): Promise<Uint8Array> {
   // Cut at the last sentence end before the limit, not mid-word.
   const cut = text.length <= 3000 ? text : text.slice(0, 3000).replace(/[^.!?]*$/, '') || text.slice(0, 3000);
   const r = await generateSpeech({ model, text: cut, abortSignal: AbortSignal.timeout(60_000) });
-  await spent('speech', gatewayCost(r.providerMetadata), speechSetup()?.model, null);
+  const voice = speechSetup();
+  if (voice) await spent('speech', await priced(r.providerMetadata, voice.provider, voice.model, { chars: cut.length }), voice.model, null);
   return r.audio.uint8Array;
 }

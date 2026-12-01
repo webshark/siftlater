@@ -163,7 +163,8 @@ Behavior:
   list feeds the `frame-src` security header). Never put a saved link itself in a frame.
 - Re-reading an item that needed paid audio must pass `audio: true`, or it stops at the question again.
 - Every paid call records what it cost with `spent()` (`lib/usage.ts`): the gateway's reported cost, treg's
-  `costUsd`, or a listed price. Only numbers and the model name go in, never content. Work started for a user
+  `costUsd`, or an estimate from list prices (`priced()`, which reads the gateway's public model list once a
+  day; it covers OpenAI, Anthropic and OpenRouter called directly). Only numbers and the model name go in, never content. Work started for a user
   runs inside `forUser()`, which is how the row gets its user.
 
 ## Conventions

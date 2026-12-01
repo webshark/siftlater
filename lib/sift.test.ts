@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { assertPublicUrl, classify, cleanUrl, firstUrl, geminiCost, geminiText, minutes, parseTranscript, tiktokFile } from './extract.ts';
-import { dollars, gatewayCost } from './usage.ts';
+import { costAt, dollars, gatewayCost, priceId } from './usage.ts';
 import { clip } from './ai.ts';
 import { SESSION_DAYS, isCorrectPassword, isValidSession, newSessionToken, safeEqual, safeNext, sessionUserId } from './auth.ts';
 import { savedAgo, topicColor } from './topics.ts';
@@ -127,6 +127,15 @@ test('reads what a paid call cost', () => {
   assert.equal(geminiCost(answer, Date.UTC(2026, 11, 2)), 0.009375);
   assert.equal(geminiCost(answer, Date.UTC(2027, 0, 2)), 0.01875);
   assert.equal(geminiCost({}), null);
+  // No reported cost: estimated from list prices, per token or per character read aloud.
+  assert.equal(costAt({ input: '0.0000001', output: '0.0000005' }, { input: 10_000, output: 1_000 }), 0.0015);
+  assert.equal(costAt({ input: '0.00000002' }, { input: 500 }), 0.00001);
+  assert.equal(costAt({ input: '0.000015', speech_input_character_cost: '0.000015' }, { chars: 1000 }), 0.015);
+  assert.equal(costAt(undefined, { input: 5 }), null);
+  assert.deepEqual(
+    [priceId('openai', 'gpt-6-luna'), priceId('gateway', 'openai/gpt-6-luna'), priceId('anthropic', 'claude-haiku-5.5'), priceId('ollama', 'llama4:8b')],
+    ['openai/gpt-6-luna', 'openai/gpt-6-luna', 'anthropic/claude-haiku-5-5', null],
+  );
 });
 
 test('formats lengths and dates', () => {
