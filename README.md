@@ -136,14 +136,6 @@ Ideas written up but not built yet:
 - **WhatsApp** as a second way to send links. [The plan](docs/whatsapp-plan.md).
 - **Email**: forward a link from your own address. [The plan](docs/email-plan.md); not decided yet.
 
-## Alternatives
-
-If SiftLater is not the right fit, these are open source and self-hosted too:
-[Wallabag](https://github.com/wallabag/wallabag) (a mature read-later app),
-[Karakeep](https://github.com/karakeep-app/karakeep) (bookmarks with AI tags),
-[Linkwarden](https://github.com/linkwarden/linkwarden) (bookmarks with page archives) and
-[Readeck](https://codeberg.org/readeck/readeck) (a light read-later server).
-
 ## License
 
 [AGPL-3.0](LICENSE). You can run, change and host it. If you offer a changed version to other people over a
