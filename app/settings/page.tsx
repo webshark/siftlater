@@ -68,7 +68,7 @@ export default async function SettingsPage() {
           'Video transcripts',
           transcribeMode() === 'off'
             ? tp ? 'Off' : 'Off (no transcript key set)'
-            : `${transcribeMode() === 'ask' ? 'Subtitles automatically; audio after you tap' : 'Automatic, audio included'}, through ${tp === 'treg' ? 'treg' : 'ScrapeCreators'}`,
+            : `${transcribeMode() === 'ask' ? 'Subtitles automatically; watching the video after you tap' : 'Automatic, watching videos included'}, through ${tp === 'treg' ? 'treg' : 'ScrapeCreators'}`,
           'SIFT_TRANSCRIBE, SIFT_TRANSCRIPT_PROVIDER',
         ],
         ['Your notes', stats.notes ? `${stats.notes} notes imported${profile ? ', work profile built' : ', profile builds on the next save'}` : 'None imported: items have no "connects to your work" section', 'npm run import-notes'],

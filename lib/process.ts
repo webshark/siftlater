@@ -45,7 +45,7 @@ async function careerProfile(uid: number, deadline: number): Promise<string | nu
 /**
  * Callers pass only ids of items they found through the user's own queries; everything below is done for the
  * item's own user. `notify` sends the result to Telegram; `ackId` is the "sifting" message to turn into that result;
- * `audio` allows paying to read a video's audio when it has no subtitles.
+ * `audio` allows paying to watch a video when it has no subtitles.
  */
 export async function processItem(id: number, opts: { notify: boolean; ackId?: number; audio?: boolean }): Promise<void> {
   let row: Record<string, any> | undefined;
@@ -148,8 +148,8 @@ export async function processItem(id: number, opts: { notify: boolean; ackId?: n
     if (wasReady) await bust(itemTag(id));
     if (opts.notify && chatId && e instanceof NeedsAudio) {
       // Saved, and waiting for a yes before spending on the audio.
-      await update(chatId, opts.ackId, `Saved, but this video has no subtitles. I can listen to the audio instead, for about 1 cent.`, [
-        [{ text: '🎙 Transcribe audio', callback_data: `audio:${id}` }],
+      await update(chatId, opts.ackId, `Saved, but this video has no subtitles. I can watch it instead, reading its speech and the text on screen, for about 1 cent.`, [
+        [{ text: '🎬 Watch the video', callback_data: `audio:${id}` }],
         [{ text: 'Open in SiftLater', url: link }],
       ]).catch(() => {});
     } else if (opts.notify && chatId) {

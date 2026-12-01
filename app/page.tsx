@@ -231,7 +231,7 @@ function Card({ item, tz }: { item: Item; tz: string }) {
             <p dir="auto">{item.stale ? 'This has been working for a while and was probably interrupted.' : item.error || 'SiftLater could not read this one.'}</p>
             <form action={retry}>
               <input type="hidden" name="id" value={item.id} />
-              <button type="submit" className="btn btn--white">{item.error?.includes('no subtitles') ? 'Transcribe audio' : 'Retry'}</button>
+              <button type="submit" className="btn btn--white">{item.error?.includes('no subtitles') ? 'Watch the video' : 'Retry'}</button>
             </form>
           </div>
         )}

@@ -427,8 +427,8 @@ export async function handleTap(user: User, q: any): Promise<void> {
       // The user said yes to paying for the audio: read it, then turn this message into the "Saved." card.
       // Only for their own item, still waiting for its audio.
       if (!(await getItem(uid, tap.id))) return void (await answerTap(q.id, 'That item is no longer in SiftLater.'));
-      await answerTap(q.id, 'Listening to the audio…');
-      await update(chatId, messageId, `🎙 <i>Listening to the audio. This takes up to a minute…</i>`);
+      await answerTap(q.id, 'Watching the video…');
+      await update(chatId, messageId, `🎬 <i>Watching the video. This takes up to a minute…</i>`);
       return void (await processItem(tap.id, { notify: true, ackId: messageId, audio: true }));
     }
     if (tap.kind === 'later') {

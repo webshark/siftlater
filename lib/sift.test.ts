@@ -1,7 +1,7 @@
 // npm test — the pure logic that everything else leans on.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assertPublicUrl, classify, cleanUrl, firstUrl, minutes, parseTranscript } from './extract.ts';
+import { assertPublicUrl, classify, cleanUrl, firstUrl, geminiText, minutes, parseTranscript, tiktokFile } from './extract.ts';
 import { clip } from './ai.ts';
 import { SESSION_DAYS, isCorrectPassword, isValidSession, newSessionToken, safeEqual, safeNext, sessionUserId } from './auth.ts';
 import { savedAgo, topicColor } from './topics.ts';
@@ -97,6 +97,20 @@ test('reads the three transcript shapes', () => {
   assert.deepEqual(parseTranscript({ transcripts: [{ text: 'one' }, { text: 'two' }] }), { text: 'one two' });
   assert.equal(parseTranscript({ success: true, transcript: null }), null);
   assert.equal(parseTranscript(null), null);
+});
+
+test('picks a TikTok file Google can fetch, and reads its answer', () => {
+  const cdn = 'https://v16m.tiktokcdn-us.com/abc/video/?mime_type=video_mp4';
+  const addr = (data_size: number, ...url_list: string[]) => ({ data_size, url_list });
+  // Too big first, then a size that fits; the api host is not a file and is skipped.
+  const detail = { aweme_detail: { video: { duration: 30905, play_addr: addr(40e6, cdn), bit_rate: [{ play_addr: addr(2e6, 'https://api16-normal-useast5.tiktokv.us/aweme/v1/play/', cdn) }] } } };
+  assert.deepEqual(tiktokFile(detail), { file: cdn, seconds: 30.905 });
+  assert.equal(tiktokFile({ aweme_detail: { video: { play_addr: addr(1e6, 'http://v16m.tiktokcdn-us.com/x', 'https://evil.example/x') } } }), null);
+  assert.equal(tiktokFile({ aweme_detail: { video: { play_addr: { url_list: [cdn] } } } }), null); // size unknown
+  assert.equal(tiktokFile(null), null);
+  assert.equal(geminiText({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'On screen: ' }, { text: '1. ANONYMOUS BAR' }] } }] }), 'On screen: 1. ANONYMOUS BAR');
+  assert.equal(geminiText({ candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: 'cut' }] } }] }), '');
+  assert.equal(geminiText({}), '');
 });
 
 test('formats lengths and dates', () => {

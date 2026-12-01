@@ -88,7 +88,7 @@ export async function retry(form: FormData) {
   const id = idOf(form);
   // Flip to "working" before the page re-renders, so the click visibly does something. Not this user's item: nothing.
   if (!(await items.markPending(uid, id))) return;
-  // Retry is a deliberate tap, so it may pay to read a video's audio when there are no subtitles.
+  // Retry is a deliberate tap, so it may pay to watch a video that has no subtitles.
   after(() => processItem(id, { notify: false, audio: true }));
   revalidatePath('/', 'layout');
 }
