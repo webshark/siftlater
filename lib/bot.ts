@@ -79,6 +79,15 @@ export function linksOf(msg: any): { urls: string[]; note: string } {
   return { urls: [...new Set(urls)], note: forwarded ? '' : tidy(rest) };
 }
 
+/**
+ * The links shared to the Save page. `url` comes from a browser (the bookmarklet, a Share menu) and is used as
+ * it is, so an address with a quote or space in it is not cut short; `text` is an app's words around a link.
+ */
+export function sharedLinks(url: string, text: string): string[] {
+  const exact = /^https?:\/\/\S+$/i.test(url.trim()) ? [url.trim()] : [];
+  return [...new Set([...exact, ...linksOf({ text: exact.length ? text : `${url} ${text}` }).urls])].slice(0, MAX_LINKS);
+}
+
 /** The first link in a message, with the note. */
 export function linkOf(msg: any): { url: string; note: string } | null {
   const { urls, note } = linksOf(msg);
@@ -103,7 +112,7 @@ export function itemOfMessage(message: any, site = siteUrl()): number | null {
 const isOwnCard = (m: any) => Boolean(m) && m.from?.id === botId() && !m.forward_origin && !m.forward_from && !m.via_bot;
 
 // ponytail: at most five links from one message, read side by side so they all fit in the function's time limit.
-const MAX_LINKS = 5;
+export const MAX_LINKS = 5;
 
 /** Saves one link: recognizes a duplicate, answers at once, then reads and files it. Never throws. */
 async function saveLink(uid: number, chatId: number, raw: string, note: string, seen: Set<string>): Promise<void> {

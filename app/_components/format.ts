@@ -23,3 +23,13 @@ export function displayTitle(item: Item): string {
 export function lower(phrase: string): string {
   return /^\d/.test(phrase) ? phrase : phrase.toLowerCase();
 }
+
+/**
+ * A bookmark that opens the current page in SiftLater's Save page, in a new tab. Built as HTML because React
+ * refuses javascript: links (rightly: on this site the security policy also stops it from running if clicked).
+ */
+export function bookmarklet(origin: string): string {
+  const code = `javascript:void(window.open(${JSON.stringify(`${origin}/save?url=`)}+encodeURIComponent(location.href)))`;
+  const attr = code.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  return `<a class="btn btn--soft" href="${attr}">Save to SiftLater</a>`;
+}

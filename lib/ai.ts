@@ -97,14 +97,14 @@ const Summary = z.object({
   takeaways: z.array(z.string()).describe('Three to five short, concrete takeaways; for a list of named things, one per name, however many'),
   topic: z.string().describe('The broad category, one or two words, for example "Recipes" (never the specific subject, such as "Cauliflower recipe")'),
   tags: z.array(z.string()).describe('Two to five lowercase tags naming the specific subject'),
-  relevance: z.string().describe('How this connects to the reader\'s work, or an empty string when no profile is given'),
+  relevance: z.string().describe('How this connects to the reader\'s work and goals, or an empty string when no profile is given'),
   relatedNotes: z.array(z.string()).describe('Titles of the given notes that this item relates to, possibly none'),
   // These two may be empty, but must be declared in a way every provider accepts. OpenAI's strict mode
   // refuses a format with optional fields ("required must include every key"), so they are required and
   // may be null; the default lets an answer that leaves them out still be read (the free model sometimes
   // drops fields), so a missing language or score never fails a save.
   language: z.string().nullable().default(null).describe('ISO 639-1 code of the language the source is written or spoken in, for example en, he, fr'),
-  score: z.union([z.number(), z.string(), z.null()]).default(null).describe('1 to 5: how much this matters to the reader\'s work. null when no profile is given'),
+  score: z.union([z.number(), z.string(), z.null()]).default(null).describe('1 to 5: how much this matters to the reader\'s work and goals. null when no profile is given'),
 });
 export type Summary = z.infer<typeof Summary>;
 
@@ -164,7 +164,7 @@ export async function summarize(input: SummarizeInput): Promise<Summary> {
     `Categories already in use: ${input.topics.join(', ') || 'none yet'}. Other common ones: ${CATEGORIES.filter((c) => !input.topics.some((t) => t.toLowerCase() === c.toLowerCase())).join(', ')}. ` +
       'Use one already in use when it fits, otherwise one of the common ones. Invent a new category only when none fits, and keep it just as broad.',
     hasProfile
-      ? 'A profile of the reader\'s work and some of their notes are given. In "relevance", write two or three sentences on how this item connects to that work and one concrete next step. If it does not connect, say that in one sentence. In "score", rate from 1 (unrelated) to 5 (directly useful now) how much it matters to that work.'
+      ? 'A profile of the reader\'s work and goals is given (a business, projects, things they want to learn or change), sometimes with some of their notes. In "relevance", write two or three sentences on how this item helps with those goals and one concrete next step. If it does not connect, say that in one sentence. In "score", rate from 1 (unrelated) to 5 (directly useful now) how much it matters to them.'
       : 'No profile of the reader is given. Return an empty string for "relevance", an empty list for "relatedNotes", and null for "score".',
   ].join('\n');
 
@@ -224,6 +224,19 @@ export async function answer(question: string, items: AnswerItem[]): Promise<z.i
   });
   const known = new Set(items.map((i) => i.id));
   return { answer: output.answer, itemIds: output.itemIds.filter((id) => known.has(id)).slice(0, 6) };
+}
+
+/** Longest goals text a user can save on the Settings page. */
+export const GOALS_MAX = 3000;
+
+/**
+ * The profile every summary reads: the goals the user wrote on the Settings page, and the profile made from their
+ * imported notes. Either may be missing; with neither, items get no "how this connects" section.
+ */
+export function profileFrom(goals: string | null | undefined, fromNotes: string | null | undefined): string | null {
+  const g = goals?.trim().slice(0, GOALS_MAX);
+  const n = fromNotes?.trim();
+  return [g && `In their own words:\n${g}`, n && `From their notes:\n${n}`].filter(Boolean).join('\n\n') || null;
 }
 
 /** Boils a pile of career notes down to one profile that every later summary reads. */

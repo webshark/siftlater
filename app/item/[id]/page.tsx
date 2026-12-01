@@ -178,7 +178,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
               </section>
             )}
 
-            {/* Only with imported notes: without them there is nothing to connect to, so the section is left out. */}
+            {/* Only with goals or imported notes: without them there is nothing to connect to, so the section is left out. */}
             {item.relevance && (
               <section className="connects on-dark">
                 <span className="connects__blob" aria-hidden="true" />

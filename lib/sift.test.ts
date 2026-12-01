@@ -307,7 +307,7 @@ test('languages: scripts are recognized, codes cleaned, right-to-left ones known
 test('headings follow the item language and fall back to English', async () => {
   const { labels } = await import('./labels.ts');
   assert.equal(labels('he').summary, 'סיכום');
-  assert.equal(labels('fr').matters(4), 'Pertinence pour votre travail : 4 sur 5');
+  assert.equal(labels('fr').matters(4), 'Pertinence pour vos objectifs : 4 sur 5');
   assert.equal(labels('ja').summary, 'Summary');
   assert.equal(labels(null).takeaways, 'Takeaways');
 });
@@ -773,4 +773,32 @@ test('the schedule form takes only real zones, days and numbers; empty means the
   const bad: Record<string, string>[] = [{ timezone: 'Mars/Base' }, { digest_day: 'someday' }, { daily_pick: 'maybe' }, { expire_days: '-1' }, { expire_days: '1e3' }, { transcribe: 'off' }];
   for (const b of bad)
     assert.throws(() => parsePrefs(form(b), DAYS));
+});
+
+test('the bookmarklet opens this site\'s Save page with the current address, and cannot be broken out of', async () => {
+  const { bookmarklet } = await import('../app/_components/format.ts');
+  const html = bookmarklet('https://app.example.com');
+  const href = html.match(/href="([^"]*)"/)![1].replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
+  assert.equal(href, 'javascript:void(window.open("https://app.example.com/save?url="+encodeURIComponent(location.href)))');
+  // A stray quote or bracket in the address stays inside the string and the attribute.
+  const odd = bookmarklet('https://a.io/"><script>');
+  assert.ok(!odd.includes('"><script>') && !odd.includes('<script'));
+});
+
+test('the Save page takes a browser\'s address whole, and finds links in an app\'s shared text', async () => {
+  const { sharedLinks } = await import('./bot.ts');
+  assert.deepEqual(sharedLinks("https://en.wikipedia.org/wiki/Schrödinger's_cat", ''), ["https://en.wikipedia.org/wiki/Schrödinger's_cat"]);
+  assert.deepEqual(sharedLinks('', 'Watch this: https://youtu.be/abc'), ['https://youtu.be/abc']);
+  assert.deepEqual(sharedLinks('https://a.io/1', 'also https://a.io/1 and https://b.io/2'), ['https://a.io/1', 'https://b.io/2']);
+  assert.deepEqual(sharedLinks('javascript:alert(1)', 'nothing here'), []);
+});
+
+test('the reader profile joins the goals the user wrote with the profile of their notes; neither means none', async () => {
+  const { profileFrom, GOALS_MAX } = await import('./ai.ts');
+  assert.equal(profileFrom(null, null), null);
+  assert.equal(profileFrom('  ', ''), null);
+  assert.equal(profileFrom('Open a second bakery', null), 'In their own words:\nOpen a second bakery');
+  assert.equal(profileFrom(null, 'Designer at a studio'), 'From their notes:\nDesigner at a studio');
+  assert.equal(profileFrom('Learn Spanish', 'Designer'), 'In their own words:\nLearn Spanish\n\nFrom their notes:\nDesigner');
+  assert.equal(profileFrom('x'.repeat(GOALS_MAX + 50), null)!.length, 'In their own words:\n'.length + GOALS_MAX);
 });

@@ -17,9 +17,10 @@
   <sub>The 43-second film is on <a href="https://siftlater.com">siftlater.com</a>.</sub>
 </p>
 
-Send a link or a screenshot to your Telegram bot. SiftLater reads it, summarizes it in its own language, files
-it under a topic and lists it on a private site you open from your phone or desktop. Each morning it picks what
-is worth your time, and what you never open is archived after a last call. It runs on your own Vercel account,
+Send a link or a screenshot to your Telegram bot. SiftLater reads it, summarizes it in its own language, says
+how it helps with what you are working toward, files it under a topic and lists it on a private site you open
+from your phone or desktop. Each morning it picks what matters most to your goals, and what you never open is
+archived after a last call. It runs on your own Vercel account,
 with the AI provider you choose.
 
 ## Quick start
@@ -54,7 +55,8 @@ pasting your AI key, and anything that costs money. It runs on Vercel's free pla
   </tr>
 </table>
 
-- **Save:** send a link or screenshot to the bot. Words next to the link become your note. It is summarized in its own language.
+- **Your goals:** write a few lines on the Settings page about what you are working on, building or trying to learn (a job, a business, something personal). Each item then says how it helps, with one next step, and the morning pick puts the useful ones first. Have notes in Obsidian or another Markdown folder? Load them too (`npm run import-notes`) for a fuller picture.
+- **Save:** send a link or screenshot to the bot. Words next to the link become your note. It is summarized in its own language. Or share a link from Android's Share menu (once SiftLater is on the home screen), or save the page you are on with the bookmarklet on the Settings page.
 - **Decide from the chat:** every card has Keep, Later, Done and Drop buttons, plus Listen and Share. `/next` goes through what is waiting.
 - **Add a note later:** reply to any of the bot's cards with a few words.
 - **Ask:** send the bot a question in plain words; it answers from what you saved.
@@ -62,7 +64,6 @@ pasting your AI key, and anything that costs money. It runs on Vercel's free pla
 - **Sunday:** a digest of what is waiting, most relevant first, and one kept item brought back. `/digest` sends it now.
 - **Play it here:** videos, posts and audio from YouTube, TikTok, Instagram, X, Vimeo, Spotify and a few more play on the item page after one tap.
 - **Site:** New, Viewed, Keep, Archive and Everything tabs; search by words and by meaning; public share links per item, with the summary, takeaways and, for videos, the transcript (the Shared chip lists them); add it to your phone's home screen to open it like an app.
-- **Your notes:** load a folder of Markdown notes, and each item says how it connects to your work.
 - **Export:** Settings has two downloads of everything you saved: a JSON file with all the text (summaries, notes, full text) and a CSV for a spreadsheet. Pictures are not included.
 
 ## Why I built this

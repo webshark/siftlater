@@ -1,7 +1,7 @@
 // Takes a freshly saved item from "pending" to "ready": read it, summarize it, file it.
 import { sql, getSetting, setSetting } from './db.ts';
 import { expiringImage, extract, fetchImage, NeedsAudio, NO_TRANSCRIPT, THIN, type Extracted } from './extract.ts';
-import { buildProfile, cleanLang, cleanScore, embed, embedKey, scriptLanguage, summarize } from './ai.ts';
+import { buildProfile, profileFrom, cleanLang, cleanScore, embed, embedKey, scriptLanguage, summarize } from './ai.ts';
 import { getImage, itemPage, leastUsedColor, matchingNotes, setEmbedding, topics } from './items.ts';
 import { bust, itemTag } from './cache.ts';
 import { safe, siteUrl, update } from './telegram.ts';
@@ -25,10 +25,19 @@ function plainError(e: unknown, isImage: boolean): string {
 }
 
 /**
- * The reader's work profile, built once from imported notes. Never throws:
- * a failed profile must not stop things from being saved.
+ * What the reader is working toward: their goals from the Settings page plus the profile of their imported notes.
+ * Never throws: a failed profile must not stop things from being saved.
  */
-async function careerProfile(uid: number, deadline: number): Promise<string | null> {
+async function readerProfile(uid: number, deadline: number): Promise<string | null> {
+  const [goals, fromNotes] = await Promise.all([
+    getSetting(uid, 'goals').catch((e) => (console.error('goals not read:', (e as Error)?.message), null)),
+    notesProfile(uid, deadline),
+  ]);
+  return profileFrom(goals, fromNotes);
+}
+
+/** The profile of the reader's imported notes, built once and kept. Never throws. */
+async function notesProfile(uid: number, deadline: number): Promise<string | null> {
   try {
     const saved = await getSetting(uid, 'career_profile');
     if (saved) return saved;
@@ -78,7 +87,7 @@ export async function processItem(id: number, opts: { notify: boolean; ackId?: n
     if (!image && !ex.title && readable.length < 80) throw new Error('No text could be read from this link.');
 
     const topicRows = await topics(uid);
-    const profile = await careerProfile(uid, deadline);
+    const profile = await readerProfile(uid, deadline);
     const notes = profile ? await matchingNotes(uid, `${ex.title ?? ''} ${row.note ?? ''} ${ex.content.slice(0, 3000)}`).catch(() => []) : [];
     const s = await summarize({
       kind: ex.kind,

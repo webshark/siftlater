@@ -1,3 +1,4 @@
+import { headers } from 'next/headers';
 import { requireUser } from '@/lib/session.ts';
 import { sql, getSetting } from '@/lib/db.ts';
 import {
@@ -17,10 +18,13 @@ import {
   transcriptProvider,
 } from '@/lib/config.ts';
 import { missingKeys } from '@/lib/models.ts';
-import { saveSchedule } from '@/app/actions.ts';
+import { saveGoals, saveSchedule } from '@/app/actions.ts';
+import { GOALS_MAX } from '@/lib/ai.ts';
 import { timeZone } from '@/lib/when.ts';
+import { siteUrl } from '@/lib/telegram.ts';
 import { Icon } from '@/app/_components/Icon.tsx';
 import { Credit } from '@/app/_components/Credit.tsx';
+import { bookmarklet } from '@/app/_components/format.ts';
 
 export const metadata = { title: 'Settings · SiftLater' };
 
@@ -29,13 +33,21 @@ const PROVIDER_NAME = { gateway: 'Vercel AI Gateway', openai: 'OpenAI', anthropi
 // What this SiftLater is set up to do. Settings live in the environment (Vercel project or .env.local), so this
 // page shows each one with the variable that changes it, and never shows a key's value. Two things are the
 // user's own: their schedule (saved by saveSchedule in app/actions.ts) and downloading their items (app/api/export).
+/** This site's own address as the browser reached it, for the bookmarklet; siteUrl() if the header looks odd. */
+async function origin(): Promise<string> {
+  const h = await headers();
+  const host = h.get('host') ?? '';
+  const proto = h.get('x-forwarded-proto') === 'http' || host.startsWith('localhost') ? 'http' : 'https';
+  return /^[a-z0-9.-]+(:\d{1,5})?$/i.test(host) ? `${proto}://${host}` : siteUrl();
+}
+
 export default async function SettingsPage() {
   const user = await requireUser();
   const uid = user.id;
   const owner = user.chat_id;
   const embed = embedSetup();
   const speech = speechSetup();
-  const [[stats], profile] = await Promise.all([
+  const [[stats], profile, goals] = await Promise.all([
     sql`select (select count(*)::int from notes where user_id = ${uid}) as notes,
                (select count(*)::int from items where user_id = ${uid}) as total,
                (select count(*)::int from items where user_id = ${uid} and status = 'ready') as ready,
@@ -45,6 +57,7 @@ export default async function SettingsPage() {
                (select tableowner = current_user from pg_tables where schemaname = 'public' and tablename = 'items')
                  or has_schema_privilege('public', 'CREATE') as db_can_change`,
     getSetting(uid, 'career_profile').catch(() => null),
+    getSetting(uid, 'goals').catch(() => null),
   ]);
   const missing = missingKeys();
   // What each schedule setting is when the user leaves it empty: this deployment's SIFT_... value.
@@ -71,7 +84,7 @@ export default async function SettingsPage() {
             : `${transcribeMode(user) === 'ask' && tp === 'treg' ? 'Subtitles automatically; watching the video after you tap' : 'Automatic, watching videos included'}, through ${tp === 'treg' ? 'treg' : 'ScrapeCreators'}`,
           'SIFT_TRANSCRIBE, SIFT_TRANSCRIPT_PROVIDER',
         ],
-        ['Your notes', stats.notes ? `${stats.notes} notes imported${profile ? ', work profile built' : ', profile builds on the next save'}` : 'None imported: items have no "connects to your work" section', 'npm run import-notes'],
+        ['Your notes', stats.notes ? `${stats.notes} notes imported${profile ? ', work profile built' : ', profile builds on the next save'}` : 'None imported (optional: your goals above are enough)', 'npm run import-notes'],
       ],
     },
     {
@@ -97,6 +110,20 @@ export default async function SettingsPage() {
           <h1>Settings</h1>
           <p>What this SiftLater is set up to do. Change a setting in your Vercel project (or .env.local) and redeploy.</p>
         </section>
+        <form className="panel panel--sm" action={saveGoals}>
+          <h2 className="eyebrow"><label htmlFor="goals">Your goals</label></h2>
+          <p className="muted">
+            What are you working on, building or trying to learn? Your job, a business, a side project, something
+            personal. A few lines is enough. Each item you save from now on says how it helps, with one next step,
+            and the morning pick puts the useful ones first.
+          </p>
+          <textarea id="goals" name="goals" className="field" rows={5} maxLength={GOALS_MAX} dir="auto" defaultValue={goals ?? ''}
+            placeholder="I run a small bakery and want to start selling online. Learning Spanish. Training for a half marathon in May." />
+          <div className="exports">
+            <button type="submit" className="btn btn--soft">Save goals</button>
+          </div>
+          <p className="settings__how">Sent to your AI model with each item, like the item itself. Never shown on share pages.</p>
+        </form>
         {rows.map((r) => (
           <section key={r.group} className="panel panel--sm">
             <h2 className="eyebrow">{r.group}</h2>
@@ -173,6 +200,23 @@ export default async function SettingsPage() {
             <button type="submit" className="btn btn--soft">Save settings</button>
           </div>
         </form>
+        <section className="panel panel--sm">
+          <h2 className="eyebrow">Ways to save</h2>
+          <p className="muted">Besides sending links to the bot:</p>
+          <dl className="settings">
+            <div className="settings__row">
+              <dt>From your browser</dt>
+              {/* Static markup made from this site's own address; see bookmarklet() in format.ts. */}
+              <dd dangerouslySetInnerHTML={{ __html: bookmarklet(await origin()) }} />
+              <dd className="settings__how">Drag the button to your bookmarks bar. On any page, click it to save that page.</dd>
+            </div>
+            <div className="settings__row">
+              <dt>From your phone's Share menu</dt>
+              <dd>Android: open SiftLater in Chrome, choose Install app (or Add to Home screen) from the menu. SiftLater then appears when you share a link.</dd>
+              <dd className="settings__how">iPhone does not allow this for web apps; use the bot there.</dd>
+            </div>
+          </dl>
+        </section>
         <section className="panel panel--sm">
           <h2 className="eyebrow">Your data</h2>
           <p className="muted">Download everything you saved, {stats.total} {stats.total === 1 ? 'item' : 'items'}, as a file.</p>

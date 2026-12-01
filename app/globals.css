@@ -2075,3 +2075,13 @@ button {
 .embed-poster .thumb__icon {
   display: none;
 }
+
+/* Save page (app/save): the links about to be saved */
+
+.save-links {
+  list-style: none;
+  max-width: 560px;
+  color: var(--muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}

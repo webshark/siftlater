@@ -58,7 +58,7 @@ Run `npm run typecheck && npm test` before you finish any change, and `npm run t
 | `lib/models.ts` | Turns the provider settings into AI SDK model objects |
 | `lib/ai.ts` | Every model call: summarize, answer, work profile, embeddings, speech; language helpers |
 | `lib/usage.ts` | The `spend` table: one row per paid call (model call or transcript) with its cost, charged to the user whose work made it (`forUser`) |
-| `app/settings/page.tsx` | What is on and which key is missing, and the user's own schedule (time zone, morning pick, digest, auto-archive) |
+| `app/settings/page.tsx` | What is on and which key is missing, and the user's own goals (feed "how this connects") and schedule (time zone, morning pick, digest, auto-archive) |
 | `app/api/export/route.ts`, `lib/export.ts` | The Settings page's downloads: the signed-in user's items as JSON, or a table as CSV. No tokens, chat ids or image bytes |
 | `lib/process.ts` | One save from "pending" to "ready" or "failed": extract, summarize, store, notify |
 | `lib/items.ts` | Every database query. The only place SQL about items lives. Each function takes the user id first |
@@ -79,6 +79,7 @@ Run `npm run typecheck && npm test` before you finish any change, and `npm run t
 | `docs/configuration.md` | Every optional setting, the AI provider table and switching providers; the README links to it |
 | `lib/auth.ts`, `lib/session.ts`, `proxy.ts` | Password gate and session cookie (signed for one user id); `requireUser()` loads the user |
 | `app/page.tsx`, `app/item/[id]/page.tsx` | Inbox and item page (server components) |
+| `app/save/page.tsx` | Save page for the phone's Share menu (`share_target` in `app/manifest.ts`) and the Settings bookmarklet; saving takes a tap (`saveLinks` in `app/actions.ts`) |
 | `app/s/[token]/` | Public share page and its image route; no sign-in, the random token is the key |
 | `app/actions.ts` | Server actions for the site |
 | `scripts/migrate.mjs` | Schema. Additive `alter table ... if not exists` statements only |

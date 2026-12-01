@@ -11,6 +11,10 @@ import { forgetAttempts, LOCK_MINUTES, recordAttempt, tooManyAttempts } from '@/
 import * as items from '@/lib/items.ts';
 import { processItem } from '@/lib/process.ts';
 import { forUser } from '@/lib/usage.ts';
+import { canonicalUrl, classify } from '@/lib/extract.ts';
+import { MAX_LINKS } from '@/lib/bot.ts';
+import { setSetting } from '@/lib/db.ts';
+import { GOALS_MAX } from '@/lib/ai.ts';
 import { dateFromInput, timeZone } from '@/lib/when.ts';
 import { DAYS, sharing } from '@/lib/config.ts';
 
@@ -140,6 +144,34 @@ export async function archiveItem(form: FormData) {
 }
 
 /** The signed-in user's own schedule, from Settings. An empty field goes back to the deployment's default. */
+/** Saves the links from the Save page (the phone's Share menu and the bookmarklet), the way the bot does. */
+export async function saveLinks(form: FormData) {
+  const user = await requireUser();
+  const ids: number[] = [];
+  for (const raw of [...new Set(form.getAll('url').map(String))].slice(0, MAX_LINKS)) {
+    try {
+      const url = await canonicalUrl(raw); // refuses anything that is not a public web address
+      const dup = await items.findByUrl(user.id, url);
+      if (dup?.status === 'ready') continue;
+      // Sending a link again retries one that failed or got stuck, as on Telegram.
+      ids.push(dup?.id ?? (await items.createItem(user.id, { url, ...classify(new URL(url)), chatId: user.chat_id ?? undefined })));
+    } catch (e) {
+      console.error('saveLinks: link skipped:', (e as Error)?.message);
+    }
+  }
+  // The card arrives on Telegram as for a link sent there (processItem never throws).
+  after(() => forUser(user.id, () => Promise.all(ids.map((id) => processItem(id, { notify: true })))));
+  revalidatePath('/', 'layout');
+  redirect(`/save?saved=${ids.length}`);
+}
+
+/** The user's goals in their own words (Settings page). Every item saved after this says how it connects. */
+export async function saveGoals(form: FormData) {
+  const user = await requireUser();
+  await setSetting(user.id, 'goals', String(form.get('goals') ?? '').replace(/\u0000/g, '').trim().slice(0, GOALS_MAX));
+  revalidatePath('/settings');
+}
+
 export async function saveSchedule(form: FormData) {
   const user = await requireUser();
   await setPrefs(user.id, parsePrefs(form, DAYS));
