@@ -78,11 +78,15 @@ export function speechSetup(): { provider: AiProvider; model: string } | null {
   return model ? { provider, model } : null;
 }
 
-/** Video transcripts: off, ask before paid audio (default), or always. */
-export function transcribeMode(): TranscribeMode {
+/**
+ * Video transcripts: off, ask before paying to watch or listen to a video with no subtitles, or always (the
+ * default). A user's own choice (ask or auto) wins, but cannot turn on what this deployment has off.
+ */
+export function transcribeMode(p: Prefs = {}): TranscribeMode {
   if (!transcriptProvider()) return 'off';
   const m = env('SIFT_TRANSCRIBE').toLowerCase() as TranscribeMode;
-  return ['off', 'ask', 'auto'].includes(m) ? m : 'ask';
+  const base = ['off', 'ask', 'auto'].includes(m) ? m : 'auto';
+  return base !== 'off' && (p.transcribe === 'ask' || p.transcribe === 'auto') ? p.transcribe : base;
 }
 
 /** Where transcripts come from: the chosen service when its key is set, else whichever key is set. */

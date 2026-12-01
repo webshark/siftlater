@@ -1,7 +1,8 @@
 // npm test — the pure logic that everything else leans on.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assertPublicUrl, classify, cleanUrl, firstUrl, geminiText, minutes, parseTranscript, tiktokFile } from './extract.ts';
+import { assertPublicUrl, classify, cleanUrl, firstUrl, geminiCost, geminiText, minutes, parseTranscript, tiktokFile } from './extract.ts';
+import { dollars, gatewayCost } from './usage.ts';
 import { clip } from './ai.ts';
 import { SESSION_DAYS, isCorrectPassword, isValidSession, newSessionToken, safeEqual, safeNext, sessionUserId } from './auth.ts';
 import { savedAgo, topicColor } from './topics.ts';
@@ -111,6 +112,21 @@ test('picks a TikTok file Google can fetch, and reads its answer', () => {
   assert.equal(geminiText({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'On screen: ' }, { text: '1. ANONYMOUS BAR' }] } }] }), 'On screen: 1. ANONYMOUS BAR');
   assert.equal(geminiText({ candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: 'cut' }] } }] }), '');
   assert.equal(geminiText({}), '');
+});
+
+test('reads what a paid call cost', () => {
+  assert.equal(gatewayCost({ gateway: { cost: '0.000125' } }), 0.000125);
+  assert.equal(gatewayCost({ gateway: { cost: '0' } }), 0);
+  assert.equal(gatewayCost({ gateway: {} }), null);
+  assert.equal(gatewayCost(undefined), null);
+  assert.equal(dollars(''), null);
+  assert.equal(dollars('-1'), null);
+  assert.equal(dollars(0.0085), 0.0085);
+  // 10,000 tokens in and 500 out: 0.0075 + 0.001875 in 2026, twice that from 2027.
+  const answer = { usageMetadata: { promptTokenCount: 10_000, candidatesTokenCount: 400, thoughtsTokenCount: 100 } };
+  assert.equal(geminiCost(answer, Date.UTC(2026, 11, 2)), 0.009375);
+  assert.equal(geminiCost(answer, Date.UTC(2027, 0, 2)), 0.01875);
+  assert.equal(geminiCost({}), null);
 });
 
 test('formats lengths and dates', () => {
@@ -325,7 +341,7 @@ test('settings: defaults match the original setup, and each feature can be turne
     assert.equal(c.aiProvider(), 'gateway');
     assert.equal(c.embedSetup()?.key, 'gateway:alibaba/qwen3-embedding-0.6b');
     assert.equal(c.speechSetup()?.model, 'openai/tts-1');
-    assert.deepEqual([c.transcribeMode(), c.transcriptProvider()], ['ask', 'treg']);
+    assert.deepEqual([c.transcribeMode(), c.transcriptProvider()], ['auto', 'treg']);
     assert.deepEqual([c.expireDays(), c.digestDay(), c.sharing(), c.dailyPick()], [21, 0, true, true]);
 
     // Anthropic has no embeddings or voices: those turn off unless another provider is named for them.
@@ -348,11 +364,18 @@ test('settings: defaults match the original setup, and each feature can be turne
     set({});
     assert.equal(c.transcribeMode(), 'off');
     set({ SCRAPECREATORS_API_KEY: 's' });
-    assert.deepEqual([c.transcriptProvider(), c.transcribeMode()], ['scrapecreators', 'ask']);
+    assert.deepEqual([c.transcriptProvider(), c.transcribeMode()], ['scrapecreators', 'auto']);
     set({ SCRAPECREATORS_API_KEY: 's', SIFT_TRANSCRIPT_PROVIDER: 'treg' });
     assert.equal(c.transcriptProvider(), null);
-    set({ TREG_TOKEN: 't', SIFT_TRANSCRIBE: 'auto' });
-    assert.equal(c.transcribeMode(), 'auto');
+    set({ TREG_TOKEN: 't', SIFT_TRANSCRIBE: 'ask' });
+    assert.equal(c.transcribeMode(), 'ask');
+    // A user's own choice wins, but cannot turn on what the deployment has off.
+    assert.equal(c.transcribeMode({ transcribe: 'auto' }), 'auto');
+    set({ TREG_TOKEN: 't' });
+    assert.equal(c.transcribeMode({ transcribe: 'ask' }), 'ask');
+    assert.equal(c.transcribeMode({ transcribe: null }), 'auto');
+    set({ TREG_TOKEN: 't', SIFT_TRANSCRIBE: 'off' });
+    assert.equal(c.transcribeMode({ transcribe: 'auto' }), 'off');
 
     set({ SIFT_SEARCH_MEANING: 'off', SIFT_LISTEN: 'false', SIFT_SHARING: '0', SIFT_DAILY_PICK: 'no', SIFT_EXPIRE_DAYS: '0', SIFT_DIGEST_DAY: 'off' });
     assert.deepEqual([c.embedSetup(), c.speechSetup(), c.sharing(), c.dailyPick(), c.expireDays(), c.digestDay()], [null, null, false, false, 0, null]);
@@ -742,12 +765,12 @@ test('the schedule form takes only real zones, days and numbers; empty means the
     for (const [k, v] of Object.entries(o)) f.set(k, v);
     return f;
   };
-  assert.deepEqual(parsePrefs(form({}), DAYS), { timezone: null, digest_day: null, daily_pick: null, expire_days: null });
-  assert.deepEqual(parsePrefs(form({ timezone: 'UTC', digest_day: 'Friday', daily_pick: 'on', expire_days: '900' }), DAYS), {
-    timezone: 'UTC', digest_day: 'friday', daily_pick: true, expire_days: 365,
+  assert.deepEqual(parsePrefs(form({}), DAYS), { timezone: null, digest_day: null, daily_pick: null, expire_days: null, transcribe: null });
+  assert.deepEqual(parsePrefs(form({ timezone: 'UTC', digest_day: 'Friday', daily_pick: 'on', expire_days: '900', transcribe: 'ask' }), DAYS), {
+    timezone: 'UTC', digest_day: 'friday', daily_pick: true, expire_days: 365, transcribe: 'ask',
   });
   assert.equal(parsePrefs(form({ digest_day: 'off' }), DAYS).digest_day, 'off');
-  const bad: Record<string, string>[] = [{ timezone: 'Mars/Base' }, { digest_day: 'someday' }, { daily_pick: 'maybe' }, { expire_days: '-1' }, { expire_days: '1e3' }];
+  const bad: Record<string, string>[] = [{ timezone: 'Mars/Base' }, { digest_day: 'someday' }, { daily_pick: 'maybe' }, { expire_days: '-1' }, { expire_days: '1e3' }, { transcribe: 'off' }];
   for (const b of bad)
     assert.throws(() => parsePrefs(form(b), DAYS));
 });

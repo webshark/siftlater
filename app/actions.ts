@@ -10,6 +10,7 @@ import { endSessions, getUser, parsePrefs, setPrefs } from '@/lib/users.ts';
 import { forgetAttempts, LOCK_MINUTES, recordAttempt, tooManyAttempts } from '@/lib/attempts.ts';
 import * as items from '@/lib/items.ts';
 import { processItem } from '@/lib/process.ts';
+import { forUser } from '@/lib/usage.ts';
 import { dateFromInput, timeZone } from '@/lib/when.ts';
 import { DAYS, sharing } from '@/lib/config.ts';
 
@@ -89,7 +90,7 @@ export async function retry(form: FormData) {
   // Flip to "working" before the page re-renders, so the click visibly does something. Not this user's item: nothing.
   if (!(await items.markPending(uid, id))) return;
   // Retry is a deliberate tap, so it may pay to watch a video that has no subtitles.
-  after(() => processItem(id, { notify: false, audio: true }));
+  after(() => forUser(uid, () => processItem(id, { notify: false, audio: true })));
   revalidatePath('/', 'layout');
 }
 

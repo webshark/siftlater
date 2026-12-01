@@ -7,6 +7,8 @@ import { bust, itemTag } from './cache.ts';
 import { safe, siteUrl, update } from './telegram.ts';
 import { cardButtons } from './bot.ts';
 import { PALETTE } from './topics.ts';
+import { transcribeMode } from './config.ts';
+import { getUser } from './users.ts';
 
 // Postgres text columns reject NUL characters, which turn up in scraped pages and READMEs.
 const clean = (s: string | null | undefined) => (s ?? '').replace(/\u0000/g, '').trim();
@@ -45,7 +47,7 @@ async function careerProfile(uid: number, deadline: number): Promise<string | nu
 /**
  * Callers pass only ids of items they found through the user's own queries; everything below is done for the
  * item's own user. `notify` sends the result to Telegram; `ackId` is the "sifting" message to turn into that result;
- * `audio` allows paying to watch a video when it has no subtitles.
+ * `audio` allows paying to watch a video when it has no subtitles; a user whose choice is "auto" always allows it.
  */
 export async function processItem(id: number, opts: { notify: boolean; ackId?: number; audio?: boolean }): Promise<void> {
   let row: Record<string, any> | undefined;
@@ -70,7 +72,7 @@ export async function processItem(id: number, opts: { notify: boolean; ackId?: n
     const image = row.has_image ? await getImage(uid, id) : null;
     const ex: Extracted = image
       ? { kind: 'image', source: 'Image you sent', content: '' }
-      : await extract(row.url, { audio: opts.audio });
+      : await extract(row.url, { audio: opts.audio || transcribeMode((await getUser(uid)) ?? {}) === 'auto' });
 
     const readable = ex.content.replace(NO_TRANSCRIPT, '').replace(THIN, '').trim();
     if (!image && !ex.title && readable.length < 80) throw new Error('No text could be read from this link.');

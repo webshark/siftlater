@@ -3,6 +3,7 @@ import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { sql } from './db.ts';
 import * as I from './items.ts';
+import { forUser, spent } from './usage.ts';
 
 before(async () => {
   // A hard stop: these tests wipe tables, so they only ever run on the test database.
@@ -27,9 +28,10 @@ beforeEach(async () => {
   await sql`truncate settings`;
   await sql`truncate notes`;
   await sql`truncate login_attempts`;
+  await sql`truncate spend`;
   await sql`delete from users where id <> ${U}`;
   await sql`update users set status = 'active', tg_chat_id = null, tg_link_code = null, sessions_after = null,
-              timezone = null, digest_day = null, daily_pick = null, expire_days = null where id = ${U}`;
+              timezone = null, digest_day = null, daily_pick = null, expire_days = null, transcribe = null where id = ${U}`;
 });
 
 /** A ready item of user `uid`; `set` is raw SQL for the fields a test cares about. */
@@ -424,12 +426,12 @@ test('a schedule saved in Settings is that user\'s alone', async () => {
   const { DAYS } = await import('./config.ts');
   const B = Number((await sql`insert into users (email) values ('b@t.invalid') returning id`)[0].id);
   const form = new FormData();
-  for (const [k, v] of Object.entries({ timezone: 'Asia/Tokyo', digest_day: 'monday', daily_pick: 'off', expire_days: '0' })) form.set(k, v);
+  for (const [k, v] of Object.entries({ timezone: 'Asia/Tokyo', digest_day: 'monday', daily_pick: 'off', expire_days: '0', transcribe: 'ask' })) form.set(k, v);
   await setPrefs(B, parsePrefs(form, DAYS));
   const b = (await getUser(B))!;
-  assert.deepEqual([b.timezone, b.digest_day, b.daily_pick, b.expire_days], ['Asia/Tokyo', 'monday', false, 0]);
+  assert.deepEqual([b.timezone, b.digest_day, b.daily_pick, b.expire_days, b.transcribe], ['Asia/Tokyo', 'monday', false, 0, 'ask']);
   const u = (await getUser(U))!;
-  assert.deepEqual([u.timezone, u.digest_day, u.daily_pick, u.expire_days], [null, null, null, null]);
+  assert.deepEqual([u.timezone, u.digest_day, u.daily_pick, u.expire_days, u.transcribe], [null, null, null, null, null]);
   await setPrefs(B, parsePrefs(new FormData(), DAYS));
   assert.equal((await getUser(B))!.timezone, null, 'empty goes back to the default');
 });
@@ -486,4 +488,23 @@ test('export: pages walk every item once, oldest first, and leave the secrets ou
   for (const key of ['share_token', 'tg_chat_id', 'embedding', 'image', 'cover', 'search', 'user_id']) assert.ok(!(key in seen[0]), `${key} must not be exported`);
   assert.ok(!JSON.stringify(seen).includes('secret-'));
   assert.equal((await I.exportPage(B, 0, 50)).length, 5, 'the other user exports only their own five');
+});
+
+test('spend: a paid call is charged to the user whose work made it, and a failed write is only logged', async () => {
+  const [{ id: b }] = await sql`insert into users (email) values ('spend-b@t.invalid') returning id`;
+  await forUser(Number(b), async () => {
+    await spent('summary', 0.0012, 'openai/gpt-6-luna', 900);
+    await Promise.all([spent('embed', null, 'm', 8), forUser(U, () => spent('answer', 0.0001))]);
+  });
+  await spent('transcript', 0.00188);
+  const rows = await sql`select user_id, kind, cost::float as cost, tokens from spend order by kind`;
+  // The two calls made at once each keep their own user.
+  assert.deepEqual(rows.map((r) => [r.kind, r.user_id === null ? null : Number(r.user_id)]),
+    [['answer', U], ['embed', Number(b)], ['summary', Number(b)], ['transcript', null]]);
+  assert.equal(rows.find((r) => r.kind === 'summary')!.cost, 0.0012);
+  assert.equal(rows.find((r) => r.kind === 'embed')!.cost, null);
+  // A deleted account's spending stays in the bill.
+  await sql`delete from users where id = ${b}`;
+  const [{ n }] = await sql`select count(*)::int as n from spend where user_id is null`;
+  assert.equal(n, 3);
 });

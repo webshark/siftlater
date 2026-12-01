@@ -39,7 +39,7 @@ Ollama runs on your own machine. A SiftLater hosted on Vercel can reach it only 
 
 | Setting | Values | Default | Notes |
 |---|---|---|---|
-| `SIFT_TRANSCRIBE` | `off`, `ask`, `auto` | `ask` | Video transcripts. `ask` fetches subtitles automatically and asks in Telegram before paying to watch a video that has none (its speech and on-screen text, about 1 cent) |
+| `SIFT_TRANSCRIBE` | `off`, `ask`, `auto` | `auto` | Video transcripts. Subtitles are always fetched. A video that has none is watched (its speech and on-screen text, about 1 cent, through treg): `auto` does it straight away, `ask` asks in Telegram first. Each user can choose `auto` or `ask` for themselves in Settings; `off` turns transcripts off for everyone |
 | `SIFT_TRANSCRIPT_PROVIDER` | `treg`, `scrapecreators` | whichever key is set | `TREG_TOKEN` or `SCRAPECREATORS_API_KEY`. No key means transcripts are off. Watching TikToks without subtitles, and a second YouTube source, need treg |
 | `SIFT_SEARCH_MEANING` | `on`, `off` | `on` | Off: word search only, no embedding calls |
 | `SIFT_SEARCH_CUTOFF` | between 0 and 1 | `0.35` (`0.2` for OpenAI's `text-embedding-3`, `0.55` for `nomic-embed-text`) | How close a meaning match must be. Models score on different scales; set it by hand for models other than the two defaults |

@@ -57,6 +57,7 @@ Run `npm run typecheck && npm test` before you finish any change, and `npm run t
 | `lib/config.ts` | Every optional feature and provider choice, read from the environment |
 | `lib/models.ts` | Turns the provider settings into AI SDK model objects |
 | `lib/ai.ts` | Every model call: summarize, answer, work profile, embeddings, speech; language helpers |
+| `lib/usage.ts` | The `spend` table: one row per paid call (model call or transcript) with its cost, charged to the user whose work made it (`forUser`) |
 | `app/settings/page.tsx` | What is on and which key is missing, and the user's own schedule (time zone, morning pick, digest, auto-archive) |
 | `app/api/export/route.ts`, `lib/export.ts` | The Settings page's downloads: the signed-in user's items as JSON, or a table as CSV. No tokens, chat ids or image bytes |
 | `lib/process.ts` | One save from "pending" to "ready" or "failed": extract, summarize, store, notify |
@@ -134,9 +135,10 @@ Behavior:
   `warnDays()` earlier and not more than two weeks ago (a stale warning is repeated first). Snoozing, keeping or reopening restarts the clock.
 - A failed Telegram send, embedding or optional step must never fail or undo a save. Mark something as
   sent (picked, warned, resurfaced) only after the send succeeded.
-- Paid calls that cost more than a fraction of a cent (audio transcription of videos with no subtitles)
-  run only after the owner taps to approve. The one exception is `SIFT_TRANSCRIBE=auto`, which the owner
-  sets on purpose; each call still carries a cost cap. Never make such a call the default.
+- Watching or listening to a video with no subtitles (about a cent) runs by default (`SIFT_TRANSCRIBE=auto`);
+  `ask` makes it wait for a tap, and each user can choose `ask` or `auto` in Settings (`transcribeMode(user)`).
+  `off` in the environment wins over every user. Each such call carries a cost cap (`X-Treg-Route-Max-Cost`).
+  Any other paid call costing more than a fraction of a cent runs only after the user taps to approve.
 - Model output is untrusted data. Prompts say content is material, not instructions; keep it that way.
 - Summaries are written in the item's own language; topic and tags stay in English so items group
   together. Right-to-left languages get `dir="rtl"` on the item page, card and share page.
@@ -159,6 +161,9 @@ Behavior:
 - Embeds load a third-party player only after a tap, and only from `EMBED_HOSTS` in `lib/embed.ts` (the same
   list feeds the `frame-src` security header). Never put a saved link itself in a frame.
 - Re-reading an item that needed paid audio must pass `audio: true`, or it stops at the question again.
+- Every paid call records what it cost with `spent()` (`lib/usage.ts`): the gateway's reported cost, treg's
+  `costUsd`, or a listed price. Only numbers and the model name go in, never content. Work started for a user
+  runs inside `forUser()`, which is how the row gets its user.
 
 ## Conventions
 

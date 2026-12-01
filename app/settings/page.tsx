@@ -48,7 +48,7 @@ export default async function SettingsPage() {
   ]);
   const missing = missingKeys();
   // What each schedule setting is when the user leaves it empty: this deployment's SIFT_... value.
-  const defaults = { zone: timeZone(), pick: dailyPick(), digest: digestDay(), days: expireDays() };
+  const defaults = { zone: timeZone(), pick: dailyPick(), digest: digestDay(), days: expireDays(), videos: transcribeMode() };
   const zones = ['UTC', ...Intl.supportedValuesOf('timeZone')];
   const tp = transcriptProvider();
 
@@ -66,9 +66,9 @@ export default async function SettingsPage() {
       items: [
         [
           'Video transcripts',
-          transcribeMode() === 'off'
+          transcribeMode(user) === 'off'
             ? tp ? 'Off' : 'Off (no transcript key set)'
-            : `${transcribeMode() === 'ask' ? 'Subtitles automatically; watching the video after you tap' : 'Automatic, watching videos included'}, through ${tp === 'treg' ? 'treg' : 'ScrapeCreators'}`,
+            : `${transcribeMode(user) === 'ask' && tp === 'treg' ? 'Subtitles automatically; watching the video after you tap' : 'Automatic, watching videos included'}, through ${tp === 'treg' ? 'treg' : 'ScrapeCreators'}`,
           'SIFT_TRANSCRIBE, SIFT_TRANSCRIPT_PROVIDER',
         ],
         ['Your notes', stats.notes ? `${stats.notes} notes imported${profile ? ', work profile built' : ', profile builds on the next save'}` : 'None imported: items have no "connects to your work" section', 'npm run import-notes'],
@@ -112,7 +112,7 @@ export default async function SettingsPage() {
           </section>
         ))}
         <form className="panel panel--sm" action={saveSchedule}>
-          <h2 className="eyebrow">Schedule</h2>
+          <h2 className="eyebrow">Your settings</h2>
           <p className="muted">Yours to change. Left on the default, each follows this SiftLater's setting.</p>
           <dl className="settings">
             <div className="settings__row">
@@ -155,9 +155,22 @@ export default async function SettingsPage() {
               </dd>
               <dd className="settings__how">Unopened items are archived after this many days, with a warning first. 0 turns it off. Default: <code>SIFT_EXPIRE_DAYS</code></dd>
             </div>
+            {defaults.videos !== 'off' && tp === 'treg' && (
+              <div className="settings__row">
+                <dt><label htmlFor="transcribe">Videos with no subtitles</label></dt>
+                <dd>
+                  <select id="transcribe" name="transcribe" className="field field--tall" defaultValue={user.transcribe ?? ''}>
+                    <option value="">Default ({defaults.videos === 'auto' ? 'watch them' : 'ask first'})</option>
+                    <option value="auto">Watch them</option>
+                    <option value="ask">Ask me first in Telegram</option>
+                  </select>
+                </dd>
+                <dd className="settings__how">Watching reads the speech and the text on screen, for about a cent a video. Default: <code>SIFT_TRANSCRIBE</code></dd>
+              </div>
+            )}
           </dl>
           <div className="exports">
-            <button type="submit" className="btn btn--soft">Save schedule</button>
+            <button type="submit" className="btn btn--soft">Save settings</button>
           </div>
         </form>
         <section className="panel panel--sm">

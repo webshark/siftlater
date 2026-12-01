@@ -4,6 +4,7 @@ import { safeEqual } from '@/lib/auth.ts';
 import { confirmLink, handleMessage, handleTap, startLink } from '@/lib/bot.ts';
 import { botId, isLinkCode } from '@/lib/telegram.ts';
 import { userByChat } from '@/lib/users.ts';
+import { forUser } from '@/lib/usage.ts';
 
 export const maxDuration = 300;
 
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
       return ok();
     }
     const user = own ? await userByChat(chat) : null;
-    if (user) after(() => handleTap(user, tap));
+    if (user) after(() => forUser(user.id, () => handleTap(user, tap)));
     return ok();
   }
 
@@ -48,7 +49,7 @@ export async function POST(request: Request) {
     return ok();
   }
 
-  // Answer Telegram right away, then do the slow work.
-  after(() => handleMessage(user, msg));
+  // Answer Telegram right away, then do the slow work. Paid calls it makes are charged to this user.
+  after(() => forUser(user.id, () => handleMessage(user, msg)));
   return ok();
 }

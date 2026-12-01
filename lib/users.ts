@@ -16,15 +16,17 @@ export type User = {
   digest_day: string | null;
   expire_days: number | null;
   daily_pick: boolean | null;
+  /** Videos with no subtitles: 'auto' watches them, 'ask' waits for a tap. */
+  transcribe: 'ask' | 'auto' | null;
   plan: string;
   /** When this user last signed out, in milliseconds; cookies issued up to then are refused. */
   sessions_after: number | null;
 };
 
 /** The preferences part of a user, which lib/config.ts and lib/when.ts read. */
-export type Prefs = Partial<Pick<User, 'timezone' | 'digest_day' | 'expire_days' | 'daily_pick'>>;
+export type Prefs = Partial<Pick<User, 'timezone' | 'digest_day' | 'expire_days' | 'daily_pick' | 'transcribe'>>;
 
-const cols = `id, email, name, avatar_url, status, is_admin, tg_chat_id as chat_id, timezone, digest_day, expire_days, daily_pick, plan, sessions_after`;
+const cols = `id, email, name, avatar_url, status, is_admin, tg_chat_id as chat_id, timezone, digest_day, expire_days, daily_pick, transcribe, plan, sessions_after`;
 
 const asUser = (r: Record<string, any>): User =>
   ({ ...r, id: Number(r.id), chat_id: r.chat_id == null ? null : Number(r.chat_id), sessions_after: r.sessions_after == null ? null : Number(r.sessions_after) }) as User;
@@ -104,19 +106,23 @@ export function parsePrefs(form: FormData, days: readonly string[]): Prefs {
   const day = pick('digest_day').toLowerCase();
   const daily = pick('daily_pick');
   const expire = pick('expire_days');
+  const transcribe = pick('transcribe');
   if (zone && !Intl.supportedValuesOf('timeZone').includes(zone) && zone !== 'UTC') throw new Error('Unknown time zone');
   if (day && day !== 'off' && !days.includes(day)) throw new Error('Unknown day');
   if (daily && daily !== 'on' && daily !== 'off') throw new Error('Bad morning pick');
   if (expire && !/^\d{1,3}$/.test(expire)) throw new Error('Bad number of days');
+  if (transcribe && transcribe !== 'ask' && transcribe !== 'auto') throw new Error('Bad video choice');
   return {
     timezone: zone || null,
     digest_day: day || null,
     daily_pick: daily ? daily === 'on' : null,
     expire_days: expire ? Math.min(Number(expire), 365) : null,
+    transcribe: transcribe ? (transcribe as 'ask' | 'auto') : null,
   };
 }
 
 export async function setPrefs(userId: number, p: Prefs): Promise<void> {
   await sql`update users set timezone = ${p.timezone ?? null}, digest_day = ${p.digest_day ?? null},
-              daily_pick = ${p.daily_pick ?? null}, expire_days = ${p.expire_days ?? null} where id = ${userId}`;
+              daily_pick = ${p.daily_pick ?? null}, expire_days = ${p.expire_days ?? null},
+              transcribe = ${p.transcribe ?? null} where id = ${userId}`;
 }

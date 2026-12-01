@@ -117,6 +117,20 @@ const statements = [
   `alter table users add column if not exists sessions_after bigint`,
   // Telegram numbers updates per bot; a hosted user may later bring their own bot.
   `alter table tg_seen add column if not exists bot_id bigint not null default 0`,
+  // One row per paid call (a model call, a transcript), so the bill can be read by day and by user. cost is
+  // in US dollars, null when the provider does not say. A deleted account's rows stay: the money was spent.
+  `create table if not exists spend (
+    id bigserial primary key,
+    user_id bigint references users on delete set null,
+    kind text not null,
+    model text,
+    tokens int,
+    cost numeric(12, 6),
+    at timestamptz not null default now()
+  )`,
+  `create index if not exists spend_at_idx on spend (at)`,
+  // A user's own choice for videos with no subtitles: 'auto' watches them, 'ask' waits for a tap, empty follows SIFT_TRANSCRIBE.
+  `alter table users add column if not exists transcribe text`,
 ];
 
 // Second step, once the code that knows about users is live (it would break older code still running):

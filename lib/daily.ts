@@ -2,6 +2,7 @@
 // items, send today's pick, and fill in missing search-by-meaning vectors. No summaries are made here.
 import { embed, embedAll, embedKey } from './ai.ts';
 import { sendCard } from './bot.ts';
+import { forUser } from './usage.ts';
 import {
   archiveExpired,
   counts,
@@ -31,7 +32,7 @@ export async function forMorningUsers(label: string, now: Date, fn: (user: User)
   for (const user of await activeUsers()) {
     if (localHour(now, timeZone(user.timezone)) !== MORNING_HOUR) continue;
     try {
-      await fn(user);
+      await forUser(user.id, () => fn(user));
     } catch (e) {
       console.error(`${label} for user ${user.id} failed:`, (e as Error)?.message);
     }
