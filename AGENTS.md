@@ -57,7 +57,7 @@ Run `npm run typecheck && npm test` before you finish any change, and `npm run t
 | `lib/config.ts` | Every optional feature and provider choice, read from the environment |
 | `lib/models.ts` | Turns the provider settings into AI SDK model objects |
 | `lib/ai.ts` | Every model call: summarize, answer, work profile, embeddings, speech; language helpers |
-| `app/settings/page.tsx` | Read-only page showing what is on and which key is missing |
+| `app/settings/page.tsx` | What is on and which key is missing, and the user's own schedule (time zone, morning pick, digest, auto-archive) |
 | `app/api/export/route.ts`, `lib/export.ts` | The Settings page's downloads: the signed-in user's items as JSON, or a table as CSV. No tokens, chat ids or image bytes |
 | `lib/process.ts` | One save from "pending" to "ready" or "failed": extract, summarize, store, notify |
 | `lib/items.ts` | Every database query. The only place SQL about items lives. Each function takes the user id first |
@@ -97,6 +97,9 @@ Security and privacy:
 - Cached data is keyed by user as well as by item (`itemPage`), so an entry is never served to another user.
 - Bot messages and button taps count only from a chat linked to an active user (`userByChat()`); taps must
   come from that same chat (`from.id` equals `message.chat.id`). Anything else is ignored without a reply.
+  The one tap that counts from an unlinked chat is Connect: a user's link code never links a chat by itself,
+  because a link can be passed on. The bot first asks, naming the account, and links on that chat's
+  own tap (`startLink`, `confirmLink` in `lib/bot.ts`). Only the self-hosted owner's `TELEGRAM_LINK_CODE` links at once.
 - Any text that came from outside (page content, model output, titles, topics, error messages) goes into
   Telegram HTML through `safe()` (`esc` plus `noLinks`), so it can never become a clickable link.
 - Fetch user-supplied URLs only through `safeGet` / `follow` in `lib/extract.ts`, which refuse private

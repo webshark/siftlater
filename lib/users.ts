@@ -53,6 +53,28 @@ export async function activeUsers(): Promise<User[]> {
   return (await sql`select ${sql.unsafe(cols)} from users where status = 'active' and tg_chat_id is not null order by id`).map(asUser);
 }
 
+/** Whether a chat belongs to any account, turned off or not. */
+export async function chatTaken(chatId: number): Promise<boolean> {
+  return (await sql`select 1 from users where tg_chat_id = ${chatId}`).length > 0;
+}
+
+/**
+ * Links a chat that belongs to no account to the active user whose code this is, spending the code, in one
+ * statement: two chats tapping one code link at most one, and a chat that got linked meanwhile is not moved
+ * (the unique chat id refuses it). Returns the user, or null when nothing was linked.
+ */
+export async function linkByCode(code: string, chatId: number): Promise<number | null> {
+  try {
+    const [r] = await sql`update users set tg_chat_id = ${chatId}, tg_link_code = null
+                          where tg_link_code = ${code} and status = 'active'
+                            and not exists (select 1 from users where tg_chat_id = ${chatId}) returning id`;
+    return r ? Number(r.id) : null;
+  } catch (e) {
+    if (/unique|duplicate/i.test((e as Error)?.message ?? '')) return null;
+    throw e;
+  }
+}
+
 /**
  * Ties a Telegram chat to a user. A chat belongs to one user at a time, so linking it again (a second
  * account) moves it. The link code is used up.
@@ -68,4 +90,33 @@ export async function linkChat(userId: number, chatId: number): Promise<void> {
  */
 export async function endSessions(userId: number, now = Date.now()): Promise<void> {
   await sql`update users set sessions_after = ${now} where id = ${userId}`;
+}
+
+
+/**
+ * A user's schedule from the Settings form. Each field is the user's choice or empty for the deployment's
+ * default; anything else (a zone this runtime does not know, a made-up day) is refused, so a bad value can
+ * never reach the morning run.
+ */
+export function parsePrefs(form: FormData, days: readonly string[]): Prefs {
+  const pick = (name: string) => String(form.get(name) ?? '').trim();
+  const zone = pick('timezone');
+  const day = pick('digest_day').toLowerCase();
+  const daily = pick('daily_pick');
+  const expire = pick('expire_days');
+  if (zone && !Intl.supportedValuesOf('timeZone').includes(zone) && zone !== 'UTC') throw new Error('Unknown time zone');
+  if (day && day !== 'off' && !days.includes(day)) throw new Error('Unknown day');
+  if (daily && daily !== 'on' && daily !== 'off') throw new Error('Bad morning pick');
+  if (expire && !/^\d{1,3}$/.test(expire)) throw new Error('Bad number of days');
+  return {
+    timezone: zone || null,
+    digest_day: day || null,
+    daily_pick: daily ? daily === 'on' : null,
+    expire_days: expire ? Math.min(Number(expire), 365) : null,
+  };
+}
+
+export async function setPrefs(userId: number, p: Prefs): Promise<void> {
+  await sql`update users set timezone = ${p.timezone ?? null}, digest_day = ${p.digest_day ?? null},
+              daily_pick = ${p.daily_pick ?? null}, expire_days = ${p.expire_days ?? null} where id = ${userId}`;
 }

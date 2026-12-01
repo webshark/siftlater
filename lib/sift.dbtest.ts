@@ -28,7 +28,8 @@ beforeEach(async () => {
   await sql`truncate notes`;
   await sql`truncate login_attempts`;
   await sql`delete from users where id <> ${U}`;
-  await sql`update users set status = 'active', tg_chat_id = null, tg_link_code = null, sessions_after = null, timezone = null where id = ${U}`;
+  await sql`update users set status = 'active', tg_chat_id = null, tg_link_code = null, sessions_after = null,
+              timezone = null, digest_day = null, daily_pick = null, expire_days = null where id = ${U}`;
 });
 
 /** A ready item of user `uid`; `set` is raw SQL for the fields a test cares about. */
@@ -348,6 +349,89 @@ test('users: a chat belongs to one user, and only active users are found by it',
   assert.deepEqual((await activeUsers()).map((u) => u.id), [U]);
   await sql`update users set status = 'disabled' where id = ${U}`;
   assert.equal(await userByChat(555), null, 'a disabled user\'s chat is ignored');
+});
+
+/** Runs `fn` with Telegram's API replaced by a recorder, so nothing is sent; returns the calls made. */
+async function telegramCalls(fn: () => Promise<void>): Promise<{ method: string; body: any }[]> {
+  const calls: { method: string; body: any }[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
+    if (!String(url).startsWith('https://api.telegram.org/')) return real(url, init); // the database talks over fetch too
+    calls.push({ method: String(url).split('/').pop()!, body: JSON.parse(String(init?.body ?? '{}')) });
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 9 } }));
+  }) as typeof fetch;
+  try {
+    await fn();
+  } finally {
+    globalThis.fetch = real;
+  }
+  return calls;
+}
+
+test('connecting Telegram: a user\'s code only asks, and the chat is linked when it taps Connect', async () => {
+  const { startLink, confirmLink } = await import('./bot.ts');
+  const { userByChat } = await import('./users.ts');
+  const code = 'k'.repeat(32);
+  const B = Number((await sql`insert into users (email, tg_link_code) values ('bea@t.invalid', ${code}) returning id`)[0].id);
+  const tap = (id: string, data: string) => ({ id, data, message: { message_id: 9 } });
+
+  const asked = await telegramCalls(() => startLink(777, code));
+  assert.equal(await userByChat(777), null, 'opening the link alone links nothing');
+  assert.equal(asked.length, 1);
+  assert.match(asked[0].body.text, /<code>bea@t\.invalid<\/code>/, 'the chat is told which account');
+  assert.equal(asked[0].body.reply_markup.inline_keyboard[0][0].callback_data, `link:${code}`);
+
+  await telegramCalls(() => confirmLink(777, tap('q1', 'link:no')));
+  assert.equal(await userByChat(777), null, 'Cancel links nothing');
+  await telegramCalls(() => confirmLink(777, tap('q2', `link:${'z'.repeat(32)}`)));
+  assert.equal(await userByChat(777), null, 'a code that belongs to no one links nothing');
+
+  const done = await telegramCalls(() => confirmLink(777, tap('q3', `link:${code}`)));
+  assert.equal((await userByChat(777))?.id, B);
+  assert.deepEqual(done.map((c) => c.method), ['answerCallbackQuery', 'editMessageText']);
+  await telegramCalls(() => confirmLink(778, tap('q4', `link:${code}`)));
+  assert.equal(await userByChat(778), null, 'the code is spent');
+
+  // An old prompt carrying someone else's code cannot move a chat that is already connected.
+  await sql`update users set tg_link_code = ${'m'.repeat(32)} where id = ${U}`;
+  const stale = await telegramCalls(() => confirmLink(777, tap('q5', `link:${'m'.repeat(32)}`)));
+  assert.equal((await userByChat(777))?.id, B, 'the chat stays with its user');
+  assert.match(stale[1].body.text, /already connected/);
+  assert.equal((await sql`select tg_link_code from users where id = ${U}`)[0].tg_link_code, 'm'.repeat(32), 'and the code is not spent');
+  await sql`update users set status = 'disabled' where id = ${B}`;
+  await telegramCalls(() => confirmLink(777, tap('q6', `link:${'m'.repeat(32)}`)));
+  assert.equal((await sql`select tg_chat_id from users where id = ${B}`)[0].tg_chat_id, '777', 'nor one whose account is turned off');
+});
+
+test('connecting Telegram: the self-hosted owner\'s code links at once, and only while the owner has no chat', async () => {
+  const { startLink } = await import('./bot.ts');
+  const { userByChat } = await import('./users.ts');
+  const saved = process.env.TELEGRAM_LINK_CODE;
+  process.env.TELEGRAM_LINK_CODE = 'o'.repeat(30);
+  try {
+    assert.equal((await telegramCalls(() => startLink(800, 'x'.repeat(30)))).length, 0, 'an unknown code gets no reply');
+    await telegramCalls(() => startLink(800, 'o'.repeat(30)));
+    assert.equal((await userByChat(800))?.id, U);
+    await telegramCalls(() => startLink(801, 'o'.repeat(30)));
+    assert.equal((await userByChat(801)), null, 'used once');
+  } finally {
+    saved === undefined ? delete process.env.TELEGRAM_LINK_CODE : (process.env.TELEGRAM_LINK_CODE = saved);
+  }
+});
+
+test('a schedule saved in Settings is that user\'s alone', async () => {
+  const { getUser, parsePrefs, setPrefs } = await import('./users.ts');
+  const { DAYS } = await import('./config.ts');
+  const B = Number((await sql`insert into users (email) values ('b@t.invalid') returning id`)[0].id);
+  const form = new FormData();
+  for (const [k, v] of Object.entries({ timezone: 'Asia/Tokyo', digest_day: 'monday', daily_pick: 'off', expire_days: '0' })) form.set(k, v);
+  await setPrefs(B, parsePrefs(form, DAYS));
+  const b = (await getUser(B))!;
+  assert.deepEqual([b.timezone, b.digest_day, b.daily_pick, b.expire_days], ['Asia/Tokyo', 'monday', false, 0]);
+  const u = (await getUser(U))!;
+  assert.deepEqual([u.timezone, u.digest_day, u.daily_pick, u.expire_days], [null, null, null, null]);
+  await setPrefs(B, parsePrefs(new FormData(), DAYS));
+  assert.equal((await getUser(B))!.timezone, null, 'empty goes back to the default');
 });
 
 test('signing out is remembered per user', async () => {

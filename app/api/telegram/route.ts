@@ -1,25 +1,13 @@
 import { after } from 'next/server';
 import { sql } from '@/lib/db.ts';
-import { OWNER_ID, safeEqual } from '@/lib/auth.ts';
-import { handleMessage, handleTap } from '@/lib/bot.ts';
-import { botId, isLinkCode, linkCode, send, siteUrl } from '@/lib/telegram.ts';
-import { getUser, linkChat, userByChat, userByLinkCode, type User } from '@/lib/users.ts';
+import { safeEqual } from '@/lib/auth.ts';
+import { confirmLink, handleMessage, handleTap, startLink } from '@/lib/bot.ts';
+import { botId, isLinkCode } from '@/lib/telegram.ts';
+import { userByChat } from '@/lib/users.ts';
 
 export const maxDuration = 300;
 
 const ok = () => new Response('ok');
-
-/** Who a "/start <code>" is for: a user's own code, or on a self-hosted SiftLater its owner's TELEGRAM_LINK_CODE. */
-async function claimant(code: string): Promise<User | null> {
-  if (!isLinkCode(code)) return null;
-  const own = await userByLinkCode(code);
-  if (own) return own;
-  const expected = linkCode(); // null unless the configured code is long and random-looking
-  if (!expected || !safeEqual(code, expected)) return null;
-  const owner = await getUser(OWNER_ID);
-  // The owner's code works once: after that their chat is linked and it claims nothing.
-  return owner?.status === 'active' && !owner.chat_id ? owner : null;
-}
 
 export async function POST(request: Request) {
   // Telegram sends this header on every call; it proves the request came from our bot's webhook.
@@ -39,7 +27,12 @@ export async function POST(request: Request) {
   if (tap) {
     // A button under one of the bot's messages. Only a linked user's taps, in their own private chat, count.
     const chat = tap.message?.chat?.id;
-    const user = typeof chat === 'number' && tap.from?.id === chat ? await userByChat(chat) : null;
+    const own = typeof chat === 'number' && tap.from?.id === chat; // a private chat, tapped by the person in it
+    if (own && String(tap.data ?? '').startsWith('link:')) {
+      after(() => confirmLink(chat, tap)); // the one tap that counts before a chat is linked
+      return ok();
+    }
+    const user = own ? await userByChat(chat) : null;
     if (user) after(() => handleTap(user, tap));
     return ok();
   }
@@ -50,11 +43,7 @@ export async function POST(request: Request) {
   if (!user) {
     // Not linked yet: only "/start <code>" from a link shown inside SiftLater claims a chat, and only a private one.
     const code = String(msg.text ?? '').match(/^\/start\s+(\S+)$/)?.[1] ?? '';
-    const who = msg.chat.type === 'private' && code ? await claimant(code) : null;
-    if (who) {
-      await linkChat(who.id, chatId);
-      after(() => send(chatId, 'Connected. Send me any link and I will save it to SiftLater.', [[{ text: 'Open SiftLater', url: siteUrl() }]]));
-    }
+    if (msg.chat.type === 'private' && isLinkCode(code)) after(() => startLink(chatId, code));
     // Anyone can find a bot by name. Messages from other chats are dropped without a reply.
     return ok();
   }

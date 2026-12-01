@@ -53,6 +53,8 @@ Ollama runs on your own machine. A SiftLater hosted on Vercel can reach it only 
 | `GITHUB_TOKEN` | token | none | Higher GitHub API limits for repo links |
 | `DATABASE_APP_URL` | database address | `DATABASE_URL` | A role for the running app that can read and write rows but not change tables. Migrations keep using `DATABASE_URL`. See below |
 
+`SIFT_EXPIRE_DAYS`, `SIFT_DAILY_PICK`, `SIFT_DIGEST_DAY` and `SIFT_TIMEZONE` are defaults: each user can choose their own on the Settings page.
+
 ### A database role that cannot change tables
 
 By default the app connects as the database's owner, which could also drop tables. To give the running app

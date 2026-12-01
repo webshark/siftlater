@@ -117,6 +117,9 @@ export async function sendAudio(chatId: number, mp3: Uint8Array, title: string) 
 /** A code that can link a chat: long and random-looking, or it is refused. */
 export const isLinkCode = (code: string | null | undefined): code is string => /^[A-Za-z0-9_-]{24,64}$/.test(code ?? '');
 
+/** The code a "Connect" button carries back. Telegram allows 64 bytes of button data; our codes are 32 characters. */
+export const linkTap = (data: string): string | null => data.match(/^link:([A-Za-z0-9_-]{24,59})$/)?.[1] ?? null;
+
 /** The self-hosted owner's one-time code (TELEGRAM_LINK_CODE). Null unless it is a proper code. */
 export function linkCode(): string | null {
   const code = process.env.TELEGRAM_LINK_CODE ?? '';

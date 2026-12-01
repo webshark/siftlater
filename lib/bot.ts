@@ -4,13 +4,14 @@ import { answer, embedKey, embedQuery, speak } from './ai.ts';
 import { canonicalUrl, classify, firstUrl } from './extract.ts';
 import { addNote, createItem, findByUrl, getItem, itemsForQuestion, nextWaiting, setNote, setShared, triage, unviewed, type Item, type Triage } from './items.ts';
 import { processItem } from './process.ts';
-import { answerTap, botId, downloadFile, esc, noLinks, safe, send, sendAudio, setKeyboard, siteUrl, tg, update, type Keyboard } from './telegram.ts';
+import { answerTap, botId, downloadFile, esc, linkCode, linkTap, noLinks, safe, send, sendAudio, setKeyboard, siteUrl, tg, update, type Keyboard } from './telegram.ts';
+import { OWNER_ID, safeEqual } from './auth.ts';
 import { counts } from './items.ts';
 import { KIND_LABEL } from './topics.ts';
 import { sharing, speechSetup } from './config.ts';
 import { labels } from './labels.ts';
 import { LATER_LABEL, laterDate, shortDate, timeZone, type LaterChoice } from './when.ts';
-import type { User } from './users.ts';
+import { chatTaken, getUser, linkByCode, linkChat, userByLinkCode, type User } from './users.ts';
 
 const HELP =
   'Send me a link and I will save, summarize and sort it. Add a few words next to the link and I keep them as your note.\n' +
@@ -126,6 +127,64 @@ async function saveLink(uid: number, chatId: number, raw: string, note: string, 
     console.error('saveLink failed:', reason);
     await update(chatId, ackId, `Something went wrong with ${safe(raw.slice(0, 80))}: ${safe(reason)}`).catch(() => {});
   }
+}
+
+// Linking a Telegram chat to a user.
+
+/**
+ * The self-hosted owner's TELEGRAM_LINK_CODE. It links straight away: only the owner holds it, and it works
+ * once (after that their chat is linked and it claims nothing).
+ */
+async function ownerFor(code: string): Promise<User | null> {
+  const expected = linkCode(); // null unless the configured code is long and random-looking
+  if (!expected || !safeEqual(code, expected)) return null;
+  const owner = await getUser(OWNER_ID);
+  return owner?.status === 'active' && !owner.chat_id ? owner : null;
+}
+
+const CONNECTED = 'Connected. Send me any link and I will save it to SiftLater.';
+
+// A user's own code is a link that can be passed on, so it never links by itself: the chat is asked first,
+// and told which account it would join. Otherwise anyone could send you their link and receive what you save.
+// The whole address is shown, since a lookalike account would pass a masked one; inside <code> Telegram never
+// makes it a link, so esc() is enough here (safe() would replace it with "[email]").
+async function askToLink(chatId: number, code: string, who: User) {
+  const account = who.email ? `the SiftLater account <code>${esc(who.email)}</code>` : 'this SiftLater';
+  await send(chatId, `Connect this chat to ${account}?\n\nOnly do this if that is your own address and you pressed Connect Telegram in SiftLater.`, [
+    [{ text: 'Connect', callback_data: `link:${code}` }, { text: 'Cancel', callback_data: 'link:no' }],
+  ]);
+}
+
+/**
+ * The answer to askToLink. A chat that already belongs to an account, even a turned-off one, stays where it is
+ * (an old prompt must not move it), and the code is spent in the statement that links it (linkByCode).
+ */
+export async function confirmLink(chatId: number, tap: any) {
+  let text = 'Something went wrong. Press Connect Telegram in SiftLater again.';
+  let linked = false;
+  try {
+    const code = linkTap(String(tap.data));
+    if (await chatTaken(chatId)) text = 'This chat is already connected.';
+    else if (!code) text = 'Not connected.';
+    else {
+      linked = Boolean(await linkByCode(code, chatId));
+      text = linked ? CONNECTED : (await chatTaken(chatId)) ? 'This chat is already connected.' : 'This link no longer works. Press Connect Telegram in SiftLater again.';
+    }
+  } catch (e) {
+    console.error('linking a chat failed:', (e as Error)?.message);
+  }
+  await answerTap(tap.id).catch(() => {});
+  await update(chatId, tap.message?.message_id, text, linked ? [[{ text: 'Open SiftLater', url: siteUrl() }]] : undefined).catch(() => {});
+}
+
+/** "/start <code>" from a chat that is not linked yet (the webhook checks that, and that the chat is private). */
+export async function startLink(chatId: number, code: string): Promise<void> {
+  const who = linkTap(`link:${code}`) ? await userByLinkCode(code) : null; // only codes that fit in the button
+  if (who) return askToLink(chatId, code, who);
+  const owner = await ownerFor(code);
+  if (!owner) return; // anyone can find a bot by name: codes that claim nothing get no reply
+  await linkChat(owner.id, chatId);
+  await send(chatId, CONNECTED, [[{ text: 'Open SiftLater', url: siteUrl() }]]);
 }
 
 export async function handleMessage(user: User, msg: any): Promise<void> {

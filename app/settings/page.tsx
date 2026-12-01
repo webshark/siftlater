@@ -1,6 +1,7 @@
 import { requireUser } from '@/lib/session.ts';
 import { sql, getSetting } from '@/lib/db.ts';
 import {
+  DAYS,
   aiModel,
   aiProvider,
   botUsername,
@@ -16,6 +17,7 @@ import {
   transcriptProvider,
 } from '@/lib/config.ts';
 import { missingKeys } from '@/lib/models.ts';
+import { saveSchedule } from '@/app/actions.ts';
 import { timeZone } from '@/lib/when.ts';
 import { Icon } from '@/app/_components/Icon.tsx';
 import { Credit } from '@/app/_components/Credit.tsx';
@@ -24,9 +26,9 @@ export const metadata = { title: 'Settings · SiftLater' };
 
 const PROVIDER_NAME = { gateway: 'Vercel AI Gateway', openai: 'OpenAI', anthropic: 'Anthropic', openrouter: 'OpenRouter', ollama: 'Ollama' } as const;
 
-// Read-only: what this SiftLater is set up to do. Settings live in the environment (Vercel project or .env.local),
-// so this page shows each one with the variable that changes it, and never shows a key's value.
-// The one thing to do here is download your items (see app/api/export).
+// What this SiftLater is set up to do. Settings live in the environment (Vercel project or .env.local), so this
+// page shows each one with the variable that changes it, and never shows a key's value. Two things are the
+// user's own: their schedule (saved by saveSchedule in app/actions.ts) and downloading their items (app/api/export).
 export default async function SettingsPage() {
   const user = await requireUser();
   const uid = user.id;
@@ -45,8 +47,9 @@ export default async function SettingsPage() {
     getSetting(uid, 'career_profile').catch(() => null),
   ]);
   const missing = missingKeys();
-  const digest = digestDay(user);
-  const days = expireDays(user);
+  // What each schedule setting is when the user leaves it empty: this deployment's SIFT_... value.
+  const defaults = { zone: timeZone(), pick: dailyPick(), digest: digestDay(), days: expireDays() };
+  const zones = ['UTC', ...Intl.supportedValuesOf('timeZone')];
   const tp = transcriptProvider();
 
   const rows: { group: string; items: [string, string, string][] }[] = [
@@ -79,15 +82,6 @@ export default async function SettingsPage() {
         ['Share links', sharing() ? `On, ${stats.shared} shared now` : 'Off: no public pages', 'SIFT_SHARING'],
       ],
     },
-    {
-      group: 'Schedule',
-      items: [
-        ['Time zone', timeZone(user.timezone), 'SIFT_TIMEZONE'],
-        ['Morning pick', dailyPick(user) ? 'Every morning at 09:00' : 'Off (items back from Later still arrive)', 'SIFT_DAILY_PICK'],
-        ['Weekly digest', digest === null ? 'Off' : `${dayName(digest)} at 09:00`, 'SIFT_DIGEST_DAY'],
-        ['Auto-archive', days ? `Unopened items after ${days} days, with a warning first` : 'Off', 'SIFT_EXPIRE_DAYS'],
-      ],
-    },
   ];
 
   return (
@@ -117,6 +111,55 @@ export default async function SettingsPage() {
             </dl>
           </section>
         ))}
+        <form className="panel panel--sm" action={saveSchedule}>
+          <h2 className="eyebrow">Schedule</h2>
+          <p className="muted">Yours to change. Left on the default, each follows this SiftLater's setting.</p>
+          <dl className="settings">
+            <div className="settings__row">
+              <dt><label htmlFor="timezone">Time zone</label></dt>
+              <dd>
+                <select id="timezone" name="timezone" className="field field--tall" defaultValue={user.timezone ?? ''}>
+                  <option value="">Default ({defaults.zone})</option>
+                  {zones.map((z) => <option key={z} value={z}>{z}</option>)}
+                </select>
+              </dd>
+              <dd className="settings__how">The morning pick and digest arrive at 09:00 on this clock. Default: <code>SIFT_TIMEZONE</code></dd>
+            </div>
+            <div className="settings__row">
+              <dt><label htmlFor="daily_pick">Morning pick</label></dt>
+              <dd>
+                <select id="daily_pick" name="daily_pick" className="field field--tall" defaultValue={user.daily_pick == null ? '' : user.daily_pick ? 'on' : 'off'}>
+                  <option value="">Default ({defaults.pick ? 'on' : 'off'})</option>
+                  <option value="on">Every morning</option>
+                  <option value="off">Off (items back from Later still arrive)</option>
+                </select>
+              </dd>
+              <dd className="settings__how">Default: <code>SIFT_DAILY_PICK</code></dd>
+            </div>
+            <div className="settings__row">
+              <dt><label htmlFor="digest_day">Weekly digest</label></dt>
+              <dd>
+                <select id="digest_day" name="digest_day" className="field field--tall" defaultValue={user.digest_day?.toLowerCase() ?? ''}>
+                  <option value="">Default ({defaults.digest === null ? 'off' : dayName(defaults.digest)})</option>
+                  {DAYS.map((d, i) => <option key={d} value={d}>{dayName(i)}</option>)}
+                  <option value="off">Off</option>
+                </select>
+              </dd>
+              <dd className="settings__how">Default: <code>SIFT_DIGEST_DAY</code></dd>
+            </div>
+            <div className="settings__row">
+              <dt><label htmlFor="expire_days">Auto-archive after (days)</label></dt>
+              <dd>
+                <input id="expire_days" name="expire_days" type="number" inputMode="numeric" min={0} max={365} className="field field--tall"
+                  defaultValue={user.expire_days ?? ''} placeholder={`Default (${defaults.days || 'off'})`} />
+              </dd>
+              <dd className="settings__how">Unopened items are archived after this many days, with a warning first. 0 turns it off. Default: <code>SIFT_EXPIRE_DAYS</code></dd>
+            </div>
+          </dl>
+          <div className="exports">
+            <button type="submit" className="btn btn--soft">Save schedule</button>
+          </div>
+        </form>
         <section className="panel panel--sm">
           <h2 className="eyebrow">Your data</h2>
           <p className="muted">Download everything you saved, {stats.total} {stats.total === 1 ? 'item' : 'items'}, as a file.</p>

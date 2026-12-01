@@ -6,7 +6,9 @@ import { clip } from './ai.ts';
 import { SESSION_DAYS, isCorrectPassword, isValidSession, newSessionToken, safeEqual, safeNext, sessionUserId } from './auth.ts';
 import { savedAgo, topicColor } from './topics.ts';
 import { buildDigest, linkOf } from './bot.ts';
-import { noLinks } from './telegram.ts';
+import { linkTap, noLinks } from './telegram.ts';
+import { parsePrefs } from './users.ts';
+import { DAYS } from './config.ts';
 
 test('finds a typed link, including brackets that belong to it', () => {
   assert.equal(firstUrl('look https://example.com/a?b=1). nice'), 'https://example.com/a?b=1');
@@ -710,4 +712,28 @@ test('the gate\'s skip list is exactly the webhook, static files, the manifest a
     assert.equal(gated(skipped), false, skipped);
   for (const through of ['/', '/login', '/settings', '/item/5', '/s/' + 'a'.repeat(24), '/api/export', '/api/image/5', '/api/daily', '/api/digest', '/api/telegram/x', '/api/telegramx', '/icons/../item/5', '/icons/a.png/x', '/icons/A.svg', '/manifest.webmanifest/x', '/_next/data/x'])
     assert.equal(gated(through), true, through);
+});
+
+test('Connect Telegram: only a real code that fits in a button is read from a tap', () => {
+  assert.equal(linkTap(`link:${'a'.repeat(32)}`), 'a'.repeat(32));
+  assert.equal(linkTap('link:no'), null);
+  assert.equal(linkTap('link:short'), null);
+  assert.equal(linkTap(`link:${'a'.repeat(32)}:x`), null);
+  assert.ok(`link:${'a'.repeat(59)}`.length <= 64, 'the longest code still fits in a button');
+});
+
+test('the schedule form takes only real zones, days and numbers; empty means the default', () => {
+  const form = (o: Record<string, string>) => {
+    const f = new FormData();
+    for (const [k, v] of Object.entries(o)) f.set(k, v);
+    return f;
+  };
+  assert.deepEqual(parsePrefs(form({}), DAYS), { timezone: null, digest_day: null, daily_pick: null, expire_days: null });
+  assert.deepEqual(parsePrefs(form({ timezone: 'UTC', digest_day: 'Friday', daily_pick: 'on', expire_days: '900' }), DAYS), {
+    timezone: 'UTC', digest_day: 'friday', daily_pick: true, expire_days: 365,
+  });
+  assert.equal(parsePrefs(form({ digest_day: 'off' }), DAYS).digest_day, 'off');
+  const bad: Record<string, string>[] = [{ timezone: 'Mars/Base' }, { digest_day: 'someday' }, { daily_pick: 'maybe' }, { expire_days: '-1' }, { expire_days: '1e3' }];
+  for (const b of bad)
+    assert.throws(() => parsePrefs(form(b), DAYS));
 });

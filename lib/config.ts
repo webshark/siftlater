@@ -9,7 +9,7 @@ export type TranscribeMode = 'off' | 'ask' | 'auto';
 export type TranscriptProvider = 'treg' | 'scrapecreators';
 
 const PROVIDERS: AiProvider[] = ['gateway', 'openai', 'anthropic', 'openrouter', 'ollama'];
-const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+export const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 
 /** A setting without the quotes `vercel env pull` wraps values in. */
 const env = (name: string) => (process.env[name] ?? '').trim().replace(/^["']|["']$/g, '').trim();

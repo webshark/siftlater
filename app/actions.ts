@@ -6,12 +6,12 @@ import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
 import { OWNER_ID, SESSION_COOKIE, SESSION_DAYS, isCorrectPassword, newSessionToken, outlivesSignOut, readSession, safeNext } from '@/lib/auth.ts';
 import { requireUser } from '@/lib/session.ts';
-import { endSessions, getUser } from '@/lib/users.ts';
+import { endSessions, getUser, parsePrefs, setPrefs } from '@/lib/users.ts';
 import { forgetAttempts, LOCK_MINUTES, recordAttempt, tooManyAttempts } from '@/lib/attempts.ts';
 import * as items from '@/lib/items.ts';
 import { processItem } from '@/lib/process.ts';
 import { dateFromInput, timeZone } from '@/lib/when.ts';
-import { sharing } from '@/lib/config.ts';
+import { DAYS, sharing } from '@/lib/config.ts';
 
 // Server actions are reachable by direct POST, so each one checks the session itself, and acts only on the
 // signed-in user's own items (every function in lib/items.ts takes the user first).
@@ -136,4 +136,11 @@ export async function archiveItem(form: FormData) {
   await items.setArchived(uid, idOf(form), archived);
   revalidatePath('/', 'layout');
   if (archived) redirect('/');
+}
+
+/** The signed-in user's own schedule, from Settings. An empty field goes back to the deployment's default. */
+export async function saveSchedule(form: FormData) {
+  const user = await requireUser();
+  await setPrefs(user.id, parsePrefs(form, DAYS));
+  revalidatePath('/settings');
 }
