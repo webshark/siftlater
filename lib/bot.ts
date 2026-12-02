@@ -10,7 +10,6 @@ import { counts } from './items.ts';
 import { KIND_LABEL } from './topics.ts';
 import { sharing, speechSetup } from './config.ts';
 import { labels } from './labels.ts';
-import { badge } from './extras.ts';
 import { LATER_LABEL, laterDate, shortDate, timeZone, type LaterChoice } from './when.ts';
 import { chatTaken, getUser, linkByCode, linkChat, userByLinkCode, type User } from './users.ts';
 
@@ -363,7 +362,7 @@ const DONE_TEXT: Record<Triage, string> = { keep: '★ Kept', done: '✓ Done', 
 
 /** The text of a card: what it is, why it matters, in a few lines. */
 export function cardText(item: Item, heading?: string): string {
-  const meta = [item.topic, KIND_LABEL[item.kind] ?? item.kind, item.length, ...(item.extras ?? []).map(badge)].filter(Boolean).join(' · ');
+  const meta = [item.topic, KIND_LABEL[item.kind] ?? item.kind, item.length].filter(Boolean).join(' · ');
   return [
     heading && `<i>${esc(heading)}</i>`,
     `<b>${safe(item.title ?? 'Untitled').slice(0, 260)}</b>`,

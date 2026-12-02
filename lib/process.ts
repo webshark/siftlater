@@ -115,14 +115,13 @@ export async function processItem(id: number, opts: { notify: boolean; ackId?: n
     const allowedNotes = new Set(notes.map((n) => n.title));
     const picked = s.relatedNotes.filter((t) => allowedNotes.has(t));
     const relatedNotes = !relevance ? [] : picked.length ? picked.slice(0, 3) : notes.slice(0, 2).map((n) => n.title);
-    // Extras: a re-read that got none (GitHub's rate limit falls back to the plain page) keeps the ones stored.
     // Keep a copy of thumbnails whose links expire. Failing to get one is not worth failing the save.
     const cover = !image && expiringImage(ex.thumbnail) ? await fetchImage(ex.thumbnail!).catch(() => null) : null;
     await sql`update items set
         cover = coalesce(${cover ? `\\x${cover.data.toString('hex')}` : null}::bytea, cover),
         cover_mime = coalesce(${cover?.mime ?? null}, cover_mime),
         kind = ${ex.kind}, source = ${clean(ex.source)}, title = ${title}, author = ${clean(ex.author) || null},
-        thumbnail = ${ex.thumbnail ?? null}, length = ${ex.length ?? null}, extras = coalesce(${ex.extras?.length ? JSON.stringify(ex.extras) : null}::jsonb, extras), content = ${clean(ex.content).slice(0, 400_000) || null},
+        thumbnail = ${ex.thumbnail ?? null}, length = ${ex.length ?? null}, content = ${clean(ex.content).slice(0, 400_000) || null},
         summary = ${clean(s.summary)}, takeaways = ${JSON.stringify(s.takeaways.slice(0, 6).map(clean))}::jsonb,
         relevance = ${relevance}, score = ${relevance ? cleanScore(s.score) : null},
         lang = ${cleanLang(s.language, scriptLanguage(`${ex.title ?? ''}\n${ex.content}`))},

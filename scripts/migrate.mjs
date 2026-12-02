@@ -66,7 +66,6 @@ const statements = [
   `alter table items add column if not exists embedding vector`,
   // Public share links: a random token per shared item, removed when sharing stops.
   `alter table items add column if not exists share_token text`,
-  `alter table items add column if not exists share_include_screenshot boolean not null default false`,
   `create unique index if not exists items_share_token_idx on items (share_token) where share_token is not null`,
   // The language the item is written in (ISO 639-1), so its page can be shown in it, right to left where needed.
   `alter table items add column if not exists lang text`,
@@ -132,8 +131,6 @@ const statements = [
   `create index if not exists spend_at_idx on spend (at)`,
   // A user's own choice for videos with no subtitles: 'auto' watches them, 'ask' waits for a tap, empty follows SIFT_TRANSCRIBE.
   `alter table users add column if not exists transcribe text`,
-  // Facts about the thing an item is (a repository's stars and license, for example), see lib/extras.ts.
-  `alter table items add column if not exists extras jsonb not null default '[]'`,
 ];
 
 // Second step, once the code that knows about users is live (it would break older code still running):

@@ -66,7 +66,6 @@ Run `npm run typecheck && npm test` before you finish any change, and `npm run t
 | `app/api/digest/route.ts` | Sunday digest and one resurfaced kept item |
 | `lib/telegram.ts` | Telegram API calls, keyboards, HTML escaping (`esc`, `noLinks`, `safe`) |
 | `lib/cache.ts` | Next.js data cache wrapper: `cached`, `bust`; no-ops outside the Next runtime |
-| `lib/extras.ts` | Facts about the thing an item is (a repository's stars, license, last push), stored in `items.extras` and shown on the item page and card. Adding a type: `docs/extenders.md` |
 | `lib/embed.ts` | Which links get an on-page player, the allow-list of player hosts, and the page security policy |
 | `lib/image.ts` | Tells a picture's real type from its first bytes |
 | `lib/when.ts` | Snooze dates in the user's time zone (theirs, else `SIFT_TIMEZONE`) |

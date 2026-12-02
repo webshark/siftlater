@@ -9,7 +9,6 @@ import { transcribeMode, transcriptProvider } from './config.ts';
 import { imageType } from './image.ts';
 import { dollars, spent } from './usage.ts';
 import { parseHTML } from 'linkedom';
-import { repoExtra, type Extra } from './extras.ts';
 import { Readability } from '@mozilla/readability';
 
 export type Kind = 'video' | 'short' | 'article' | 'post' | 'repo' | 'image';
@@ -22,7 +21,6 @@ export type Extracted = {
   thumbnail?: string;
   length?: string;
   content: string;
-  extras?: Extra[];
 };
 
 const UA = 'Mozilla/5.0 (compatible; SiftBot/1.0; personal read-later)';
@@ -584,16 +582,13 @@ async function tiktok(shared: URL, opts: { audio?: boolean }): Promise<Extracted
 async function instagram(url: URL, kind: Kind): Promise<Extracted> {
   const page = await article(url, { kind, source: 'Instagram' }).catch(() => null);
   const t = kind === 'short' ? await transcript('instagram', url.href) : null;
-  // The whole caption is in the page's description, so the page body is always short. Without this the
-  // "very little text" note made the model write a one-line summary of a full recipe it had in front of it.
-  const caption = (page?.content ?? '').replace(THIN, '').trim();
   return {
     kind,
     source: 'Instagram',
     title: page?.title,
     author: page?.author,
     thumbnail: page?.thumbnail,
-    content: [caption, t?.text ?? (kind === 'short' ? NO_TRANSCRIPT : '')].filter(Boolean).join('\n\n'),
+    content: [page?.content, t?.text ?? (kind === 'short' ? NO_TRANSCRIPT : '')].filter(Boolean).join('\n\n'),
   };
 }
 
@@ -663,7 +658,6 @@ async function github(url: URL): Promise<Extracted> {
     thumbnail: `https://opengraph.githubassets.com/1/${owner}/${repo}`,
     length: `${owner}/${repo}`,
     content: [facts.join('\n'), readme].filter(Boolean).join('\n\n'),
-    extras: [repoExtra(info)].filter((e) => e !== null),
   };
 }
 

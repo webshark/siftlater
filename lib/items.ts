@@ -7,7 +7,6 @@ import { sql } from './db.ts';
 import { embedSetup, expireDays, searchCutoff, sharing } from './config.ts';
 import { bust, cached, DAY, deployment, itemTag } from './cache.ts';
 import type { ExportItem } from './export.ts';
-import type { Extra } from './extras.ts';
 
 /** Runs a write to one item, then drops that item's cached page so the next open shows the change. */
 async function writing<T>(id: number, write: Promise<T>): Promise<T> {
@@ -51,18 +50,15 @@ export type Item = {
   snooze_until: string | null;
   /** Set while the item has a public share link. */
   share_token: string | null;
-  share_include_screenshot: boolean;
   /** ISO 639-1 code of the item's language, when known. */
   lang: string | null;
-  /** Facts about the thing itself, such as a repository's stars (lib/extras.ts). */
-  extras: Extra[];
   created_at: string;
 };
 
 // Everything except the heavy columns (full text and image bytes).
 const cols = `id, url, kind, source, title, author, thumbnail, length, note, summary, takeaways, relevance,
   related_notes, topic, topic_color, tags, status, error, viewed_at, kept, image is not null as has_image, cover is not null as has_cover, created_at,
-  score, archived_at, snooze_until, share_token, share_include_screenshot, lang, extras,
+  score, archived_at, snooze_until, share_token, lang,
   (status = 'pending' and updated_at < now() - interval '6 minutes') as stale`;
 
 const asItem = (r: Record<string, any>): Item => ({ ...r, id: Number(r.id) }) as Item;
@@ -225,23 +221,11 @@ export const setArchived = (uid: number, id: number, archived: boolean) =>
 export const snooze = (uid: number, id: number, until: Date) =>
   writing(id, sql`update items set snooze_until = ${until.toISOString()}, archived_at = null, viewed_at = null,
     last_call_at = null, waiting_since = ${until.toISOString()} where user_id = ${uid} and id = ${id}`);
-/** A new link gets a fresh token and its own screenshot choice. Reusing a link keeps that choice. */
-export async function setShared(uid: number, id: number, on: boolean, includeScreenshot = false): Promise<void> {
+/** Turns the public link on (a new random token) or off. Turning it back on gives a new link, so old ones stay dead. */
+export async function setShared(uid: number, id: number, on: boolean): Promise<void> {
   if (on && !sharing()) throw new Error('Sharing is turned off (SIFT_SHARING)');
   const token = on ? randomBytes(18).toString('base64url') : null;
-  await writing(id, sql`update items set
-    share_token = case when ${on} then coalesce(share_token, ${token}) end,
-    share_include_screenshot = case
-      when not ${on} then false
-      when share_token is not null then share_include_screenshot
-      else ${includeScreenshot} and image is not null
-    end
-    where user_id = ${uid} and id = ${id}`);
-}
-
-function canReadShare(token: string): boolean {
-  // Turning sharing off suspends all links without discarding their tokens.
-  return sharing() && /^[A-Za-z0-9_-]{24}$/.test(token);
+  await writing(id, sql`update items set share_token = case when ${on} then coalesce(share_token, ${token}) end where user_id = ${uid} and id = ${id}`);
 }
 
 export type SharedItem = Pick<Item, 'id' | 'lang' | 'url' | 'kind' | 'source' | 'title' | 'author' | 'thumbnail' | 'length' | 'summary' | 'takeaways' | 'topic' | 'topic_color' | 'tags' | 'has_image' | 'has_cover' | 'created_at'> & {
@@ -255,10 +239,11 @@ export type SharedItem = Pick<Item, 'id' | 'lang' | 'url' | 'kind' | 'source' | 
  * public; the full text of an article or repository is not, because that would republish someone's page.
  */
 export async function getShared(token: string): Promise<SharedItem | null> {
-  if (!canReadShare(token)) return null;
+  // With sharing off, every link stops working (the tokens stay, so turning it back on revives them).
+  if (!sharing() || !/^[A-Za-z0-9_-]{24}$/.test(token)) return null;
   // The marker text is NO_TRANSCRIPT in lib/extract.ts (a test keeps the two in step).
   const rows = await sql`select id, lang, url, kind, source, title, author, thumbnail, length, summary, takeaways, topic, topic_color,
-      tags, (share_include_screenshot and image is not null) as has_image, cover is not null as has_cover, created_at,
+      tags, image is not null as has_image, cover is not null as has_cover, created_at,
       case when content like '%No transcript was available for this video%' then null
            when kind in ('video', 'short') then nullif(btrim(content), '')
            when kind = 'post' and content like '%Said in the video:%' then btrim(content)
@@ -268,13 +253,8 @@ export async function getShared(token: string): Promise<SharedItem | null> {
 }
 
 export async function getSharedImage(token: string) {
-  if (!canReadShare(token)) return null;
-  // Check consent in the same query that reads the bytes, even when the image URL is opened directly.
-  return asImage(await sql`
-    select case when share_include_screenshot and image is not null then image else cover end as image,
-           case when share_include_screenshot and image is not null then image_mime else cover_mime end as image_mime
-    from items where share_token = ${token} and status = 'ready'
-      and ((share_include_screenshot and image is not null) or cover is not null)`);
+  if (!(await getShared(token))) return null; // the same checks as the page: sharing on, a real token, a ready item
+  return asImage(await sql`select ${sql.unsafe(IMAGE)} from items where share_token = ${token} and status = 'ready' and (image is not null or cover is not null)`);
 }
 
 /** Stores an item's vector with the key of the model that made it. */
