@@ -890,9 +890,10 @@ button {
 
 .foot__links {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 24px;
+  column-gap: 24px;
 }
 
 .foot__links form {
@@ -903,6 +904,7 @@ button {
 .foot__links .linklike {
   display: inline-flex;
   align-items: center;
+  gap: 6px;
 }
 
 /* "Made with (heart) by Webshark" */
