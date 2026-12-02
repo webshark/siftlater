@@ -170,6 +170,10 @@ Behavior:
 ## Conventions
 
 - Smallest change that works. No new dependency when a few lines or the platform do the job.
+- Commits the maintainers push here are published as `Webshark <231994+webshark@users.noreply.github.com>`, as
+  author and committer, never a personal name or email (a plain `git commit` uses the machine's own identity). Before
+  pushing, check `git log --format='%an <%ae> / %cn <%ce>' origin/main..HEAD`. If one gets out anyway, say so:
+  fixing it rewrites public history with a force-push, so ask first.
 - Deliberate shortcuts carry a `ponytail:` comment that names the limit and the upgrade path.
 - Local imports use explicit `.ts` extensions (`import { sql } from './db.ts'`).
 - Comments explain why, in plain sentences. Keep user-facing copy plain and short.
