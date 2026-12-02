@@ -83,10 +83,11 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<Re
       {!q && <AutoRefresh busy={items.some((i) => i.status === 'pending' && !i.stale)} />}
       <div className="wrap">
         <header className="bar">
-          <div className="brand">
+          {/* Back to the default list: New, no topic, no search. */}
+          <a className="brand" href="/" aria-label="SiftLater, back to New">
             <Logo />
             <span className="brand__name">Sift<span>Later</span></span>
-          </div>
+          </a>
           <TabNav active={q || shared ? null : tab} counts={counts} variant="bar" />
           <form className="search" action="/" method="get" role="search">
             <Icon name="search" size={18} />
