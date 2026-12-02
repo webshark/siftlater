@@ -584,13 +584,16 @@ async function tiktok(shared: URL, opts: { audio?: boolean }): Promise<Extracted
 async function instagram(url: URL, kind: Kind): Promise<Extracted> {
   const page = await article(url, { kind, source: 'Instagram' }).catch(() => null);
   const t = kind === 'short' ? await transcript('instagram', url.href) : null;
+  // The whole caption is in the page's description, so the page body is always short. Without this the
+  // "very little text" note made the model write a one-line summary of a full recipe it had in front of it.
+  const caption = (page?.content ?? '').replace(THIN, '').trim();
   return {
     kind,
     source: 'Instagram',
     title: page?.title,
     author: page?.author,
     thumbnail: page?.thumbnail,
-    content: [page?.content, t?.text ?? (kind === 'short' ? NO_TRANSCRIPT : '')].filter(Boolean).join('\n\n'),
+    content: [caption, t?.text ?? (kind === 'short' ? NO_TRANSCRIPT : '')].filter(Boolean).join('\n\n'),
   };
 }
 
