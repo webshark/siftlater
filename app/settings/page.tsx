@@ -44,6 +44,10 @@ async function origin(): Promise<string> {
 export default async function SettingsPage() {
   const user = await requireUser();
   const uid = user.id;
+  // How this SiftLater is set up (keys, models, the database role, SIFT_... names) is for whoever runs it. A
+  // self-hosted owner is an admin; on a hosted version other users see only what is theirs to change.
+  const admin = user.is_admin;
+  const env = (name: string) => admin && <> Default: <code>{name}</code></>;
   const owner = user.chat_id;
   const embed = embedSetup();
   const speech = speechSetup();
@@ -108,7 +112,7 @@ export default async function SettingsPage() {
         </header>
         <section className="head">
           <h1>Settings</h1>
-          <p>What this SiftLater is set up to do. Change a setting in your Vercel project (or .env.local) and redeploy.</p>
+          <p>{admin ? 'What this SiftLater is set up to do. Change a setting in your Vercel project (or .env.local) and redeploy.' : 'Your goals, schedule and downloads.'}</p>
         </section>
         <form className="panel panel--sm" action={saveGoals}>
           <h2 className="eyebrow"><label htmlFor="goals">Your goals</label></h2>
@@ -122,9 +126,9 @@ export default async function SettingsPage() {
           <div className="exports">
             <button type="submit" className="btn btn--soft">Save goals</button>
           </div>
-          <p className="settings__how">Sent to your AI model with each item, like the item itself. Never shown on share pages.</p>
+          <p className="settings__how">Sent to the AI model with each item, like the item itself. Never shown on share pages.</p>
         </form>
-        {rows.map((r) => (
+        {admin && rows.map((r) => (
           <section key={r.group} className="panel panel--sm">
             <h2 className="eyebrow">{r.group}</h2>
             <dl className="settings">
@@ -140,7 +144,7 @@ export default async function SettingsPage() {
         ))}
         <form className="panel panel--sm" action={saveSchedule}>
           <h2 className="eyebrow">Your settings</h2>
-          <p className="muted">Yours to change. Left on the default, each follows this SiftLater's setting.</p>
+          <p className="muted">Yours to change. Left on the default, each follows {admin ? 'this SiftLater\'s setting' : 'the usual setting'}.</p>
           <dl className="settings">
             <div className="settings__row">
               <dt><label htmlFor="timezone">Time zone</label></dt>
@@ -150,7 +154,7 @@ export default async function SettingsPage() {
                   {zones.map((z) => <option key={z} value={z}>{z}</option>)}
                 </select>
               </dd>
-              <dd className="settings__how">The morning pick and digest arrive at 09:00 on this clock. Default: <code>SIFT_TIMEZONE</code></dd>
+              <dd className="settings__how">The morning pick and digest arrive at 09:00 on this clock.{env('SIFT_TIMEZONE')}</dd>
             </div>
             <div className="settings__row">
               <dt><label htmlFor="daily_pick">Morning pick</label></dt>
@@ -161,7 +165,7 @@ export default async function SettingsPage() {
                   <option value="off">Off (items back from Later still arrive)</option>
                 </select>
               </dd>
-              <dd className="settings__how">Default: <code>SIFT_DAILY_PICK</code></dd>
+              {admin && <dd className="settings__how">{env('SIFT_DAILY_PICK')}</dd>}
             </div>
             <div className="settings__row">
               <dt><label htmlFor="digest_day">Weekly digest</label></dt>
@@ -172,7 +176,7 @@ export default async function SettingsPage() {
                   <option value="off">Off</option>
                 </select>
               </dd>
-              <dd className="settings__how">Default: <code>SIFT_DIGEST_DAY</code></dd>
+              {admin && <dd className="settings__how">{env('SIFT_DIGEST_DAY')}</dd>}
             </div>
             <div className="settings__row">
               <dt><label htmlFor="expire_days">Auto-archive after (days)</label></dt>
@@ -180,7 +184,7 @@ export default async function SettingsPage() {
                 <input id="expire_days" name="expire_days" type="number" inputMode="numeric" min={0} max={365} className="field field--tall"
                   defaultValue={user.expire_days ?? ''} placeholder={`Default (${defaults.days || 'off'})`} />
               </dd>
-              <dd className="settings__how">Unopened items are archived after this many days, with a warning first. 0 turns it off. Default: <code>SIFT_EXPIRE_DAYS</code></dd>
+              <dd className="settings__how">Unopened items are archived after this many days, with a warning first. 0 turns it off.{env('SIFT_EXPIRE_DAYS')}</dd>
             </div>
             {defaults.videos !== 'off' && tp === 'treg' && (
               <div className="settings__row">
@@ -192,7 +196,7 @@ export default async function SettingsPage() {
                     <option value="ask">Ask me first in Telegram</option>
                   </select>
                 </dd>
-                <dd className="settings__how">Watching reads the speech and the text on screen, for about a cent a video. Default: <code>SIFT_TRANSCRIBE</code></dd>
+                <dd className="settings__how">Watching reads the speech and the text on screen, for about a cent a video.{env('SIFT_TRANSCRIBE')}</dd>
               </div>
             )}
           </dl>
@@ -233,7 +237,7 @@ export default async function SettingsPage() {
           </div>
           <p className="settings__how">
             JSON holds everything in text: summaries, takeaways, your notes and the full text or transcript. CSV is one row per item, without the full text. Screenshots and other pictures are not included.
-            Kept items as Markdown notes for a notes app: <code>npm run export-notes</code>
+            {admin && <> Kept items as Markdown notes for a notes app: <code>npm run export-notes</code></>}
           </p>
         </section>
         <footer className="foot">
