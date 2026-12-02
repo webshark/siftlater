@@ -204,7 +204,7 @@ export default async function SettingsPage() {
             <button type="submit" className="btn btn--soft">Save settings</button>
           </div>
         </form>
-        <section className="panel panel--sm">
+        <section className="panel panel--sm" id="save">
           <h2 className="eyebrow">Ways to save</h2>
           <p className="muted">Besides sending links to the bot:</p>
           <dl className="settings">

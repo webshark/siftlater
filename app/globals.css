@@ -2085,3 +2085,55 @@ button {
   font-size: 14px;
   overflow-wrap: anywhere;
 }
+
+/* Inbox: "finish setting up" list */
+.setup__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -12px 0 -8px;
+}
+
+.setup__steps {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  list-style: none;
+}
+
+.setup__step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.setup__step > div {
+  flex: 1 1 260px;
+}
+
+.setup__step p {
+  margin-top: 2px;
+  font-size: 15px;
+}
+
+.setup__mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--muted);
+  border-radius: 50%;
+}
+
+.setup__step.is-done .setup__mark {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+
+.setup__step.is-done strong {
+  color: var(--muted);
+  text-decoration: line-through;
+}

@@ -159,6 +159,8 @@ export async function saveLinks(form: FormData) {
       console.error('saveLinks: link skipped:', (e as Error)?.message);
     }
   }
+  // Ticks off the inbox's setup step for saving from the browser or phone; never fails the save.
+  await setSetting(user.id, 'saved_from_web', '1').catch(() => {});
   // The card arrives on Telegram as for a link sent there (processItem never throws).
   after(() => forUser(user.id, () => Promise.all(ids.map((id) => processItem(id, { notify: true })))));
   revalidatePath('/', 'layout');
@@ -170,6 +172,14 @@ export async function saveGoals(form: FormData) {
   const user = await requireUser();
   await setSetting(user.id, 'goals', String(form.get('goals') ?? '').replace(/\u0000/g, '').trim().slice(0, GOALS_MAX));
   revalidatePath('/settings');
+  revalidatePath('/'); // the inbox's setup list ticks the step off
+}
+
+/** Hides the inbox's "finish setting up" list for good. */
+export async function hideSetup() {
+  const user = await requireUser();
+  await setSetting(user.id, 'setup_hidden', '1');
+  revalidatePath('/');
 }
 
 export async function saveSchedule(form: FormData) {

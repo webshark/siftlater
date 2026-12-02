@@ -811,3 +811,16 @@ test('the reader profile joins the goals the user wrote with the profile of thei
   assert.equal(profileFrom('Learn Spanish', 'Designer'), 'In their own words:\nLearn Spanish\n\nFrom their notes:\nDesigner');
   assert.equal(profileFrom('x'.repeat(GOALS_MAX + 50), null)!.length, 'In their own words:\n'.length + GOALS_MAX);
 });
+
+test('suggests the setup steps for this device, and ticks them off', async () => {
+  const { platformOf, setupSteps } = await import('../app/_components/format.ts');
+  assert.equal(platformOf('Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/131'), 'android');
+  assert.equal(platformOf('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'), 'ios');
+  assert.equal(platformOf('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'), 'desktop');
+  assert.equal(platformOf(null), null);
+  const titles = (p: Parameters<typeof setupSteps>[0]['platform']) => setupSteps({ goals: false, savedFromWeb: false, platform: p }).map((s) => s.title);
+  assert.deepEqual(titles('ios'), ['Write your goals']);
+  assert.equal(titles('desktop')[1], 'Save from your browser');
+  assert.equal(titles('android')[1], 'Save from the Share menu');
+  assert.ok(setupSteps({ goals: true, savedFromWeb: true, platform: 'desktop' }).every((s) => s.done));
+});

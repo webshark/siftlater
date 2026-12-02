@@ -16,7 +16,10 @@ import { AutoRefresh } from '@/app/_components/AutoRefresh.tsx';
 import { Credit } from '@/app/_components/Credit.tsx';
 import { ItemLink } from '@/app/_components/ItemLink.tsx';
 import { isRtl } from '@/lib/ai.ts';
-import { displayTitle } from '@/app/_components/format.ts';
+import { displayTitle, platformOf, setupSteps } from '@/app/_components/format.ts';
+import { Setup } from '@/app/_components/Setup.tsx';
+import { getSetting } from '@/lib/db.ts';
+import { headers } from 'next/headers';
 
 // Retry runs the save pipeline from this page's function, so give it the same time budget as the webhook.
 export const maxDuration = 300;
@@ -49,11 +52,15 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<Re
 
   // Search by meaning when the embedding service answers; plain word search when it does not.
   const qv = q && embedKey() ? await embedQuery(q).catch(() => null) : null;
-  const [items, counts, topicList, tgLink] = await Promise.all([
+  const [items, counts, topicList, tgLink, hidden, goals, savedFromWeb, ua] = await Promise.all([
     listItems(user.id, { tab, topic, q, qv, shared }),
     getCounts(user.id),
     getTopics(user.id),
     connectLink(user).catch(() => null),
+    getSetting(user.id, 'setup_hidden'),
+    getSetting(user.id, 'goals'),
+    getSetting(user.id, 'saved_from_web'),
+    headers().then((h) => h.get('user-agent')),
   ]);
 
   const copy = q
@@ -138,6 +145,10 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<Re
               Connect Telegram
             </a>
           </aside>
+        )}
+
+        {!q && !shared && !hidden && (
+          <Setup steps={setupSteps({ goals: Boolean(goals), savedFromWeb: Boolean(savedFromWeb), platform: platformOf(ua) })} />
         )}
 
         {counts.all === 0 ? (
