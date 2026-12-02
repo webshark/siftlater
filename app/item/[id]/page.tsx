@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { Fragment, Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { archiveItem, changeTopic, markAsNew, remove, retry, saveNote, shareItem, snoozeItem } from '@/app/actions.ts';
 import { requireUser } from '@/lib/session.ts';
@@ -21,6 +21,7 @@ import { isRtl } from '@/lib/ai.ts';
 import { labels } from '@/lib/labels.ts';
 import { sharing } from '@/lib/config.ts';
 import { displayTitle, isHttp, lower } from '@/app/_components/format.ts';
+import { factRows } from '@/lib/extras.ts';
 
 export const maxDuration = 300;
 
@@ -247,7 +248,14 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
               <dl className="facts">
                 {item.source && (<><dt>Source</dt><dd>{item.source}</dd></>)}
                 {item.author && (<><dt>Author</dt><dd>{item.author}</dd></>)}
-                {item.length && (<><dt>Length</dt><dd>{item.length}</dd></>)}
+                {item.length && (<><dt>{item.kind === 'repo' ? 'Repo' : 'Length'}</dt><dd>{item.length}</dd></>)}
+                {/* Facts from extenders (lib/extras.ts), such as a repository's stars. */}
+                {(item.extras ?? []).flatMap(factRows).map((r, i) => (
+                  <Fragment key={i}>
+                    <dt>{r.label}</dt>
+                    <dd>{isHttp(r.href ?? null) ? <a href={r.href} target="_blank" rel="noopener noreferrer">{r.value}</a> : r.value}</dd>
+                  </Fragment>
+                ))}
                 <dt>Saved</dt>
                 <dd>{savedAgo(item.created_at)}</dd>
                 <dt>Status</dt>

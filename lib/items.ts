@@ -7,6 +7,7 @@ import { sql } from './db.ts';
 import { embedSetup, expireDays, searchCutoff, sharing } from './config.ts';
 import { bust, cached, DAY, deployment, itemTag } from './cache.ts';
 import type { ExportItem } from './export.ts';
+import type { Extra } from './extras.ts';
 
 /** Runs a write to one item, then drops that item's cached page so the next open shows the change. */
 async function writing<T>(id: number, write: Promise<T>): Promise<T> {
@@ -52,13 +53,15 @@ export type Item = {
   share_token: string | null;
   /** ISO 639-1 code of the item's language, when known. */
   lang: string | null;
+  /** Facts about the thing itself, such as a repository's stars (lib/extras.ts). */
+  extras: Extra[];
   created_at: string;
 };
 
 // Everything except the heavy columns (full text and image bytes).
 const cols = `id, url, kind, source, title, author, thumbnail, length, note, summary, takeaways, relevance,
   related_notes, topic, topic_color, tags, status, error, viewed_at, kept, image is not null as has_image, cover is not null as has_cover, created_at,
-  score, archived_at, snooze_until, share_token, lang,
+  score, archived_at, snooze_until, share_token, lang, extras,
   (status = 'pending' and updated_at < now() - interval '6 minutes') as stale`;
 
 const asItem = (r: Record<string, any>): Item => ({ ...r, id: Number(r.id) }) as Item;

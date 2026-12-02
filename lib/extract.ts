@@ -9,6 +9,7 @@ import { transcribeMode, transcriptProvider } from './config.ts';
 import { imageType } from './image.ts';
 import { dollars, spent } from './usage.ts';
 import { parseHTML } from 'linkedom';
+import { repoExtra, type Extra } from './extras.ts';
 import { Readability } from '@mozilla/readability';
 
 export type Kind = 'video' | 'short' | 'article' | 'post' | 'repo' | 'image';
@@ -21,6 +22,7 @@ export type Extracted = {
   thumbnail?: string;
   length?: string;
   content: string;
+  extras?: Extra[];
 };
 
 const UA = 'Mozilla/5.0 (compatible; SiftBot/1.0; personal read-later)';
@@ -658,6 +660,7 @@ async function github(url: URL): Promise<Extracted> {
     thumbnail: `https://opengraph.githubassets.com/1/${owner}/${repo}`,
     length: `${owner}/${repo}`,
     content: [facts.join('\n'), readme].filter(Boolean).join('\n\n'),
+    extras: [repoExtra(info)].filter((e) => e !== null),
   };
 }
 
