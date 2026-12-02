@@ -1870,7 +1870,8 @@ button {
   }
 
   .back__text,
-  .icon-phone span {
+  .icon-phone span,
+  .narrow-hide {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1883,17 +1884,6 @@ button {
 @media (min-width: 720px) and (max-width: 759.98px) {
   .bar--item .bar__actions {
     gap: 4px;
-  }
-}
-
-/* The narrowest phones: still read aloud, not shown. */
-@media (max-width: 359.98px) {
-  .narrow-hide {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
 }
 

@@ -14,6 +14,8 @@ const PATHS = {
   // "archive": a storage box with its lid
   archive: 'M3 4h18v4H3z M5 8v12h14V8 M10 12h4',
   download: 'M12 3v12 M7 10l5 5 5-5 M4 21h16',
+  // "share": an arrow leaving an open box, as on iPhone
+  share: 'M8 9H6a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V10a1 1 0 0 0-1-1h-2 M12 15V3 M8 7l4-4 4 4',
 } as const;
 
 export function Icon({ name, size = 16, filled = false }: { name: keyof typeof PATHS; size?: number; filled?: boolean }) {

@@ -7,7 +7,7 @@ import { CATEGORIES, KIND_LABEL, savedAgo, topicColor } from '@/lib/topics.ts';
 import { Icon } from '@/app/_components/Icon.tsx';
 import { KeepButton } from '@/app/_components/KeepButton.tsx';
 import { ListenButton } from '@/app/_components/ListenButton.tsx';
-import { ShareLink } from '@/app/_components/ShareLink.tsx';
+import { ShareButton, ShareLink } from '@/app/_components/ShareLink.tsx';
 import { AutoRefresh } from '@/app/_components/AutoRefresh.tsx';
 import { MarkViewed } from '@/app/_components/MarkViewed.tsx';
 import { ItemLink } from '@/app/_components/ItemLink.tsx';
@@ -99,9 +99,12 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
                 <span>{item.archived_at ? 'Archived' : 'Archive'}</span>
               </button>
             </form>
+            {item.status === 'ready' && sharing() && (
+              <ShareButton url={item.share_token ? `${siteUrl()}/s/${item.share_token}` : null} title={title} />
+            )}
             {isHttp(item.url) && (
               <a className="btn btn--cta" href={item.url} target="_blank" rel="noopener noreferrer">
-                {/* On the narrowest phones only "Open" is shown, so the bar stays on one line. */}
+                {/* On phones only "Open" is shown, so the bar stays on one line. */}
                 <span>Open<span className="narrow-hide"> original</span></span>
                 <Icon name="external" />
               </a>
@@ -275,7 +278,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
             </section>
 
             {item.status === 'ready' && sharing() && (
-              <section className="panel panel--sm">
+              <section className="panel panel--sm" id="share">
                 <h2 className="eyebrow">Share</h2>
                 {item.share_token ? (
                   <>
