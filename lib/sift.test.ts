@@ -824,3 +824,26 @@ test('suggests the setup steps for this device, and ticks them off', async () =>
   assert.equal(titles('android')[1], 'Save from the Share menu');
   assert.ok(setupSteps({ goals: true, savedFromWeb: true, platform: 'desktop' }).every((s) => s.done));
 });
+
+test('repoExtra keeps only checked facts from GitHub', async () => {
+  const { repoExtra, repoOf, compact, factRows, badge } = await import('./extras.ts');
+  const now = new Date('2026-12-02T00:00:00Z');
+  const r = repoExtra({
+    full_name: 'vercel/ai', stargazers_count: 48213, forks_count: 12.9, language: 'TypeScript',
+    license: { spdx_id: 'NOASSERTION' }, pushed_at: '2026-11-30T10:00:00Z', archived: 'yes', homepage: 'javascript:alert(1)',
+  }, now)!;
+  assert.deepEqual(r, {
+    type: 'repo', name: 'vercel/ai', stars: 48213, forks: 12, language: 'TypeScript', license: null,
+    pushedAt: '2026-11-30T10:00:00.000Z', archived: false, homepage: null, checkedAt: now.toISOString(),
+  });
+  assert.equal(repoExtra({ full_name: 'a/b', stargazers_count: '9', pushed_at: 'soon', homepage: 'https://a.dev' }, now)!.homepage, 'https://a.dev');
+  assert.equal(repoExtra({ full_name: 'a/b', stargazers_count: '9', pushed_at: 'soon' }, now)!.stars, null);
+  assert.equal(repoExtra({ full_name: 'a/b', pushed_at: 'soon' }, now)!.pushedAt, null);
+  assert.equal(repoExtra({ message: 'Not Found' }), null);
+  assert.equal(repoOf([r])?.name, 'vercel/ai');
+  assert.equal(repoOf(undefined), null);
+  assert.equal(compact(48213), '48.2K');
+  assert.equal(badge(r), '★ 48.2K');
+  assert.deepEqual(factRows(r).map((f) => f.label), ['Stars', 'Forks', 'Language', 'Last push', 'Checked']);
+  assert.deepEqual(factRows({ type: 'later' } as any), []);
+});
