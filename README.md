@@ -109,7 +109,7 @@ SiftLater is for one person, but it runs on the public internet: the site has a 
 
 - **Use long random values.** `SIFT_PASSWORD` (12+ characters), `SESSION_SECRET` (32+), `TELEGRAM_WEBHOOK_SECRET` and `TELEGRAM_LINK_CODE` (24+). Shorter passwords and session secrets are refused. Five wrong passwords lock that address out for 15 minutes; the password's length is what stops slower guessing.
 - **Set the webhook secret.** Without `TELEGRAM_WEBHOOK_SECRET` the bot answers nothing. With it, only Telegram's calls for your bot are accepted, and only messages from the chat you connected are acted on.
-- **Share links are public.** Anyone who has a link can open it, without signing in. It shows the summary, the takeaways and a video's transcript, never your note. Stop sharing an item to end its link, or set `SIFT_SHARING=off` to end all of them.
+- **Share links are public.** Anyone who has a link can open it, without signing in. It shows the summary, the takeaways and a video's transcript. Your note stays private. Screenshots stay private unless you check **Include screenshot** when creating a link on the item page. Stop sharing an item to end its link, or set `SIFT_SHARING=off` to end all of them.
 - **Saved content is treated as untrusted.** Pages and transcripts are material for the AI, not instructions to it, and nothing they say becomes a clickable link in the bot. Links are fetched only from public addresses, so a saved link cannot reach your private network.
 - **Keep it updated.** Pull new versions and run `npm run db:migrate` before deploying. `.github/dependabot.yml` asks GitHub to propose dependency updates each week.
 - **Keys stay in the environment.** The Settings page shows which keys are set, never their values. Do not commit `.env.local`.

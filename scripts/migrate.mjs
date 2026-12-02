@@ -66,6 +66,7 @@ const statements = [
   `alter table items add column if not exists embedding vector`,
   // Public share links: a random token per shared item, removed when sharing stops.
   `alter table items add column if not exists share_token text`,
+  `alter table items add column if not exists share_include_screenshot boolean not null default false`,
   `create unique index if not exists items_share_token_idx on items (share_token) where share_token is not null`,
   // The language the item is written in (ISO 639-1), so its page can be shown in it, right to left where needed.
   `alter table items add column if not exists lang text`,

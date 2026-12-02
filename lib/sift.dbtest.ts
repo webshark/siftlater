@@ -180,6 +180,48 @@ test('share links show only the public parts, and stop working when turned off',
   assert.equal(await I.getShared('not-a-token'), null);
 });
 
+test('public links serve screenshots only when the link was created with consent', async () => {
+  const id = await item('screenshot', "kind = 'image'");
+  const screenshot = Buffer.from([1, 2, 3]);
+  const cover = Buffer.from([4, 5, 6]);
+  const legacyToken = 'l'.repeat(24);
+  await sql`update items set image = ${screenshot}, image_mime = 'image/png', share_token = ${legacyToken} where id = ${id}`;
+  assert.equal((await I.getShared(legacyToken))?.has_image, false);
+  assert.equal(await I.getSharedImage(legacyToken), null);
+  assert.deepEqual(await I.getImage(U, id), { data: screenshot, mime: 'image/png' });
+
+  await I.setShared(U, id, false);
+  await I.setShared(U, id, true);
+  const defaultToken = (await row(id)).share_token as string;
+  assert.equal((await I.getShared(defaultToken))?.has_image, false);
+  assert.equal(await I.getSharedImage(defaultToken), null);
+  await I.setShared(U, id, true, true);
+  assert.equal(await I.getSharedImage(defaultToken), null, 'reusing a link cannot add a screenshot');
+
+  await sql`update items set cover = ${cover}, cover_mime = 'image/jpeg' where id = ${id}`;
+  assert.equal((await I.getShared(defaultToken))?.has_cover, true);
+  assert.deepEqual(await I.getSharedImage(defaultToken), { data: cover, mime: 'image/jpeg' });
+
+  await I.setShared(U, id, false);
+  await I.setShared(U, id, true, true);
+  const optedInToken = (await row(id)).share_token as string;
+  assert.notEqual(optedInToken, defaultToken);
+  assert.equal((await I.getShared(optedInToken))?.has_image, true);
+  await I.setShared(U, id, true);
+  assert.deepEqual(await I.getSharedImage(optedInToken), { data: screenshot, mime: 'image/png' });
+  process.env.SIFT_SHARING = 'off';
+  assert.equal(await I.getSharedImage(optedInToken), null);
+  delete process.env.SIFT_SHARING;
+
+  await I.setShared(U, id, false);
+  assert.equal((await row(id)).share_include_screenshot, false);
+  assert.equal(await I.getSharedImage(optedInToken), null);
+  await I.setShared(U, id, true);
+  const newToken = (await row(id)).share_token as string;
+  assert.equal((await I.getShared(newToken))?.has_image, false);
+  assert.deepEqual(await I.getSharedImage(newToken), { data: cover, mime: 'image/jpeg' });
+});
+
 test('a kept item is brought back only after two weeks, and not twice in a row', async () => {
   const id = await item('old-keep', "kept = true, viewed_at = now() - interval '20 days'");
   await item('new-keep', 'kept = true, viewed_at = now()');

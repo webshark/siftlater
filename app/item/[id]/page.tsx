@@ -290,7 +290,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
                 <h2 className="eyebrow">Share</h2>
                 {item.share_token ? (
                   <>
-                    <p className="muted">Anyone with this link can see the title, summary and takeaways{transcript && ['video', 'short', 'post'].includes(item.kind) ? ', and the transcript' : ''}. Not your note, and not how it connects to your work.</p>
+                    <p className="muted">Anyone with this link can see the title, summary and takeaways{transcript && ['video', 'short', 'post'].includes(item.kind) ? ', and the transcript' : ''}. Your note and work notes stay private.{hasImage && (item.share_include_screenshot ? ' The screenshot is included.' : ' The screenshot stays private.')}</p>
                     <ShareLink url={`${siteUrl()}/s/${item.share_token}`} title={title} />
                   </>
                 ) : (
@@ -302,7 +302,15 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
                   {item.share_token ? (
                     <button type="submit" className="linklike">Stop sharing (the link stops working)</button>
                   ) : (
-                    <button type="submit" className="btn btn--dark">Create public link</button>
+                    <>
+                      {hasImage && (
+                        <label className="share-screenshot">
+                          <input type="checkbox" name="includeScreenshot" value="true" />
+                          Include screenshot
+                        </label>
+                      )}
+                      <button type="submit" className="btn btn--dark">Create public link</button>
+                    </>
                   )}
                 </form>
               </section>

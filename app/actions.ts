@@ -131,7 +131,7 @@ export async function shareItem(form: FormData) {
   const { id: uid } = await requireUser();
   const on = form.get('shared') === 'true';
   if (on && !sharing()) return; // the panel is hidden when sharing is off; a hand-made POST changes nothing
-  await items.setShared(uid, idOf(form), on);
+  await items.setShared(uid, idOf(form), on, form.get('includeScreenshot') === 'true');
   revalidatePath('/', 'layout');
 }
 
