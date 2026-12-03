@@ -122,6 +122,11 @@ const Summary = z.object({
     .array(z.object({ name: z.string(), area: z.string().nullable() }))
     .catch([])
     .describe('Restaurants, cafes, bars, hotels, shops and sights the item recommends going to, each by its own name, with its city or neighborhood when given'),
+  checklist: z
+    .object({ items: z.array(z.string()) })
+    .nullable()
+    .catch(null)
+    .describe('The things to do or check, when the item\'s main content is such a list. null otherwise'),
 });
 export type Summary = z.infer<typeof Summary>;
 /** For tests: how an answer is read. */
@@ -184,6 +189,7 @@ export async function summarize(input: SummarizeInput): Promise<Summary> {
     input.hasRecipe
       ? 'The recipe\'s ingredients and steps are already known: return null for "recipe".'
       : 'Fill "recipe" only when the item teaches how to make one dish or drink and names its ingredients. Write the ingredients one per entry, with quantities exactly as given, and the steps in order, in the source\'s language. Never add an ingredient, quantity or step the material does not give. Otherwise return null.',
+    'Fill "checklist" only when the item\'s main content is a list of things to do or check: a checklist, a set of tips or rules, or steps to follow (not a recipe, and not a list of products, tools, books or places to pick from). Give every item the material gives, in its order, one per entry, each short and worded so it can be acted on, in the source\'s language. Never add an item the material does not give. Otherwise return null.',
     'In "places", list each restaurant, cafe, bar, hotel, shop or sight the item recommends visiting, by its own name as written. Its "area" is the neighborhood and city the material gives for it, or else the city or region the whole item is about ("Prague" for a video about bars in Prague); null only when the material names no place at all. Leave out cities, countries and companies named on their own, and places mentioned only in passing. Return an empty list when there are none.',
     '"topic" is a broad category that dozens of future items could share, such as "Recipes" for any recipe. The specific subject goes in "tags", not in the topic.',
     `Categories already in use: ${input.topics.join(', ') || 'none yet'}. Other common ones: ${CATEGORIES.filter((c) => !input.topics.some((t) => t.toLowerCase() === c.toLowerCase())).join(', ')}. ` +

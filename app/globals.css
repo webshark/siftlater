@@ -2188,13 +2188,13 @@ button {
   margin: 0;
 }
 
-.recipe__list {
+.ticks {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-.recipe__list label {
+.ticks label {
   display: flex;
   align-items: flex-start;
   gap: 12px;
@@ -2205,7 +2205,7 @@ button {
   cursor: pointer;
 }
 
-.recipe__list input {
+.ticks input {
   flex: none;
   inline-size: 20px;
   block-size: 20px;
@@ -2213,7 +2213,7 @@ button {
   accent-color: var(--coral);
 }
 
-.recipe__list input:checked + span {
+.ticks input:checked + span {
   color: var(--muted);
   text-decoration: line-through;
 }

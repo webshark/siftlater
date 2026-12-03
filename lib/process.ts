@@ -8,7 +8,7 @@ import { safe, siteUrl, update } from './telegram.ts';
 import { cardButtons } from './bot.ts';
 import { PALETTE } from './topics.ts';
 import { transcribeMode } from './config.ts';
-import { placeList, recipeExtra, type Extra, type PlaceExtra } from './extras.ts';
+import { checklistExtra, placeList, recipeExtra, type Extra, type PlaceExtra } from './extras.ts';
 import { googlePlaceId } from './extract.ts';
 import { getUser } from './users.ts';
 
@@ -130,9 +130,11 @@ export async function processItem(id: number, opts: { notify: boolean; ackId?: n
     const relatedNotes = !relevance ? [] : picked.length ? picked.slice(0, 3) : notes.slice(0, 2).map((n) => n.title);
     // Extras: the page's own (a repository, a recipe), then what the model read (a recipe from a caption, places).
     // A re-read that got none (GitHub's rate limit falls back to the plain page) keeps the ones stored.
+    // A recipe already has its own list, so it wins over a checklist of the same steps.
+    const recipe = ex.extras?.find((e) => e.type === 'recipe') ?? recipeExtra(s.recipe, 'model');
     const extras: Extra[] = [
-      ...(ex.extras ?? []),
-      ...[ex.extras?.some((e) => e.type === 'recipe') ? null : recipeExtra(s.recipe, 'model')].filter((e) => e !== null),
+      ...(ex.extras ?? []).filter((e) => e !== recipe),
+      ...[recipe, recipe ? null : checklistExtra(s.checklist)].filter((e) => e !== null),
       ...(await withPlaceIds(placeList(s.places))),
     ];
     // Keep a copy of thumbnails whose links expire. Failing to get one is not worth failing the save.

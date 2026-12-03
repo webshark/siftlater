@@ -4,7 +4,7 @@ An extender notices that a saved item is a particular kind of thing (a repositor
 things (places), and adds checked facts about it. The facts are stored as data in `items.extras` and shown
 on the item page and the Telegram card.
 
-Three extenders exist today:
+Four extenders exist today:
 
 - **GitHub repositories:** stars, forks, language, license, last push and website, in the Details panel.
 - **Recipes:** ingredients to tick off, the steps, servings and time, and a button that keeps the screen on.
@@ -12,6 +12,8 @@ Three extenders exist today:
   caption or transcript (the page then says to check the quantities).
 - **Places:** each restaurant, cafe, bar, hotel, shop or sight the item recommends, with a Google Maps link.
   With `GOOGLE_MAPS_API_KEY` set, the link opens the exact place; without it, it is a search.
+- **Checklists:** when an item's main content is things to do or check (a checklist, tips, rules, steps), the
+  full list to tick off, shown in place of the takeaways. A recipe wins over a checklist of the same steps.
 
 This page explains how to add another, and lists the ones worth building.
 
@@ -33,7 +35,7 @@ There are three ways to detect one, cheapest first:
 |---|---|---|
 | The link | One site, with an API | `github()` returns a `RepoExtra` |
 | The page's schema.org data | Pages publish it (recipes, events, products, jobs). `article()` collects every JSON-LD object with `ldObjects()` | `recipeFromLd()` |
-| The model | Captions, transcripts and screenshots. Add a field to `Summary` in `lib/ai.ts` with `.catch(...)`, so a malformed answer drops your field, never the summary | `recipe` and `places` |
+| The model | Captions, transcripts and screenshots. Add a field to `Summary` in `lib/ai.ts` with `.catch(...)`, so a malformed answer drops your field, never the summary | `recipe`, `places` and `checklist` |
 
 `lib/process.ts` puts the three together and stores them; the item page and card show them.
 
@@ -86,8 +88,9 @@ These come from `AGENTS.md`; an extender that breaks one will not be merged.
 
 Useful work for a first contribution to the framework itself, not only a type:
 
-- **Sharing shapes.** The recipe section is a checklist and steps; the places section is a list with map links.
-  `howto` and `workout` should reuse the first, `itinerary` the second, rather than each adding its own.
+- **Sharing shapes.** `TickList` in `app/_components/Extras.tsx` is shared by recipes and checklists; the
+  places section is a list with map links. `howto` and `workout` should reuse the first, `itinerary` the second,
+  rather than each adding its own.
 - **A dated shape** (event, deal): a date that drives snooze and reminders.
 - **Across items.** A view of every saved place by city, and the bot answering "where was that ramen place?"
   from places rather than summaries.
@@ -131,7 +134,7 @@ Status: **built**, **planned** (wanted, design agreed above) or **idea** (open f
 | `recipe` | Ingredients, steps, time, servings; keep the screen on. Shopping list still to come | schema.org, or the model | built |
 | `howto` | Steps, tools, materials | schema.org, or the transcript | idea |
 | `workout` | Exercises, sets, reps, equipment | transcript | idea |
-| `tips` | A "10 ways to" list as items to tick off | text | idea |
+| `checklist` | Things to do or check, to tick off: checklists, tips, rules, steps. Replaces the takeaways on the page | the model | built |
 
 ### Dated things
 

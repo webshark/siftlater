@@ -46,7 +46,14 @@ export type PlaceExtra = {
   checkedAt: string;
 };
 
-export type Extra = RepoExtra | RecipeExtra | PlaceExtra;
+/** Things to do or check, from an item whose main content is such a list ("pre-deployment checklist", "10 ways to"). */
+export type ChecklistExtra = {
+  type: 'checklist';
+  items: string[];
+  checkedAt: string;
+};
+
+export type Extra = RepoExtra | RecipeExtra | PlaceExtra | ChecklistExtra;
 
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null);
 const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
@@ -175,15 +182,15 @@ export function placeExtra(raw: any, placeId: string | null = null, now = new Da
 }
 
 /**
- * The places an item names, de-duplicated and capped. Recommendation lists can be long; twelve is plenty to
- * act on and keeps lookups bounded.
+ * The places an item names, de-duplicated and capped. A city guide can name dozens; twenty keeps the list
+ * usable and the lookups (free, run side by side) bounded.
  */
 export function placeList(raw: unknown, now = new Date()): PlaceExtra[] {
   const seen = new Set<string>();
   return (Array.isArray(raw) ? raw : [])
     .map((p) => placeExtra(p, null, now))
     .filter((p): p is PlaceExtra => !!p && !seen.has(p.name.toLowerCase()) && !!seen.add(p.name.toLowerCase()))
-    .slice(0, 12);
+    .slice(0, 20);
 }
 
 /**
@@ -195,6 +202,15 @@ export function mapsLink(p: Pick<PlaceExtra, 'name' | 'area' | 'placeId'>): stri
   if (p.placeId) q.set('query_place_id', p.placeId);
   return `https://www.google.com/maps/search/?${q}`;
 }
+
+/** A checklist, checked. Fewer than three items is not a list worth ticking off: null. */
+export function checklistExtra(raw: any, now = new Date()): ChecklistExtra | null {
+  const items = lines(raw?.items, 40, 400);
+  return items.length >= 3 ? { type: 'checklist', items, checkedAt: now.toISOString() } : null;
+}
+
+export const checklistOf = (extras: Extra[] | null | undefined): ChecklistExtra | null =>
+  (extras ?? []).find((e): e is ChecklistExtra => e?.type === 'checklist' && Array.isArray(e.items)) ?? null;
 
 export const recipeOf = (extras: Extra[] | null | undefined): RecipeExtra | null =>
   (extras ?? []).find((e): e is RecipeExtra => e?.type === 'recipe' && Array.isArray(e.ingredients)) ?? null;
@@ -241,9 +257,11 @@ export function badges(extras: Extra[] | null | undefined): string[] {
   const repo = repoOf(list);
   const recipe = recipeOf(list);
   const places = placesOf(list).length;
+  const checklist = checklistOf(list);
   return [
     repo?.stars != null && `★ ${compact(repo.stars)}`,
     recipe && `${recipe.ingredients.length} ingredients`,
     places && `📍 ${places === 1 ? '1 place' : `${places} places`}`,
+    checklist && `✓ ${checklist.items.length} items`,
   ].filter((b): b is string => !!b);
 }

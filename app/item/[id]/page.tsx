@@ -21,8 +21,8 @@ import { isRtl } from '@/lib/ai.ts';
 import { labels } from '@/lib/labels.ts';
 import { sharing } from '@/lib/config.ts';
 import { displayTitle, isHttp, lower } from '@/app/_components/format.ts';
-import { factRows, placesOf, recipeOf } from '@/lib/extras.ts';
-import { PlacesSection, RecipeSection } from '@/app/_components/Extras.tsx';
+import { checklistOf, factRows, placesOf, recipeOf } from '@/lib/extras.ts';
+import { ChecklistSection, PlacesSection, RecipeSection } from '@/app/_components/Extras.tsx';
 
 export const maxDuration = 300;
 
@@ -52,6 +52,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   const t = labels(item.lang);
   const recipe = recipeOf(item.extras);
   const places = placesOf(item.extras);
+  const checklist = checklistOf(item.extras);
   // Videos, posts and audio from sites with their own player can be played right here.
   const embed = item.status === 'ready' ? embedFor(item.url, new URL(siteUrl()).hostname) : null;
   const poster = (
@@ -171,7 +172,10 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
               )}
             </section>
 
-            {item.takeaways.length > 0 && (
+            {/* A checklist holds the same points in full, to tick off: it takes the takeaways' place. */}
+            {checklist ? (
+              <ChecklistSection checklist={checklist} t={t} />
+            ) : item.takeaways.length > 0 && (
               <section className="takes">
                 <h2 className="eyebrow">{t.takeaways}</h2>
                 <ol className="takes__grid">

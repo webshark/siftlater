@@ -884,7 +884,7 @@ test('places keep only what the item names; links are built, never taken', async
   const { placeList, placeExtra, mapsLink, badges } = await import('./extras.ts');
   const list = placeList([{ name: 'Ramen Nagi', area: 'Shibuya, Tokyo' }, { name: 'ramen nagi', area: null }, { name: '  ' }, null, { name: 'Café <i>X</i>', area: 5 }]);
   assert.deepEqual(list.map((p) => [p.name, p.area, p.placeId]), [['Ramen Nagi', 'Shibuya, Tokyo', null], ['Café X', '5', null]]);
-  assert.equal(placeList(Array.from({ length: 30 }, (_, i) => ({ name: `P${i}` }))).length, 12);
+  assert.equal(placeList(Array.from({ length: 30 }, (_, i) => ({ name: `P${i}` }))).length, 20);
   assert.equal(placeExtra({ name: 'A' }, 'javascript:alert(1)')!.placeId, null);
   assert.equal(mapsLink(list[0]), 'https://www.google.com/maps/search/?api=1&query=Ramen+Nagi%2C+Shibuya%2C+Tokyo');
   assert.equal(
@@ -934,4 +934,18 @@ test('a summary with a malformed recipe or places, or without them, still reads'
   assert.deepEqual(bad.places, []);
   const good = summaryShape.parse({ ...base, recipe: { servings: null, time: null, ingredients: ['eggs'], steps: [] }, places: [{ name: 'A', area: null }] });
   assert.deepEqual(good.recipe?.ingredients, ['eggs']);
+});
+
+test('a checklist needs three items and shows its count on the card', async () => {
+  const { checklistExtra, checklistOf, badges } = await import('./extras.ts');
+  const c = checklistExtra({ items: ['Lock users to their own data', '', 'Expire reset links', 7, 'Rate limit'] })!;
+  assert.deepEqual(c.items, ['Lock users to their own data', 'Expire reset links', '7', 'Rate limit']);
+  assert.equal(checklistExtra({ items: ['a', 'b'] }), null);
+  assert.equal(checklistExtra({ items: 'a, b, c' }), null);
+  assert.equal(checklistOf([c]), c);
+  assert.deepEqual(badges([c]), ['✓ 4 items']);
+  const { summaryShape } = await import('./ai.ts');
+  const base = { title: 't', summary: 's', takeaways: [], topic: 'AI and dev', tags: [], relevance: '', relatedNotes: [] };
+  assert.equal(summaryShape.parse({ ...base, checklist: { items: 3 } }).checklist, null);
+  assert.equal(summaryShape.parse(base).checklist, null);
 });
