@@ -138,3 +138,30 @@ export function searchCutoff(): number {
   if (/text-embedding-3/i.test(model)) return 0.2; // OpenAI: related 0.24 to 0.67, unrelated under 0.17
   return 0.35;
 }
+
+function greenOrigin(key: string): string | null {
+  try {
+    const url = new URL(env(key));
+    if (url.protocol === 'https:' && !url.username && !url.password && !url.port && url.pathname === '/' &&
+        !url.search && !url.hash && /^(?:[a-z0-9-]+\.)*(?:greenapi\.com|green-api\.com)$/.test(url.hostname))
+      return url.origin;
+  } catch { /* Optional when WhatsApp is off. */ }
+  return null;
+}
+
+export function whatsAppSetup() {
+  const api = greenOrigin('GREEN_API_URL');
+  const media = greenOrigin('GREEN_API_MEDIA_URL');
+  const instance = env('GREEN_API_INSTANCE');
+  const token = env('GREEN_API_TOKEN');
+  const secret = env('GREEN_API_WEBHOOK_TOKEN');
+  if (!api || !/^\d+$/.test(instance) || !/^[a-zA-Z0-9_-]+$/.test(token) || !secret) return null;
+  return { api, media, instance, token, secret };
+}
+
+export const whatsAppNumber = () => /^\+?[1-9]\d{6,14}$/.test(env('WHATSAPP_NUMBER')) ? env('WHATSAPP_NUMBER').replace(/^\+/, '') : '';
+export const whatsAppOwnerCode = () => env('WHATSAPP_LINK_CODE');
+export const preferredChat = () => env('SIFT_CHANNEL') === 'whatsapp' ? 'whatsapp' : 'telegram';
+
+export const whatsAppOwnerOnly = () => env('SIFT_WHATSAPP_ACCESS') === 'owner';
+export const whatsAppSchedules = () => env('SIFT_WHATSAPP_SCHEDULES') !== 'off';

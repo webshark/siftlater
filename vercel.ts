@@ -11,9 +11,11 @@ export const config: VercelConfig = {
   regions: ['fra1'],
   functions: {
     'app/api/digest/route.ts': { experimentalTriggers: [{ type: 'schedule/v1beta' }] },
+    'app/api/whatsapp-retry/route.ts': { experimentalTriggers: [{ type: 'schedule/v1beta' }] },
     'app/api/daily/route.ts': { experimentalTriggers: [{ type: 'schedule/v1beta' }] },
   },
   schedules: {
+    'whatsapp-retry': { schedule: '*/10 * * * *', function: 'api/whatsapp-retry' },
     'weekly-digest': { schedule: '0 * * * *', function: 'api/digest' },
     daily: { schedule: '0 * * * *', function: 'api/daily' },
   },

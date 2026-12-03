@@ -192,6 +192,25 @@ button {
   background: #d4ff4a;
 }
 
+.connect-whatsapp {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  max-width: 42ch;
+}
+
+.connect-whatsapp label { font-weight: 600; }
+.connect-whatsapp .field { min-width: 0; color: var(--ink); }
+
+.btn--whatsapp {
+  background: #25d366;
+  color: #082818;
+}
+
+.btn--whatsapp:hover {
+  background: #20bf5c;
+}
+
 .btn--lg {
   min-height: 52px;
   padding: 0 24px;
@@ -824,7 +843,7 @@ button {
   border-radius: 24px;
 }
 
-.connect:focus-within a:focus-visible {
+.connect:focus-within :focus-visible {
   outline-color: #fff;
 }
 

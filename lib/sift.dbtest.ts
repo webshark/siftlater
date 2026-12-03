@@ -113,7 +113,7 @@ test('daily pick: best first, and not the same item again within a week', async 
   assert.ok(ids(await I.pickForToday(U, 3)).includes(a));
 });
 
-test('triage: Keep and Done leave New, Drop archives, nothing is deleted', async () => {
+test('triage: Favorite and Done leave New, Drop archives, nothing is deleted', async () => {
   const [k, d, x] = [await item('k'), await item('d'), await item('x')];
   const later = new Date(Date.now() + 86_400_000);
   assert.ok(await I.triage(U, k, 'keep', later));
@@ -223,7 +223,7 @@ test('public links serve screenshots only when the link was created with consent
   assert.deepEqual(await I.getSharedImage(newToken), { data: cover, mime: 'image/jpeg' });
 });
 
-test('a kept item is brought back only after two weeks, and not twice in a row', async () => {
+test('a favorite item is brought back only after two weeks, and not twice in a row', async () => {
   const id = await item('old-keep', "kept = true, viewed_at = now() - interval '20 days'");
   await item('new-keep', 'kept = true, viewed_at = now()');
   assert.equal((await I.resurfaceKept(U))?.id, id);
@@ -391,7 +391,7 @@ test('users: a chat belongs to one user, and only active users are found by it',
   assert.equal(await userByLinkCode('c'.repeat(30)), null, 'a link code works once');
   await linkChat(U, 555); // the same Telegram chat linked to another account moves there
   assert.equal((await userByChat(555))?.id, U);
-  assert.deepEqual((await activeUsers()).map((u) => u.id), [U]);
+  assert.deepEqual((await activeUsers()).map((u) => u.id), [U, B]);
   await sql`update users set status = 'disabled' where id = ${U}`;
   assert.equal(await userByChat(555), null, 'a disabled user\'s chat is ignored');
 });
@@ -495,7 +495,7 @@ test('the hourly run acts for each user at 09:00 on their own clock, and one fai
   await sql`update users set timezone = 'Europe/Athens', tg_chat_id = 1001 where id = ${U}`;
   const B = await add('b@t.invalid', 'Asia/Jerusalem', 1002); // also 09:00 at 07:00 UTC in December
   const C = await add('c@t.invalid', 'America/New_York', 1003); // 02:00 then
-  await sql`insert into users (email, timezone) values ('d@t.invalid', 'Europe/Athens')`; // no chat: nothing to send to
+  const [d] = await sql`insert into users (email, timezone) values ('d@t.invalid', 'Europe/Athens') returning id`;
   const ran: number[] = [];
   const quiet = console.error;
   console.error = () => {};
@@ -507,7 +507,7 @@ test('the hourly run acts for each user at 09:00 on their own clock, and one fai
   } finally {
     console.error = quiet;
   }
-  assert.deepEqual(ran, [U, B], 'U failing does not stop B; C is asleep; a user with no chat is skipped');
+  assert.deepEqual(ran, [U, B, Number(d.id)], 'maintenance still runs without a linked chat');
   ran.length = 0;
   await forMorningUsers('test', new Date('2026-12-05T14:00:00Z'), async (u) => void ran.push(u.id));
   assert.deepEqual(ran, [C]);
@@ -550,4 +550,469 @@ test('spend: a paid call is charged to the user whose work made it, and a failed
   await sql`delete from users where id = ${b}`;
   const [{ n }] = await sql`select count(*)::int as n from spend where user_id is null`;
   assert.equal(n, 3);
+});
+
+test('WhatsApp challenges and card actions stay with the current account, chat and instance', async () => {
+  const W = await import('./wa-storage.ts');
+  const { whatsAppUser } = await import('./users.ts');
+  const { randomBytes } = await import('node:crypto');
+  const code = randomBytes(24).toString('hex');
+  const [r] = await sql`insert into users(wa_link_code) values(${code}) returning id`;
+  const c = { uid: Number(r.id), instance: 'db-test', chat: '123456@c.us' };
+  assert.equal((await W.linkCandidate(code, c.chat))?.id, c.uid);
+  const prompt = async (chat: typeof c, message: string) => W.bindPrompt(chat, await W.startChallenge(chat, code), message);
+  await prompt(c, 'old');
+  await prompt(c, 'active');
+  assert.equal(await W.acceptChallenge(c, 'old'), false);
+  await sql`update wa_challenges set expires_at=now() where instance=${c.instance} and chat=${c.chat}`;
+  assert.equal(await W.acceptChallenge(c, 'active'), false);
+  await prompt(c, 'active');
+  await sql`update users set wa_link_code='rotated' where id=${c.uid}`;
+  assert.equal(await W.acceptChallenge(c, 'active'), false);
+  await sql`update users set wa_link_code=${code},status='disabled' where id=${c.uid}`;
+  assert.equal(await W.acceptChallenge(c, 'active'), false);
+  await sql`update users set status='active' where id=${c.uid}`;
+  await sql`update users set wa_chat_id=${c.chat},wa_instance=${c.instance},status='disabled' where id=${U}`;
+  assert.equal(await W.acceptChallenge(c, 'active'), false);
+  await sql`update users set wa_chat_id=null,wa_instance=null,status='active' where id=${U}`;
+  const other = { ...c, chat: '234567@c.us' };
+  await prompt(other, 'other');
+  const results = await Promise.all([W.acceptChallenge(c, 'active'), W.acceptChallenge(other, 'other')]);
+  assert.equal(results.filter(Boolean).length, 1);
+  const winner = results[0] ? c : other;
+  assert.equal(await W.linkCandidate(code, c.chat), null);
+  assert.equal((await whatsAppUser(c.instance, winner.chat))?.id, c.uid);
+  const id = await item('wa', '', c.uid);
+  await W.recordCard(winner, 'card', { kind: 'item', actions: ['keep', 'later', 'done'], id });
+  assert.equal((await W.findCard(winner, 'card'))?.id, id);
+  for (const wrong of [
+    { ...winner, uid: U },
+    { ...winner, instance: 'other' },
+    { ...winner, chat: 'third' },
+  ])
+    assert.equal(await W.findCard(wrong, 'card'), null);
+  assert.equal(await I.claimAudio(c.uid, id), false);
+  await sql`update items set status='failed',error='This video has no subtitles. Watching it costs about 1 cent.' where id=${id}`;
+  assert.equal(await I.claimAudio(U, id), false);
+  assert.equal(await I.claimAudio(c.uid, id, '2000-01-01'), false);
+  assert.deepEqual((await Promise.all([I.claimAudio(c.uid, id), I.claimAudio(c.uid, id)])).sort(), [false, true]);
+});
+
+test('WhatsApp event leases recover remaining work and suppress duplicate effects', async () => {
+  const E = await import('./wa-events.ts');
+  const instance = 'db-retry',
+    e = { id: crypto.randomUUID(), kind: 'text' as const, text: 'test', chat: '123456@c.us' };
+  await E.enqueueWa(instance, U, e);
+  await E.enqueueWa(instance, U, { ...e, text: 'changed' });
+  const job = await E.claimWa(instance, e.id);
+  assert.equal(job?.event.text, 'test');
+  assert.equal(await E.claimWa(instance, e.id), null);
+  const c = { instance, uid: U, chat: e.chat, incoming: e.id };
+  let calls = 0;
+  await E.waEffect(c, 'link 1', async () => {
+    calls++;
+  });
+  await assert.rejects(
+    E.waEffect(c, 'link 2', async () => {
+      calls++;
+      throw Error('interrupted after dispatch');
+    }),
+  );
+  await sql`update wa_seen set lease_until=now()-interval '1 second' where instance=${instance} and event_id=${e.id}`;
+  const recovered = await E.claimWa(instance, e.id);
+  assert.ok(recovered);
+  await E.finishWa(instance, e.id, job!.lease);
+  await E.waEffect(c, 'link 1', async () => {
+    calls++;
+  });
+  let reconciled = false;
+  await E.waEffect(
+    c,
+    'link 2',
+    async () => {
+      calls++;
+    },
+    async () => {
+      reconciled = true;
+    },
+  );
+  await E.waEffect(c, 'link 3', async () => {
+    calls++;
+  });
+  assert.equal(calls, 3);
+  assert.equal(reconciled, true);
+  await E.finishWa(instance, e.id, recovered.lease);
+  await E.enqueueWa(instance, U, e);
+  assert.equal(await E.claimWa(instance, e.id), null);
+});
+
+test('WhatsApp save, paid approval, spend and triage through the chat handler', async (t) => {
+  const { acceptWaEvent, runWaJob } = await import('./wa-handler.ts');
+  const { findCard } = await import('./wa-storage.ts');
+  const instance = '700001',
+    chat = '123456789@c.us';
+  const [r] = await sql`insert into users(wa_chat_id,wa_instance,transcribe) values(${chat},${instance},'ask') returning id`;
+  const uid = Number(r.id),
+    c = { uid, chat, instance };
+  const settings = {
+    GREEN_API_URL: 'https://test.api.greenapi.com',
+    GREEN_API_MEDIA_URL: 'https://test.media.greenapi.com',
+    GREEN_API_INSTANCE: instance,
+    GREEN_API_TOKEN: 'fixture',
+    GREEN_API_WEBHOOK_TOKEN: 'fixture',
+    SIFT_AI: 'anthropic',
+    ANTHROPIC_API_KEY: 'fixture',
+    SIFT_SPEECH_AI: 'openai',
+    OPENAI_API_KEY: 'fixture',
+    SIFT_SEARCH_MEANING: 'off',
+    SIFT_TRANSCRIBE: 'auto',
+    SIFT_TRANSCRIPT_PROVIDER: 'treg',
+    TREG_TOKEN: 'fixture',
+    SIFT_SHARING: 'on',
+    SITE_URL: 'https://sift.test',
+  };
+  for (const [k, v] of Object.entries(settings)) {
+    const old = process.env[k];
+    process.env[k] = v;
+    t.after(() => {
+      if (old === undefined) delete process.env[k];
+      else process.env[k] = old;
+    });
+  }
+  const fetch = globalThis.fetch;
+  const sent: { id: string; body: any }[] = [];
+  let failSend = false,
+    audioUploads = 0;
+  const summary = {
+    title: 'Test video',
+    summary: 'An example summary.',
+    takeaways: [],
+    topic: 'Technology',
+    tags: [],
+    relevance: '',
+    relatedNotes: [],
+    language: 'en',
+    score: null,
+    places: [],
+    recipe: null,
+    checklist: null,
+  };
+  t.mock.method(globalThis, 'fetch', async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    const u = new URL(input instanceof Request ? input.url : input.toString());
+    // Preserve only the connection to the guarded sift_test database. No real provider receives this test.
+    if (u.pathname === '/sql' && u.hostname.endsWith('.neon.tech')) return fetch(input, init);
+    if (u.hostname.endsWith('.greenapi.com')) {
+      if (u.pathname.includes('getMessage')) {
+        const body = JSON.parse(String(init?.body));
+        return Response.json({ type: 'outgoing', sendByApi: true, idMessage: body.idMessage, typeMessage: 'interactiveButtons',
+          chatId: body.chatId, interactiveButtons: { buttons: sent.find(s => s.id === body.idMessage)?.body.buttons } });
+      }
+      if (failSend && u.pathname.includes('sendInteractiveButtonsReply')) return new Response(null, { status: 503 });
+      if (init?.body instanceof FormData) audioUploads++;
+      const id = crypto.randomUUID();
+      sent.push({ id, body: typeof init?.body === 'string' ? JSON.parse(init.body) : null });
+      return Response.json({ idMessage: id });
+    }
+    if (u.hostname === 'www.tiktok.com') return Response.json({ title: 'Fixture', thumbnail_url: 'https://example.org/cover.jpg' });
+    if (u.hostname === 'treg.to') {
+      if (u.pathname.includes('anyapi.tiktok')) {
+        assert.equal(new Headers(init?.headers).get('X-Treg-Route-Max-Cost'), '0.10');
+        return Response.json({ costUsd: 0.007, output: { data: { transcript: 'Fixture transcript.' } } });
+      }
+      return new Response(null, { status: 404 });
+    }
+    if (u.hostname === 'api.anthropic.com')
+      return Response.json({
+        id: 'msg_1',
+        type: 'message',
+        role: 'assistant',
+        model: 'test',
+        content: [{ type: 'text', text: JSON.stringify(String(init?.body).includes('saved_items')
+          ? { answer: 'Your saved video covers this.', itemIds: [] } : summary) }],
+        stop_reason: 'end_turn',
+        stop_sequence: null,
+        usage: { input_tokens: 12, output_tokens: 30 },
+      });
+    if (u.hostname === 'api.openai.com' && u.pathname.includes('audio/speech'))
+      return new Response(new Uint8Array([73, 68, 51]), { headers: { 'content-type': 'audio/mpeg' } });
+    if (u.hostname === 'ai-gateway.vercel.sh') return Response.json({ data: [] });
+    throw Error('Unexpected provider in integration test: ' + u.hostname);
+  });
+  const receive = async (
+    kind: 'text' | 'reaction' | 'button' | 'image',
+    text: string,
+    target?: string,
+    id: string = crypto.randomUUID(),
+  ) => {
+    const selected =
+      kind === 'button'
+        ? (sent.find((s) => s.id === target)?.body?.buttons?.find((b: { buttonId: string }) => b.buttonId.split(':')[0] === text)
+            ?.buttonId ?? text)
+        : text;
+    assert.equal(await acceptWaEvent(instance, { kind, text: selected, id, chat, target }), true);
+    return runWaJob(instance, id);
+  };
+  const link = 'https://www.tiktok.com/@example/video/7000000000000000001';
+  await receive('text', link);
+  const item = (await I.findByUrl(uid, link))!;
+  assert.equal(item.status, 'failed');
+  const approval = sent.find((s) => s.body?.buttons?.[0]?.buttonId.startsWith('audio:'))!.id;
+  assert.equal((await findCard(c, approval))?.id, item.id);
+  const charges = async () =>
+    Number((await sql`select count(*) as n from spend where user_id=${uid} and kind='listen' and cost=0.007`)[0].n);
+  await receive('reaction', '👍', approval);
+  process.env.SIFT_TRANSCRIBE = 'off';
+  await receive('button', 'audio', approval);
+  assert.equal(await charges(), 0);
+  process.env.SIFT_TRANSCRIBE = 'auto';
+  const event = crypto.randomUUID();
+  await receive('button', 'audio', approval, event);
+  await receive('button', 'audio', approval, event);
+  await receive('button', 'audio', approval);
+  assert.equal(await charges(), 1);
+  assert.equal((await row(item.id)).status, 'ready');
+  const card = sent.find((s) => s.body?.buttons?.[0]?.buttonId.startsWith('keep:'))!.id;
+  // Lose the acceptance response after the provider got the card. Its journal can establish the original ID.
+  await sql`update wa_sent set message_id='pending:' || nonce, next_check=now() where user_id=${uid} and message_id=${card}`;
+  await receive('text', 'Favorite');
+  assert.match(sent.at(-1)?.body.message, /Tap Favorite/);
+  assert.equal((await row(item.id)).kept, false);
+  await receive('button', 'keep', card);
+  assert.equal((await findCard(c, card))?.id, item.id);
+  assert.ok((await I.listItems(uid, { tab: 'keep' })).some((i) => i.id === item.id));
+  assert.equal((await I.listItems(uid, { tab: 'new' })).length, 0);
+  await receive('button', 'later', card);
+  assert.equal((await row(item.id)).snooze_until, null, 'one selection per native button card');
+  await receive('text', '/help');
+  assert.match(sent.at(-1)?.body.message, /Tap Favorite, Later or Done/);
+  await receive('text', '/digest');
+  assert.match(sent.at(-1)?.body.message, /Your week in SiftLater/);
+  await receive('text', '/next');
+  assert.match(sent.at(-1)?.body.message, /Nothing left in New/);
+  await receive('text', 'Which video did I save?');
+  assert.match(sent.at(-1)?.body.message, /Your saved video covers this/);
+  await receive('text', 'My Mixed Case note', card);
+  assert.equal((await row(item.id)).note, 'My Mixed Case note');
+  await I.setKept(uid, item.id, false);
+  await receive('text', 'FaVoRiTe', card);
+  assert.equal((await row(item.id)).kept, true);
+  await receive('reaction', '⏰', card);
+  const snoozed = (await row(item.id)).snooze_until;
+  assert.ok(snoozed);
+  await receive('reaction', '', card);
+  assert.deepEqual((await row(item.id)).snooze_until, snoozed);
+  await receive('reaction', '✅', card);
+  assert.equal((await row(item.id)).snooze_until, null);
+  await receive('text', 'share', card);
+  assert.ok((await row(item.id)).share_token);
+  await receive('text', 'listen', card);
+  assert.equal(audioUploads, 1);
+  await receive('image', '');
+  assert.match(sent.at(-1)?.body?.message, /Could not read that image/);
+  // A different link in auto mode pays once; failure to deliver its card leaves it ready.
+  await sql`update users set transcribe='auto' where id=${uid}`;
+  failSend = true;
+  const second = link.replace(/1$/, '2');
+  await receive('text', second);
+  assert.equal((await I.findByUrl(uid, second))?.status, 'ready');
+  assert.equal(await charges(), 2);
+});
+
+test('Telegram captions, card notes, commands and failed-item retries still answer in the initiating chat', async t => {
+  const { handleMessage, handleTap, cardButtons } = await import('./bot.ts');
+  const { getUser } = await import('./users.ts');
+  const chat = 123456, previousChat = 654321;
+  const user = (await getUser(U))!;
+  const settings = { TELEGRAM_BOT_TOKEN: '345678:' + 'a'.repeat(32), GREEN_API_URL: '', SIFT_TRANSCRIBE: 'off' };
+  for (const [k,v] of Object.entries(settings)) {
+    const old = process.env[k];
+    process.env[k] = v;
+    t.after(() => { if (old === undefined) delete process.env[k]; else process.env[k] = old; });
+  }
+  const fetch = globalThis.fetch, sent: { method: string; data: any }[] = [];
+  t.mock.method(globalThis, 'fetch', async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    const u = new URL(input instanceof Request ? input.url : input.toString());
+    if (u.pathname === '/sql' && u.hostname.endsWith('.neon.tech')) return fetch(input,init);
+    if (u.hostname === 'www.youtube.com') return new Response(null,{status:404});
+    assert.equal(u.hostname,'api.telegram.org');
+    sent.push({method:u.pathname.split('/').at(-1)!,data:JSON.parse(String(init?.body))});
+    return Response.json({ok:true,result:{message_id:101}});
+  });
+  const first = await item('first'), second = await item('second');
+  const message = (body: object) => handleMessage(user, {chat:{id:chat}, ...body});
+  await message({caption:'https://t.invalid/first https://t.invalid/second', photo:[{file_id:'unused'}]});
+  assert.equal(sent.filter(call=>call.data.text?.startsWith('Already saved')).length,2);
+  await message({text:'My note',reply_to_message:{from:{id:345678},reply_markup:{inline_keyboard:cardButtons(first)}}});
+  assert.equal((await row(first)).note,'My note');
+  for (const command of ['/help','/next','/digest']) await message({text:command});
+  const tap = (data:string) => handleTap(user,{id:'callback',data,message:{chat:{id:chat},message_id:100}});
+  await tap('later:'+second);
+  assert.ok(sent.at(-1)?.data.reply_markup.inline_keyboard[0].some((b:{callback_data:string})=>b.callback_data==='l:week:'+second));
+  await tap('l:week:'+second);
+  assert.ok((await row(second)).snooze_until);
+  const url='https://www.youtube.com/watch?v=abcdefghijk';
+  const failed=await I.createItem(U,{url,chatId:previousChat});
+  await sql`update items set status='failed' where user_id=${U} and id=${failed}`;
+  await message({text:url});
+  assert.equal(sent.at(-1)?.method,'editMessageText');
+  assert.equal(sent.at(-1)?.data.message_id,101);
+  assert.ok(sent.filter(call=>call.data.chat_id).every(call=>call.data.chat_id===chat));
+  assert.equal((await row(failed)).status,'failed');
+});
+
+test('WhatsApp sends one welcome after the current recipient connects', async (t) => {
+  const { requestWaConnection, acceptChallenge } = await import('./wa-storage.ts');
+  const { getUser } = await import('./users.ts');
+  const instance = '1234';
+  for (const [key, value] of Object.entries({ GREEN_API_URL: 'https://test.greenapi.com', GREEN_API_INSTANCE: instance,
+    GREEN_API_TOKEN: 'test', GREEN_API_WEBHOOK_TOKEN: 'test', WHATSAPP_NUMBER: '14155550100' })) {
+    const before = process.env[key];
+    process.env[key] = value;
+    t.after(() => { if (before === undefined) delete process.env[key]; else process.env[key] = before; });
+  }
+  const realFetch = globalThis.fetch;
+  const sent: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input.toString());
+    if (url.pathname === '/sql' && url.hostname.endsWith('.neon.tech')) return realFetch(input, init);
+    const body = JSON.parse(String(init?.body));
+    if (url.href === 'https://test.greenapi.com/waInstance1234/sendMessage/test') {
+      assert.equal(body.message, 'You’re connected to SiftLater! Send your first link here.');
+      sent.push(body.chatId);
+      return Response.json({ idMessage: 'welcome' });
+    }
+    assert.equal(url.href, 'https://test.greenapi.com/waInstance1234/sendInteractiveButtonsReply/test');
+    assert.deepEqual(body.buttons, [{ buttonId: 'connect', buttonText: 'Connect' }]);
+    assert.match(body.body, /^Connect WhatsApp to SiftLater\?/);
+    assert.match(body.body, /Tap Connect to link this chat to pilot@example/);
+    assert.match(body.body, /This request expires in 10 minutes\./);
+    sent.push(body.chatId);
+    return Response.json({ idMessage: 'request-' + sent.length });
+  });
+  const [a, b] = await sql`insert into users(email) values('pilot@example.test'),('other@example.test') returning id`;
+  const user = (await getUser(Number(a.id)))!;
+  const other = (await getUser(Number(b.id)))!;
+  const one = { uid: user.id, instance, chat: '14155550101@c.us' };
+  const two = { ...one, chat: '14155550102@c.us' };
+  assert.equal(await requestWaConnection(user, '+14155550100'), 'invalid');
+  const submit = () => requestWaConnection(user, '+1 415 555 0101');
+  assert.deepEqual((await Promise.all([submit(), submit()])).sort(), ['sent', 'wait']);
+  assert.equal((await getUser(user.id))?.wa_chat_id, null);
+  assert.equal(await requestWaConnection(other, '+14155550101'), 'unavailable');
+  await sql`update users set wa_request_at=now()-interval '2 minutes' where id=${user.id}`;
+  assert.equal(await requestWaConnection(user, '+14155550102'), 'sent');
+  assert.deepEqual(sent, [one.chat, two.chat]);
+  assert.equal(await acceptChallenge(one, 'request-1'), false);
+  assert.equal(await acceptChallenge(two, 'request-1'), false);
+  assert.equal(await acceptChallenge({ ...two, uid: other.id }, 'request-2'), false);
+  const { acceptWaEvent, runWaJob } = await import('./wa-handler.ts');
+  const tap = { kind: 'button' as const, id: 'tap-connect', chat: two.chat, text: 'connect', target: 'request-2' };
+  assert.equal(await acceptWaEvent(instance, tap), true);
+  assert.equal(await runWaJob(instance, tap.id), true);
+  assert.deepEqual(sent, [one.chat, two.chat, two.chat]);
+  assert.equal((await getUser(user.id))?.wa_chat_id, two.chat);
+  await acceptWaEvent(instance, tap);
+  await runWaJob(instance, tap.id);
+  const secondTap = { ...tap, id: 'second-connect-tap' };
+  await acceptWaEvent(instance, secondTap);
+  await runWaJob(instance, secondTap.id);
+  assert.deepEqual(sent, [one.chat, two.chat, two.chat]);
+  assert.equal(await acceptChallenge(two, 'request-2'), false);
+});
+
+test('scheduled WhatsApp warnings advance only named, still-waiting items on matching delivery', async () => {
+  const { bindScheduled, queueSchedule, scheduleWebhook, setInstanceState, runScheduleQueue } = await import('./wa-schedule.ts');
+  const instance='44001', chat='123456789@c.us';
+  const [u] = await sql`insert into users(wa_instance,wa_chat_id) values(${instance},${chat}) returning id`;
+  const c={uid:Number(u.id),instance,chat};
+  const untouched=await item('other-account');
+  const eligible=await item('waiting','',c.uid);
+  const reopened=await item('reopened','',c.uid);
+  const snoozed=await item('snoozed','',c.uid);
+  const ids=[eligible,reopened,snoozed,untouched];
+  await Promise.all([1,2].map(() => queueSchedule(c,'test','warn',ids,'Last call')));
+  await setInstanceState(instance,'starting',10);
+  await runScheduleQueue(instance);
+  const [pending]=await sql`select * from wa_schedule where user_id=${c.uid}`;
+  assert.equal(pending.started_at,null,'disconnected queue stays pending');
+  await setInstanceState(instance,'authorized',12);
+  await setInstanceState(instance,'blocked',11);
+  assert.equal((await sql`select state from wa_instance_state where instance=${instance}`)[0].state,'authorized');
+  await sql`update wa_schedule set started_at=now() where nonce=${pending.nonce}`;
+  const event={instanceData:{idInstance:instance},typeWebhook:'outgoingMessageStatus',chatId:chat,
+    timestamp:Math.ceil(Date.now()/1000),idMessage:'scheduled-message',sendByApi:true};
+  await scheduleWebhook({...event,status:'delivered',chatId:'7654321@c.us'},instance);
+  await scheduleWebhook({...event,status:'sent'},instance);
+  await scheduleWebhook({...event,status:'failed'},instance);
+  assert.equal((await row(eligible)).last_call_at,null);
+  await I.markNew(c.uid,reopened);
+  await I.snooze(c.uid,snoozed,new Date(Date.now()+86400000));
+  await scheduleWebhook({...event,status:'read'},instance); // arrives before HTTP acceptance
+  assert.equal((await row(eligible)).last_call_at,null);
+  await bindScheduled(c,pending.nonce,event.idMessage);
+  const first=(await row(eligible)).last_call_at;
+  assert.ok(first);
+  for (const id of [reopened,snoozed,untouched]) assert.equal((await row(id)).last_call_at,null);
+  await scheduleWebhook({...event,status:'delivered',timestamp:event.timestamp+1},instance);
+  assert.deepEqual((await row(eligible)).last_call_at,first);
+  await sql`delete from wa_instance_state where instance=${instance}`;
+});
+
+test('a shared WhatsApp queue pauses on disconnect, alerts once and records picks and digests on delivery', async t => {
+  const { queueSchedule, runScheduleQueue, scheduleWebhook } = await import('./wa-schedule.ts');
+  const instance='44002';
+  const settings = { GREEN_API_URL:'https://44002.api.greenapi.com', GREEN_API_INSTANCE:instance,
+    GREEN_API_TOKEN:'test-only', GREEN_API_WEBHOOK_TOKEN:'test-only', SIFT_WHATSAPP_SCHEDULES:'on',
+    TELEGRAM_BOT_TOKEN:'345678:'+'x'.repeat(32) };
+  for (const [key,value] of Object.entries(settings)) {
+    const old=process.env[key]; process.env[key]=value;
+    t.after(()=>{ if (old===undefined) delete process.env[key]; else process.env[key]=old; });
+  }
+  await sql`update users set tg_chat_id=998877 where id=${U}`;
+  const calls: string[]=[];
+  const real=globalThis.fetch;
+  t.mock.method(globalThis,'fetch',async (url: any,init?: RequestInit)=>{
+    const host=new URL(typeof url==='string'?url:url.url??url).hostname;
+    if (host==='api.telegram.org') { calls.push('alert'); return Response.json({ok:true,result:{}}); }
+    if (host==='44002.api.greenapi.com') {
+      const chat=JSON.parse(String(init?.body)).chatId;
+      calls.push(chat);
+      if (chat==='12345678@c.us') return new Response('',{status:503});
+      return Response.json({idMessage:'m'+calls.length});
+    }
+    return real(url,init);
+  });
+  const users=[];
+  for (const chat of ['12345678@c.us','22345678@c.us','32345678@c.us']) {
+    const [r]=await sql`insert into users(wa_chat_id,wa_instance) values(${chat},${instance}) returning id`;
+    users.push({uid:Number(r.id),instance,chat});
+  }
+  const [a,b,disabled]=users;
+  const id=await item('pick','',b.uid);
+  await queueSchedule(a,'today','digest',[],'Digest A');
+  await queueSchedule(b,'today','pick',[id],'Pick B');
+  await queueSchedule(b,'today','digest',[id],'Digest B');
+  await queueSchedule(disabled,'today','digest',[],'Disabled');
+  await sql`update users set status='disabled' where id=${disabled.uid}`;
+  const state={typeWebhook:'stateInstanceChanged',instanceData:{idInstance:instance},timestamp:Math.floor(Date.now()/1000)};
+  await scheduleWebhook({...state,stateInstance:'blocked'},instance);
+  await runScheduleQueue(instance);
+  await scheduleWebhook({...state,stateInstance:'blocked'},instance);
+  await runScheduleQueue(instance);
+  assert.deepEqual(calls,['alert']);
+  await scheduleWebhook({...state,timestamp:state.timestamp+1,stateInstance:'authorized'},instance);
+  await runScheduleQueue(instance);
+  assert.deepEqual(calls,['alert',a.chat,b.chat,b.chat]);
+  assert.equal((await row(id)).picked_at,null);
+  for (const [i,kind] of ['pick','digest'].entries()) {
+    const receipt={typeWebhook:'outgoingMessageStatus',instanceData:state.instanceData,chatId:b.chat,idMessage:'m'+(i+3),
+      sendByApi:true,timestamp:Math.ceil(Date.now()/1000),status:'delivered'};
+    await scheduleWebhook(receipt,instance);
+    await scheduleWebhook({...receipt,status:'read'},instance);
+    if (kind==='pick') assert.ok((await row(id)).picked_at);
+  }
+  const digest=await sql`select value from settings where user_id=${b.uid} and key='last_digest_at'`;
+  assert.ok(Number(digest[0]?.value)>0);
+  assert.ok(!(await sql`select from settings where user_id=${a.uid} and key='last_digest_at'`).length);
+  await sql`delete from wa_instance_state where instance=${instance}`;
 });

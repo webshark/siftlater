@@ -40,7 +40,7 @@ npm test             # unit tests (node:test, no framework)
 npm run typecheck    # tsc --noEmit
 npm run test:db      # the SQL rules, on a separate "sift_test" database (never the real one)
 npm run db:migrate   # create or update tables; safe to run repeatedly
-npm run export-notes -- "/path/to/vault/folder"   # kept items as Markdown notes
+npm run export-notes -- "/path/to/vault/folder"   # favorite items as Markdown notes
 npm run import-notes -- "/path/to/notes"   # load Markdown notes for "connects to your work"
 ```
 
@@ -51,6 +51,8 @@ Run `npm run typecheck && npm test` before you finish any change, and `npm run t
 | Path | What it does |
 |---|---|
 | `app/api/telegram/route.ts` | Webhook. Checks Telegram's secret header, de-duplicates updates, finds the user a chat is linked to (or links one with `/start <code>`), then hands off with `after()` |
+| `app/api/whatsapp/route.ts`, `lib/wa-handler.ts` | Green-API webhook, recoverable inbound work, account confirmation and scoped item actions |
+| `lib/wa-schedule.ts` | Scheduled WhatsApp sends, matched delivery receipts and state alerts. Queue acceptance never starts the archive clock. |
 | `lib/users.ts` | Users: lookup by id, chat and link code; linking a chat |
 | `lib/bot.ts` | Messages (save, question, commands) and button taps (`parseTap`, `handleTap`), cards, digest text |
 | `lib/extract.ts` | Reads a link: per-site readers, SSRF-safe fetching, transcripts |
@@ -63,7 +65,7 @@ Run `npm run typecheck && npm test` before you finish any change, and `npm run t
 | `lib/process.ts` | One save from "pending" to "ready" or "failed": extract, summarize, store, notify |
 | `lib/items.ts` | Every database query. The only place SQL about items lives. Each function takes the user id first |
 | `lib/daily.ts`, `app/api/daily/route.ts` | Morning run, per user at 09:00 on their clock: wake snoozed items, archive, last-call warnings, daily pick, embedding backfill |
-| `app/api/digest/route.ts` | Sunday digest and one resurfaced kept item |
+| `app/api/digest/route.ts` | Sunday digest and one resurfaced favorite item |
 | `lib/telegram.ts` | Telegram API calls, keyboards, HTML escaping (`esc`, `noLinks`, `safe`) |
 | `lib/cache.ts` | Next.js data cache wrapper: `cached`, `bust`; no-ops outside the Next runtime |
 | `lib/extras.ts` | Enrichments: facts about what an item is or names (a repository's stars, a recipe, places), stored in `items.extras` and shown on the item page (`app/_components/Extras.tsx`) and card. Adding a type: `docs/enrichments.md` |
@@ -74,7 +76,7 @@ Run `npm run typecheck && npm test` before you finish any change, and `npm run t
 | `lib/attempts.ts` | Sign-in attempt limit per address |
 | `vercel.ts` | Region and the hourly scheduled functions |
 | `app/manifest.ts`, `public/icons/` | Home-screen install |
-| `scripts/export-notes.mjs` | Kept items to Markdown notes |
+| `scripts/export-notes.mjs` | Favorites to Markdown notes |
 | `scripts/set-webhook.mjs` | `npm run webhook`: points the Telegram bot at the site, with the secret and `callback_query` |
 | `SETUP-WITH-AN-AGENT.md` | Step-by-step Vercel setup written for a coding agent; keep it true when setup changes |
 | `docs/configuration.md` | Every optional setting, the AI provider table and switching providers; the README links to it |
@@ -115,7 +117,7 @@ Security and privacy:
 - Never print, log or commit secrets (`.env*` is git-ignored). Log error messages, not full model errors,
   because prompts carry the owner's private notes.
 - `proxy.ts` lets through, without a session, only: sign-in and `/s/<token>` (`isPublicPath` in `lib/auth.ts`),
-  and, by its matcher, the Telegram webhook, static files, the manifest and the icons. Add nothing that
+  and, by its matcher, the Telegram and WhatsApp webhooks, static files, the manifest and the icons. Add nothing that
   carries private data to either list.
 - `proxy.ts` also sends the Content-Security-Policy (`contentPolicy` in `lib/embed.ts`) with a nonce made for
   each request; scripts run only with it. So every page must be rendered per request: a page built ahead of
@@ -187,7 +189,7 @@ Behavior:
   pick) take the user (`expireDays(user)`, `timeZone(user.timezone)`); the `SIFT_...` value is the default.
 - Settings are read through `lib/config.ts`, never `process.env` directly in features. A new optional
   feature gets a setting there, a line on the Settings page, a row in the table in `docs/configuration.md` and `.env.example`.
-- Only Telegram, the database and one AI provider are required. Everything else must work, or step aside
+- One chat provider, the database and one AI provider are required. Everything else must work, or step aside
   quietly, when its setting is off or its key is missing.
 - Embeddings are stored in an unsized `vector` column with `embed_model` ("provider:model"). Compare a query
   only with vectors of the current model; the morning run re-makes the others.

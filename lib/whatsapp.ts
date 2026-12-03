@@ -1,0 +1,85 @@
+// Green-API puts the token in the URL. Keep requests here and expose only method and status on failure.
+import { whatsAppSetup } from './config.ts';
+
+type Method =
+  | 'sendMessage'
+  | 'sendInteractiveButtonsReply'
+  | 'sendFileByUpload'
+  | 'sendReaction'
+  | 'getChatHistory'
+  | 'getMessage'
+  | 'getStateInstance'
+  | 'getSettings'
+  | 'setSettings';
+export async function green(method: Method, body?: Record<string, unknown> | FormData) {
+  const cfg = whatsAppSetup();
+  const origin = method === 'sendFileByUpload' ? cfg?.media : cfg?.api;
+  if (!cfg || !origin) throw new Error('WhatsApp is not configured for this operation.');
+  const form = body instanceof FormData;
+  const response = await fetch(`${origin}/waInstance${cfg.instance}/${method}/${cfg.token}`, {
+    method: body ? 'POST' : 'GET',
+    redirect: 'error',
+    signal: AbortSignal.timeout(form ? 60_000 : 20_000),
+    headers: body && !form ? { 'content-type': 'application/json' } : undefined,
+    body: form ? body : body ? JSON.stringify(body) : undefined,
+  }).catch(() => {
+    throw new Error(`Green-API ${method} could not connect`);
+  });
+  if (!response.ok) throw new Error(`Green-API ${method} returned ${response.status}`);
+  return response.json().catch(() => {
+    throw new Error(`Invalid Green-API ${method} response`);
+  });
+}
+
+const buttons = { keep: 'Favorite', later: 'Later', done: 'Done', connect: 'Connect', audio: 'Watch for about 1 cent' };
+export type ButtonId = keyof typeof buttons;
+
+export async function waSend(chatId: string, body: string, actions: ButtonId[] = [], nonce?: string): Promise<string> {
+  const result = actions.length
+    ? await green('sendInteractiveButtonsReply', {
+        chatId,
+        body,
+        buttons: actions.map((buttonId) => ({ buttonId: nonce ? `${buttonId}:${nonce}` : buttonId, buttonText: buttons[buttonId] })),
+      })
+    : await green('sendMessage', { chatId, message: body, linkPreview: false });
+  if (typeof result?.idMessage !== 'string' || !result.idMessage) throw new Error('Green-API did not return a message ID');
+  return result.idMessage;
+}
+
+export const waReact = (chatId: string, idMessage: string, reaction: string) => green('sendReaction', { chatId, idMessage, reaction });
+
+export async function waAudio(chat: string, mp3: Uint8Array) {
+  const form = new FormData();
+  form.set('chatId', chat);
+  form.set('file', new Blob([mp3 as BlobPart], { type: 'audio/mpeg' }), 'sift.mp3');
+  await green('sendFileByUpload', form);
+}
+
+// WhatsApp auto-links bare hosts, even in titles. Only separately supplied application URLs stay clickable.
+export function waText(html: string) {
+  return html
+    .replace(/<[^>]+>/g, '')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&amp;', '&')
+    .replace(/(?:[a-z][\w+.-]*:\/\/|www\.)\S+/gi, '[link]')
+    .replace(/([\p{L}\p{N}-])[.\u3002\uff0e\uff61](?=[\p{L}\p{N}-])/gu, '$1[.]');
+}
+
+export function trustedUrl(candidate: string, site: string) {
+  try {
+    const u = new URL(candidate);
+    if (
+      u.origin === new URL(site).origin &&
+      !u.username &&
+      !u.password &&
+      !u.search &&
+      !u.hash &&
+      /^\/(?:item\/\d+|s\/[\w-]+)?$/.test(u.pathname)
+    )
+      return u.href;
+  } catch {
+    /* Optional link. */
+  }
+  return null;
+}

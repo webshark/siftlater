@@ -231,13 +231,13 @@ export async function fullTikTokUrl(url: URL): Promise<URL> {
 }
 
 /** Downloads a public image (at most 2 MB) so it can be kept after its link expires. Null when it is not a usable image. */
-export async function fetchImage(raw: string): Promise<{ data: Buffer; mime: string } | null> {
+export async function fetchImage(raw: string, maxBytes = 2_000_000): Promise<{ data: Buffer; mime: string } | null> {
   const res = await safeGet(raw);
   if (!res.ok) {
     await res.body?.cancel();
     return null;
   }
-  const { data, more } = await readBytes(res, 2_000_000);
+  const { data, more } = await readBytes(res, maxBytes);
   const mime = imageType(data);
   return mime && !more ? { data, mime } : null;
 }

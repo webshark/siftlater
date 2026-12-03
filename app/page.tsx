@@ -1,6 +1,7 @@
 import { logout, retry } from '@/app/actions.ts';
 import { requireUser } from '@/lib/session.ts';
 import { counts as getCounts, listItems, topics as getTopics, type Item, type Tab } from '@/lib/items.ts';
+import { ChatConnection } from '@/app/_components/ChatConnection.tsx';
 import { connectLink } from '@/lib/telegram.ts';
 import { embedKey, embedQuery } from '@/lib/ai.ts';
 import { expireDays, sharing, SOURCE_URL } from '@/lib/config.ts';
@@ -9,7 +10,7 @@ import { KIND_LABEL, savedAgo, topicColor } from '@/lib/topics.ts';
 import { Icon } from '@/app/_components/Icon.tsx';
 import { KeepButton } from '@/app/_components/KeepButton.tsx';
 import { Logo } from '@/app/_components/Logo.tsx';
-import { TabNav } from '@/app/_components/TabNav.tsx';
+import { TabNav, tabParam } from '@/app/_components/TabNav.tsx';
 import { Thumb } from '@/app/_components/Thumb.tsx';
 import { DeleteButton } from '@/app/_components/DeleteButton.tsx';
 import { AutoRefresh } from '@/app/_components/AutoRefresh.tsx';
@@ -32,8 +33,8 @@ const things = (n: number) => (n === 1 ? '1 thing' : `${n} things`);
 // `days` is how long an unopened item waits before it is archived, for this user (0: never).
 const COPY: Record<Tab, (n: number, days: number) => { heading: string; sub: string }> = {
   new: (n) => ({ heading: `${things(n)} waiting`, sub: 'Not opened yet, the ones that matter most to your work first.' }),
-  viewed: (n) => ({ heading: `${things(n)} viewed`, sub: 'Already opened. Keep the ones worth coming back to.' }),
-  keep: (n) => ({ heading: `${things(n)} kept`, sub: 'The ones you marked as worth keeping.' }),
+  viewed: (n) => ({ heading: `${things(n)} viewed`, sub: 'Already opened. Star the ones you want to come back to.' }),
+  keep: (n) => ({ heading: `${n} ${n === 1 ? 'favorite' : 'favorites'}`, sub: 'The items you’ve starred.' }),
   archive: (n, days) => ({
     heading: `${things(n)} archived`,
     sub: days ? `Dropped, or left unopened for ${days} days. Nothing here is deleted.` : 'Dropped from Telegram. Nothing here is deleted.',
@@ -45,7 +46,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<Re
   const user = await requireUser();
   const sp = await searchParams;
   const rawTab = first(sp.tab);
-  const tab: Tab = TABS.includes(rawTab as Tab) ? (rawTab as Tab) : 'new';
+  const tab: Tab = rawTab === 'favorites' ? 'keep' : TABS.includes(rawTab as Tab) ? (rawTab as Tab) : 'new';
   const topic = first(sp.topic)?.trim() || undefined;
   const q = first(sp.q)?.trim() || undefined;
   const shared = first(sp.shared) === '1';
@@ -70,12 +71,32 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<Re
       : COPY[tab](topic ? items.length : counts[tab], expireDays(user));
 
   const chipHref = (t: string) => {
-    const p = new URLSearchParams({ tab });
+    const p = new URLSearchParams({ tab: tabParam(tab) });
     if (q) p.set('q', q);
     if (shared) p.set('shared', '1');
     if (topic !== t) p.set('topic', t);
     return `/?${p.toString()}`;
   };
+
+  const brand = (
+    <a className="brand" href="/" aria-label="SiftLater, back to New">
+      <Logo />
+      <span className="brand__name">Sift<span>Later</span></span>
+    </a>
+  );
+
+  if (counts.all === 0 && tab === 'new' && !topic && !q && !shared) {
+    return (
+      <div className="page">
+        <AutoRefresh />
+        <div className="wrap wrap--item">
+          <header>{brand}</header>
+          <main><ChatConnection user={user} telegramLink={tgLink} firstVisit refreshOnConnect={false} /></main>
+          <InboxFooter />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="page">
@@ -84,10 +105,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<Re
       <div className="wrap">
         <header className="bar">
           {/* Back to the default list: New, no topic, no search. */}
-          <a className="brand" href="/" aria-label="SiftLater, back to New">
-            <Logo />
-            <span className="brand__name">Sift<span>Later</span></span>
-          </a>
+          {brand}
           <TabNav active={q || shared ? null : tab} counts={counts} variant="bar" />
           <form className="search" action="/" method="get" role="search">
             <Icon name="search" size={18} />
@@ -135,18 +153,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<Re
           </div>
         )}
 
-        {tgLink && (
-          <aside className="connect">
-            <div className="connect__text">
-              <h2>Connect Telegram</h2>
-              <p>Connect the bot to this account so it accepts your links.</p>
-            </div>
-            <a className="btn btn--lime btn--lg" href={tgLink} target="_blank" rel="noopener noreferrer">
-              <Icon name="send" size={18} />
-              Connect Telegram
-            </a>
-          </aside>
-        )}
+        <ChatConnection user={user} telegramLink={tgLink} inbox refreshOnConnect={Boolean(q)} />
 
         {!q && !shared && !hidden && (
           <Setup steps={setupSteps({ goals: Boolean(goals), savedFromWeb: Boolean(savedFromWeb), platform: platformOf(ua) })} />
@@ -155,7 +162,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<Re
         {counts.all === 0 ? (
           <div className="empty">
             <h2>Nothing saved yet</h2>
-            <p>Send a link to the SiftLater bot in Telegram, with a note if you like. It will land here within a minute, summarized and sorted.</p>
+            <p>Links you save will appear here with a summary.</p>
           </div>
         ) : items.length === 0 ? (
           <p className="empty empty--line">{q ? 'Nothing matched that search.' : 'Nothing here yet.'}</p>
@@ -166,39 +173,45 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<Re
             {items.map((item) => (
               <Card key={item.id} item={item} tz={timeZone(user.timezone)} />
             ))}
-            {!tgLink && (
+            {(user.chat_id || user.wa_chat_id) && (
               <aside className="cta on-dark">
                 <Icon name="send" size={44} />
                 <div className="cta__text">
                   <h2>Saw something good?</h2>
-                  <p>Send the link to the SiftLater bot in Telegram, with a note if you like. It lands here within a minute, summarized and sorted.</p>
+                  <p>Send it to your SiftLater chat. Add a note about why you want to come back to it.</p>
                 </div>
               </aside>
             )}
           </div>
         )}
 
-        <footer className="foot">
-          <div className="foot__links">
-            <a className="linklike" href="/settings">Settings</a>
-            <form action={logout}>
-              <button type="submit" className="linklike">Sign out</button>
-            </form>
-            <a className="linklike" href={SOURCE_URL} target="_blank" rel="noopener" aria-label="Powered by SiftLater on GitHub">
-              Powered by SiftLater
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-                <path d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38l-.01-1.49c-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.65 7.65 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48l-.01 2.2c0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
-              </svg>
-            </a>
-          </div>
-          <Credit />
-        </footer>
+        <InboxFooter />
       </div>
 
       <div className="on-dark">
         <TabNav active={q || shared ? null : tab} counts={counts} variant="dock" />
       </div>
     </div>
+  );
+}
+
+function InboxFooter() {
+  return (
+    <footer className="foot">
+      <div className="foot__links">
+        <a className="linklike" href="/settings">Settings</a>
+        <form action={logout}>
+          <button type="submit" className="linklike">Sign out</button>
+        </form>
+        <a className="linklike" href={SOURCE_URL} target="_blank" rel="noopener" aria-label="Powered by SiftLater on GitHub">
+          Powered by SiftLater
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38l-.01-1.49c-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.65 7.65 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48l-.01 2.2c0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+          </svg>
+        </a>
+      </div>
+      <Credit />
+    </footer>
   );
 }
 

@@ -261,3 +261,12 @@ A setting changed in Vercel applies only from the next deploy: after changing on
 | The site refuses the password | `SIFT_PASSWORD` or `SESSION_SECRET` is missing in Vercel or too short (12 and 32 characters), or differs from `.env.local`. Run step 7, then deploy again. |
 | Every save fails with an AI error | The provider's key is missing (Settings names it) or wrong, or `SIFT_MODEL` names a model the provider does not have. |
 | Pages are slow | The database region is far from `fra1`. |
+
+### WhatsApp setup
+
+For a WhatsApp-only installation, use this path in place of the Telegram bot creation, secrets and webhook steps. The database, password, AI provider and deployment steps are shared.
+
+1. Create a Green-API instance and link the bot phone in its console. Copy the WhatsApp variables from `.env.example` into `.env.local` and the intended Vercel environment. [Sign up](https://console.green-api.com/registration)
+2. Run the additive migration before deploying. Set `SIFT_WHATSAPP_SCHEDULES=off` during initial verification.
+3. Deploy and run `npm run webhook:whatsapp -- https://your-site.example`. Sign in, select **Connect WhatsApp**, enter your number including country code, then tap **Connect** in the message.
+4. Send a link and tap **Favorite** on its card. Check Favorites on the site. Enable schedules after checking real delivery receipts. [Delivery settings and rollback](docs/configuration.md#whatsapp)

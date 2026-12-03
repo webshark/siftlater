@@ -1,0 +1,168 @@
+import { forUser } from './usage.ts';
+import { claimAudio, getItem, setShared, triage, type Triage } from './items.ts';
+import { processItem } from './process.ts';
+import { handleChatMessage, linksOf, listen } from './bot.ts';
+import { fetchImage } from './extract.ts';
+import { siteUrl } from './telegram.ts';
+import { send } from './chat.ts';
+import { sharing, speechSetup, transcribeMode, whatsAppSetup } from './config.ts';
+import { laterDate, timeZone, type LaterChoice } from './when.ts';
+import { whatsAppUser, type User } from './users.ts';
+import {
+  acceptChallenge,
+  sendConnectPrompt,
+  cardForTap,
+  challengeUser,
+  findCard,
+  linkCandidate,
+  waPairingCode,
+  startChallenge,
+  type WAChat,
+} from './wa-storage.ts';
+import { waReact, waSend } from './whatsapp.ts';
+import { claimWa, enqueueWa, finishWa, waEffect, type WaEvent } from './wa-events.ts';
+
+const shortcuts = new Map<string, string>([
+  ['❤', 'keep'],
+  ['⭐', 'keep'],
+  ['👍', 'done'],
+  ['✅', 'done'],
+  ['🙏', 'later'],
+  ['⏰', 'later'],
+  ['😢', 'drop'],
+  ['👎', 'drop'],
+  ['❌', 'drop'],
+]);
+const decisions = new Set(['keep', 'done', 'later', 'drop', 'tomorrow', 'saturday', 'week']);
+const hint = 'Tap Favorite, Later or Done on the card you want to change. For other actions, open the item link or reply directly to its card.';
+
+export async function acceptWaEvent(instance: string, e: WaEvent) {
+  const user = await whatsAppUser(instance, e.chat);
+  let uid = user?.id;
+  if (!uid && e.kind === 'button' && e.text === 'connect' && e.target) uid = (await challengeUser(instance, e.chat, e.target)) ?? undefined;
+  if (!uid && e.kind === 'text' && !e.target) {
+    const code = waPairingCode(e.text);
+    if (code) uid = (await linkCandidate(code, e.chat))?.id;
+  }
+  if (!uid) return false;
+  await enqueueWa(instance, uid, { ...e, linking: !user });
+  return true;
+}
+
+async function link(c: WAChat, e: WaEvent) {
+  if (e.kind === 'button' && e.text === 'connect' && e.target) {
+    if (await acceptChallenge(c, e.target)) {
+      await send(c, 'You’re connected to SiftLater! Send your first link here.');
+    }
+  } else if (e.kind === 'text' && !e.target) {
+    const code = waPairingCode(e.text);
+    if (!code) return;
+    const who = await linkCandidate(code, c.chat);
+    if (who?.id !== c.uid) return;
+    const nonce = await startChallenge(c, code);
+    await sendConnectPrompt(c, nonce, who.email);
+  }
+}
+
+async function dispatch(user: User, c: WAChat, e: WaEvent, received: Date) {
+  const card = !e.target ? null : e.kind === 'button' ? await cardForTap(c, e.target, e.text) : await findCard(c, e.target);
+  const selected = card?.actions.find((a) => e.text === (card.nonce ? `${a}:${card.nonce}` : a));
+  if (e.kind === 'button' && !selected) return;
+  const command = e.text.trim().toLowerCase();
+  const action =
+    e.kind === 'button' ? selected : e.kind === 'reaction' ? shortcuts.get(e.text.replaceAll('\uFE0F', '')) : command === 'favorite' ? 'keep' : command;
+  if (e.kind === 'reaction' && (!card || !action || card.kind !== 'item')) return;
+  if (card?.kind === 'audio' && e.kind === 'button' && selected === 'audio') {
+    if (transcribeMode(user) !== 'off' && (await claimAudio(c.uid, card.id, card.revision)))
+      await processItem(card.id, { notify: true, chat: c, audio: true });
+    return;
+  }
+  if (card?.kind === 'item' && action) {
+    if (decisions.has(action)) {
+      const choice = ['tomorrow', 'saturday', 'week'].includes(action) ? (action as LaterChoice) : 'saturday';
+      const decision = choice === action ? 'later' : (action as Triage);
+      if (
+        await triage(c.uid, card.id, decision, laterDate(choice, received, timeZone(user.timezone)), {
+          instance: c.instance,
+          chat: c.chat,
+          key: e.kind === 'button' ? 'button:' + e.target : 'decision:' + e.id,
+        })
+      )
+        await waReact(c.chat, e.target!, '✅').catch(() => {});
+      return;
+    }
+    if (action === 'listen') {
+      if (speechSetup() && whatsAppSetup()?.media) await listen(c.uid, c, card.id);
+      else await send(c, 'Audio messages are unavailable.');
+      return;
+    }
+    if (action === 'share') {
+      if (!sharing()) return void (await send(c, 'Sharing is turned off.'));
+      await setShared(c.uid, card.id, true);
+      const token = (await getItem(c.uid, card.id))?.share_token;
+      if (token) await send(c, 'Public link to this item', [[{ text: 'Share', url: `${siteUrl()}/s/${token}` }]]);
+      return;
+    }
+  }
+  if (e.kind === 'button' || e.kind === 'reaction' || (e.target && card?.kind !== 'item')) return;
+  if (!card && action && (decisions.has(action) || ['share', 'listen'].includes(action))) return void (await send(c, hint));
+  const parsed = linksOf({ text: e.text });
+  await handleChatMessage(user, c, {
+    ...parsed,
+    note: e.forwarded ? '' : parsed.note,
+    text: e.text.trim(),
+    about: card?.id,
+    image:
+      e.kind !== 'image'
+        ? undefined
+        : async () => {
+            const file = e.image && (await fetchImage(e.image, 5_000_000).catch(() => null));
+            if (!file) throw new Error('Could not read that image. Send a JPEG, PNG, WebP or GIF under 5 MB.');
+            return file;
+          },
+  });
+}
+
+export async function runWaJob(instance: string, event?: string) {
+  if (instance !== whatsAppSetup()?.instance) return false;
+  const job = await claimWa(instance, event);
+  if (!job) return false;
+  const e = job.event;
+  const c = { uid: job.uid, instance, chat: e.chat, incoming: e.id };
+  const user = await whatsAppUser(instance, e.chat);
+  await forUser(job.uid, async () => {
+    if (e.linking) {
+      if (!user) await waEffect(c, 'link', () => link(c, e));
+      return;
+    }
+    if (!user || user.id !== job.uid) return;
+    if (e.kind === 'text' && !e.target && waPairingCode(e.text)) {
+      await waEffect(c, 'already linked', () => send(c, 'This chat is already connected. Send a link to save it.'));
+      return;
+    }
+    // Save paths checkpoint independently so interruption on one URL cannot discard its siblings.
+    if ((e.kind === 'text' || e.kind === 'image') && !e.target && linksOf({ text: e.text }).urls.length)
+      return dispatch(user, c, e, job.received);
+    if (e.target && e.kind !== 'image') {
+      const action = e.text.trim().toLowerCase();
+      if (
+        e.kind === 'reaction' ||
+        (e.kind === 'button' && decisions.has(action.split(':')[0])) ||
+        decisions.has(action) ||
+        (e.kind === 'text' && !['listen', 'share'].includes(action) && !action.startsWith('/'))
+      )
+        return dispatch(user, c, e, job.received);
+    }
+    await waEffect(
+      c,
+      'message',
+      () => dispatch(user, c, e, job.received),
+      () =>
+        waEffect(c, 'interrupted notice', () =>
+          waSend(c.chat, 'Processing was interrupted. Check the item in SiftLater before trying again.').then(() => {}),
+        ),
+    );
+  });
+  await finishWa(instance, e.id, job.lease);
+  return true;
+}

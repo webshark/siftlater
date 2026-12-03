@@ -1,7 +1,7 @@
 // The morning run: archive what was warned and ignored, warn what is about to go, bring back snoozed
 // items, send today's pick, and fill in missing search-by-meaning vectors. No summaries are made here.
 import { embed, embedAll, embedKey } from './ai.ts';
-import { sendCard } from './bot.ts';
+import { cardText, sendCard } from './bot.ts';
 import { forUser } from './usage.ts';
 import {
   archiveExpired,
@@ -16,7 +16,10 @@ import {
   warnDays,
 } from './items.ts';
 import { esc, noLinks, send, siteUrl } from './telegram.ts';
-import { localHour, localWeekday, timeZone } from './when.ts';
+import { scheduledChat } from './chat.ts';
+import { queueSchedule } from './wa-schedule.ts';
+import { waText } from './whatsapp.ts';
+import { localDate, localHour, localWeekday, timeZone } from './when.ts';
 import { dailyPick, digestDay, expireDays } from './config.ts';
 import { activeUsers, type User } from './users.ts';
 
@@ -51,7 +54,9 @@ const WARN_LIST = 25;
 export async function runDaily(user: User, now = new Date()): Promise<string[]> {
   const log: string[] = [];
   const uid = user.id;
-  const owner = user.chat_id;
+  const owner = scheduledChat(user);
+  const day = localDate(now, timeZone(user.timezone));
+  const wokenIds: number[] = [];
   const days = expireDays(user);
   // Each step stands alone: one failed Telegram send must not stop the others.
   const step = async (name: string, fn: () => Promise<void>) => {
@@ -63,16 +68,19 @@ export async function runDaily(user: User, now = new Date()): Promise<string[]> 
     }
   };
 
-  if (owner) {
+  {
     let cards = 0;
     // Snoozes end first, so an item coming back is never warned or archived on its return morning.
     await step('wake', async () => {
-      const woken = await wakeSnoozed(uid);
+      const woken = await wakeSnoozed(uid, typeof owner === 'number');
+      wokenIds.push(...woken.map(i => i.id));
+      if (!owner) return;
       for (const item of woken.slice(0, MAX_CARDS)) {
-        await sendCard(owner, item, 'Back from Later');
+        if (typeof owner === 'number') await sendCard(owner, item, 'Back from Later');
+        else await queueSchedule(owner, day, 'wake', [item.id], waText(cardText(item, 'Back from Later')), 'wake:' + item.id);
         cards++;
       }
-      if (woken.length > MAX_CARDS) await send(owner, `And ${woken.length - MAX_CARDS} more are back in New.`);
+      if (typeof owner === 'number' && woken.length > MAX_CARDS) await send(owner, `And ${woken.length - MAX_CARDS} more are back in New.`);
       if (woken.length) log.push(`woke ${woken.length}`);
     });
 
@@ -81,18 +89,31 @@ export async function runDaily(user: User, now = new Date()): Promise<string[]> 
       const archived = await archiveExpired(uid, days);
       if (!archived) return;
       log.push(`archived ${archived}`);
+      if (!owner) return;
+      if (typeof owner !== 'number') {
+        await queueSchedule(owner, day, 'notice', [], `Moved ${archived} unopened items to Archive. You can still find them in SiftLater.`);
+        return;
+      }
       await send(owner, `Moved ${archived} ${archived === 1 ? 'item' : 'items'} you did not open in ${days} days to Archive. Search still finds ${archived === 1 ? 'it' : 'them'}.`, [
         [{ text: 'Open Archive', url: `${siteUrl()}/?tab=archive` }],
       ]);
     });
 
     await step('last call', async () => {
+      if (!owner) return;
       const warn = (await dueForLastCall(uid, days)).slice(0, WARN_LIST);
+      if (typeof owner !== 'number') {
+        if (!warn.length) return;
+        const lines = warn.map(i => '• ' + waText(esc(i.title ?? 'Untitled')).slice(0, 100));
+        const head = `Last call\nThese items move to Archive in ${warnDays(days)} days unless you open, favorite or snooze them.`;
+        await queueSchedule(owner, day, 'warn', warn.map(i => i.id), [head, ...lines, 'Send /next to go through them.'].join('\n'));
+        return;
+      }
       if (!warn.length) return;
       const lines = warn.map((i) => `• <a href="${siteUrl()}/item/${i.id}">${esc(noLinks(i.title ?? 'Untitled').slice(0, 100))}</a>`);
       await send(
         owner,
-        `<b>Last call</b>\nThese have waited ${days - warnDays(days)} days. They move to Archive in ${warnDays(days)} ${warnDays(days) === 1 ? 'day' : 'days'} unless you open, keep or snooze them.\n\n${lines.join('\n')}`,
+        `<b>Last call</b>\nThese have waited ${days - warnDays(days)} days. They move to Archive in ${warnDays(days)} ${warnDays(days) === 1 ? 'day' : 'days'} unless you open them, add them to Favorites or snooze them.\n\n${lines.join('\n')}`,
         [[{ text: 'Go through them here', callback_data: 'next' }]],
       );
       // Recorded only after the warning went out, and only for the items it named: no warning, no archiving.
@@ -101,12 +122,17 @@ export async function runDaily(user: User, now = new Date()): Promise<string[]> 
     });
 
     // The digest's day has the digest instead of a pick.
-    if (dailyPick(user) && localWeekday(now, timeZone(user.timezone)) !== digestDay(user))
+    if (owner && dailyPick(user) && localWeekday(now, timeZone(user.timezone)) !== digestDay(user))
       await step('pick', async () => {
         const n = Math.min(pickCount((await counts(uid)).new), MAX_CARDS - cards);
-        const picks = n > 0 ? await pickForToday(uid, n) : [];
+        const picks = n > 0 ? await pickForToday(uid, n, wokenIds) : [];
         for (const [i, item] of picks.entries()) {
-          await sendCard(owner, item, picks.length > 1 ? `Today's pick, ${i + 1} of ${picks.length}` : "Today's pick");
+          const heading = picks.length > 1 ? `Today's pick, ${i + 1} of ${picks.length}` : "Today's pick";
+          if (typeof owner !== 'number') {
+            await queueSchedule(owner, day, 'pick', [item.id], waText(cardText(item, heading)), 'pick:' + i);
+            continue;
+          }
+          await sendCard(owner, item, heading);
           await markPicked(uid, item.id); // only once it was actually sent
         }
         if (picks.length) log.push(`picked ${picks.length}`);

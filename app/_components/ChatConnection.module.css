@@ -1,0 +1,66 @@
+.welcome {
+  display: grid;
+  justify-items: start;
+  gap: 20px;
+  margin-block: clamp(24px, 7vw, 88px);
+}
+
+.welcome h1 {
+  max-width: 18ch;
+  font: 800 clamp(36px, 6vw, 64px)/1.04 var(--display);
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+
+.intro { max-width: 76ch; text-wrap: balance; }
+.welcome .intro { font-size: clamp(17px, 2vw, 20px); color: var(--muted); }
+
+.options {
+  --button-width: 14rem;
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  justify-items: start;
+  align-items: start;
+}
+
+.button {
+  width: min(100%, var(--button-width));
+  min-height: 48px;
+}
+
+.whatsapp { width: 100%; }
+.whatsapp summary { cursor: pointer; }
+.whatsapp summary::-webkit-details-marker { display: none; }
+.whatsapp summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.whatsapp[open] summary::after { transform: translateY(2px) rotate(225deg); }
+.whatsapp form { margin-top: 18px; }
+
+.telegramOption { position: relative; width: min(100%, var(--button-width)); }
+.telegram { background: #0079af; color: white; }
+.telegram:hover { background: #006a99; }
+.tooltip {
+  position: absolute;
+  z-index: 1;
+  inset: 100% 0 auto;
+  padding: 10px 14px;
+  background: var(--ink);
+  color: white;
+  border-radius: 12px;
+  font-size: 14px;
+  text-align: center;
+}
+.or { color: var(--muted); }
+@media (min-width: 640px) {
+  .choices { grid-template-columns: var(--button-width) auto var(--button-width); justify-content: start; }
+  .choices .whatsapp { grid-column: 1 / -1; grid-row: 1; }
+  .choices .or { grid-column: 2; grid-row: 1; line-height: 48px; }
+  .choices .telegramOption { grid-column: 3; grid-row: 1; }
+}

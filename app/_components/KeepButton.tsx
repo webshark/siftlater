@@ -10,12 +10,12 @@ export function KeepButton({ id, kept, iconOnly = false }: { id: number; kept: b
       <button
         type="submit"
         className={['keep', kept ? 'keep--on' : '', iconOnly ? 'keep--icon' : ''].filter(Boolean).join(' ')}
-        aria-label={iconOnly ? (kept ? 'Kept. Tap to stop keeping' : 'Keep') : undefined}
-        aria-pressed={iconOnly ? kept : undefined}
-        title={iconOnly ? (kept ? 'Kept' : 'Keep') : undefined}
+        aria-label="Favorite"
+        aria-pressed={kept}
+        title={kept ? 'Remove from Favorites' : 'Add to Favorites'}
       >
         <Icon name="star" filled={kept} />
-        {!iconOnly && <span className="keep__label">{kept ? 'Kept' : 'Keep'}</span>}
+        {!iconOnly && <span className="keep__label">{kept ? 'Favorited' : 'Favorite'}</span>}
       </button>
     </form>
   );

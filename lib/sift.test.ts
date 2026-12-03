@@ -409,7 +409,7 @@ test('Telegram cards drop the Listen and Share buttons when those are off', asyn
     assert.ok(labels().includes('🔊 Listen') && labels().includes('🔗 Share'));
     process.env.SIFT_LISTEN = 'off';
     process.env.SIFT_SHARING = 'off';
-    assert.deepEqual(labels(), ['★ Keep', '⏰ Later', '✓ Done', '✕ Drop', 'Open in SiftLater']);
+    assert.deepEqual(labels(), ['★ Favorite', '⏰ Later', '✓ Done', '✕ Drop', 'Open in SiftLater']);
   } finally {
     before.l === undefined ? delete process.env.SIFT_LISTEN : (process.env.SIFT_LISTEN = before.l);
     before.s === undefined ? delete process.env.SIFT_SHARING : (process.env.SIFT_SHARING = before.s);
@@ -465,7 +465,7 @@ test('every change to an item that its page shows also drops the cached page', a
   const { readFileSync } = await import('node:fs');
   const source = readFileSync(new URL('./items.ts', import.meta.url), 'utf8');
   // These write only columns the page never shows (or, for markPending, items that are never cached).
-  const exempt = ['setEmbedding', 'markPicked', 'markWarned', 'markResurfaced', 'markPending'];
+  const exempt = ['setEmbedding', 'markPicked', 'markWarned', 'applyScheduledReceipt', 'markResurfaced', 'markPending'];
   const offenders = source
     .split(/\n(?=export (?:async function|const|function) )/)
     .filter((chunk) => /\b(update items|delete from items)\b/.test(chunk))
@@ -522,7 +522,7 @@ test('every query about items or notes names the user it is for', async () => {
     for (const chunk of source.split(/\n(?=(?:export )?(?:default )?(?:async function|const|function) )/)) {
       const name = chunk.match(/^(?:export )?(?:default )?(?:async function|const|function) (\w+)/)?.[1] ?? '?';
       if (exempt.includes(name)) continue;
-      for (const q of sqlQueries(chunk))
+      for (const q of sqlQueries(chunk.replaceAll('write`', 'sql`')))
         if (/\b(from|update|into)\s+(items|notes)\b/.test(q) && !scoped(q)) offenders.push(`${file} ${name}`);
     }
   }
@@ -754,9 +754,9 @@ test('the gate\'s skip list is exactly the webhook, static files, the manifest a
   const pattern = source.match(/matcher: \['(.+)'\]/)?.[1].replaceAll('\\\\', '\\');
   assert.ok(pattern, 'proxy.ts has one matcher pattern');
   const gated = (path: string) => new RegExp(`^${pattern}$`).test(path);
-  for (const skipped of ['/api/telegram', '/_next/static/chunks/a.js', '/favicon.ico', '/icon.svg', '/apple-icon.png', '/manifest.webmanifest', '/icons/icon-192.png'])
+  for (const skipped of ['/api/telegram', '/api/whatsapp', '/_next/static/chunks/a.js', '/favicon.ico', '/icon.svg', '/apple-icon.png', '/manifest.webmanifest', '/icons/icon-192.png'])
     assert.equal(gated(skipped), false, skipped);
-  for (const through of ['/', '/login', '/settings', '/item/5', '/s/' + 'a'.repeat(24), '/api/export', '/api/image/5', '/api/daily', '/api/digest', '/api/telegram/x', '/api/telegramx', '/icons/../item/5', '/icons/a.png/x', '/icons/A.svg', '/manifest.webmanifest/x', '/_next/data/x'])
+  for (const through of ['/', '/login', '/settings', '/item/5', '/s/' + 'a'.repeat(24), '/api/export', '/api/image/5', '/api/daily', '/api/digest', '/api/telegram/x', '/api/telegramx', '/api/whatsapp/x', '/api/whatsappx', '/icons/../item/5', '/icons/a.png/x', '/icons/A.svg', '/manifest.webmanifest/x', '/_next/data/x'])
     assert.equal(gated(through), true, through);
 });
 

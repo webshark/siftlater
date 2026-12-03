@@ -38,3 +38,23 @@ export async function setSetting(userId: number, key: string, value: string) {
   await sql`insert into settings (user_id, key, value) values (${userId}, ${key}, ${value})
             on conflict (user_id, key) do update set value = excluded.value`;
 }
+
+export type MutationReceipt = { instance: string; chat: string; key: string };
+
+/** Commit the receipt and one item change together. A duplicate cannot repeat an old decision or note. */
+export function itemMutation(uid: number, receipt?: MutationReceipt) {
+  if (!receipt) return sql;
+  return async (strings: TemplateStringsArray, ...values: unknown[]) => {
+    const db = get();
+    try {
+      const [, rows] = await db.transaction([
+        db`insert into wa_receipts(user_id,instance,chat,action_key) values(${uid},${receipt.instance},${receipt.chat},${receipt.key})`,
+        db(strings, ...values),
+      ]);
+      return rows;
+    } catch (error) {
+      if ((error as { constraint?: string }).constraint === 'wa_receipts_pkey') return [];
+      throw error;
+    }
+  };
+}

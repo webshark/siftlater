@@ -4,7 +4,8 @@ import { expiringImage, extract, fetchImage, NeedsAudio, readCatalogJson, NO_TRA
 import { buildProfile, profileFrom, cleanLang, cleanScore, embed, embedKey, scriptLanguage, summarize } from './ai.ts';
 import { getImage, itemPage, leastUsedColor, matchingNotes, setEmbedding, topics } from './items.ts';
 import { bust, itemTag } from './cache.ts';
-import { safe, siteUrl, update } from './telegram.ts';
+import { itemCard, update, type Chat } from './chat.ts';
+import { safe, siteUrl } from './telegram.ts';
 import { cardButtons } from './bot.ts';
 import { PALETTE } from './topics.ts';
 import { transcribeMode } from './config.ts';
@@ -68,10 +69,10 @@ function withPlaceIds(places: PlaceExtra[]): Promise<PlaceExtra[]> {
 
 /**
  * Callers pass only ids of items they found through the user's own queries; everything below is done for the
- * item's own user. `notify` sends the result to Telegram; `ackId` is the "sifting" message to turn into that result;
+ * item's own user. `chat` is the initiating destination; `ackId` is Telegram's editable acknowledgment;
  * `audio` allows paying to watch a video when it has no subtitles; a user whose choice is "auto" always allows it.
  */
-export async function processItem(id: number, opts: { notify: boolean; ackId?: number; audio?: boolean }): Promise<void> {
+export async function processItem(id: number, opts: { notify: boolean; chat?: Chat | null; ackId?: number; audio?: boolean }): Promise<void> {
   let row: Record<string, any> | undefined;
   try {
     [row] = await sql`select id, user_id, url, note, status, extras, image is not null as has_image, tg_chat_id from items where id = ${id}`;
@@ -81,7 +82,8 @@ export async function processItem(id: number, opts: { notify: boolean; ackId?: n
   }
   if (!row) return;
   const uid = Number(row.user_id);
-  const chatId = row.tg_chat_id ? Number(row.tg_chat_id) : null;
+  const chatId = opts.chat === undefined ? (row.tg_chat_id ? Number(row.tg_chat_id) : null) : opts.chat;
+  if (chatId && typeof chatId !== 'number' && chatId.uid !== uid) return;
   const link = `${siteUrl()}/item/${id}`;
   // The function is cut off at 300 seconds; stop model calls early enough to record a clean failure.
   const deadline = Date.now() + 270_000;
@@ -174,7 +176,7 @@ export async function processItem(id: number, opts: { notify: boolean; ackId?: n
     if (opts.notify && chatId) {
       const filed = topic ? `Filed under ${safe(topic)}${row.note ? ', with your note' : ''}.` : 'Saved without a topic.';
       // A failed confirmation must not undo a successful save.
-      await update(chatId, opts.ackId, `<b>Saved.</b> ${safe(title ?? 'Untitled')}\n<i>${filed}</i>`, cardButtons(id)).catch((e) =>
+      await update(chatId, opts.ackId, `<b>Saved.</b> ${safe(title ?? 'Untitled')}\n<i>${filed}</i>`, cardButtons(id), itemCard(id)).catch((e) =>
         console.error('confirmation not sent:', (e as Error)?.message),
       );
     }
@@ -182,16 +184,16 @@ export async function processItem(id: number, opts: { notify: boolean; ackId?: n
     const reason = plainError(e, Boolean(row.has_image));
     // Log the message only: full model errors can carry the prompt, which holds the reader's notes.
     console.error(`processItem ${id} failed:`, (e as Error)?.message);
-    await sql`update items set status = 'failed', error = ${reason}, updated_at = now() where user_id = ${uid} and id = ${id}`.catch((err) =>
+    const failed = await sql`update items set status = 'failed', error = ${reason}, updated_at = now() where user_id = ${uid} and id = ${id} returning updated_at::text as revision`.catch((err) =>
       console.error(`processItem ${id}: could not record the failure:`, (err as Error)?.message),
     );
     if (wasReady) await bust(itemTag(id));
-    if (opts.notify && chatId && e instanceof NeedsAudio) {
+    if (opts.notify && chatId && failed?.[0] && e instanceof NeedsAudio) {
       // Saved, and waiting for a yes before spending on the audio.
       await update(chatId, opts.ackId, `Saved, but this video has no subtitles. I can watch it instead, reading its speech and the text on screen, for about 1 cent.`, [
         [{ text: '🎬 Watch the video', callback_data: `audio:${id}` }],
         [{ text: 'Open in SiftLater', url: link }],
-      ]).catch(() => {});
+      ], { kind: 'audio', id, actions: ['audio'], revision: failed[0].revision }).catch(() => {});
     } else if (opts.notify && chatId) {
       await update(chatId, opts.ackId, `Saved the link, but I could not read it: ${safe(reason)}\nYou can retry it in SiftLater.`, [
         [{ text: 'Open in SiftLater', url: link }],

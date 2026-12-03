@@ -47,7 +47,7 @@ const toPlain = (html: string) =>
   html.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
 export function siteUrl(): string {
-  const host = process.env.SITE_URL || process.env.VERCEL_PROJECT_PRODUCTION_URL || 'localhost:3000';
+  const host = process.env.SITE_URL || (process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_URL) || process.env.VERCEL_PROJECT_PRODUCTION_URL || 'localhost:3000';
   return host.startsWith('http') ? host.replace(/\/$/, '') : `https://${host}`;
 }
 

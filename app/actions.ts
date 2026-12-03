@@ -9,6 +9,8 @@ import { requireUser } from '@/lib/session.ts';
 import { endSessions, getUser, parsePrefs, setPrefs } from '@/lib/users.ts';
 import { forgetAttempts, LOCK_MINUTES, recordAttempt, tooManyAttempts } from '@/lib/attempts.ts';
 import * as items from '@/lib/items.ts';
+import { requestWaConnection } from '@/lib/wa-storage.ts';
+import { notificationChat } from '@/lib/chat.ts';
 import { processItem } from '@/lib/process.ts';
 import { forUser } from '@/lib/usage.ts';
 import { canonicalUrl, classify } from '@/lib/extract.ts';
@@ -26,6 +28,15 @@ const idOf = (form: FormData) => {
   if (!Number.isInteger(id) || id <= 0) throw new Error('Bad item id');
   return id;
 };
+
+export async function connectWhatsApp(_prev: string, form: FormData) {
+  const user = await requireUser();
+  try {
+    return await requestWaConnection(user, form.get('phone'));
+  } catch {
+    return 'failed';
+  }
+}
 
 export async function login(_prev: { error?: string } | undefined, form: FormData) {
   // A fixed pause makes guessing slow; the password itself is long and random.
@@ -161,8 +172,8 @@ export async function saveLinks(form: FormData) {
   }
   // Ticks off the inbox's setup step for saving from the browser or phone; never fails the save.
   await setSetting(user.id, 'saved_from_web', '1').catch(() => {});
-  // The card arrives on Telegram as for a link sent there (processItem never throws).
-  after(() => forUser(user.id, () => Promise.all(ids.map((id) => processItem(id, { notify: true })))));
+  // A save from the site sends its card to the selected linked chat.
+  after(() => forUser(user.id, () => Promise.all(ids.map((id) => processItem(id, { notify: true, chat: notificationChat(user) })))));
   revalidatePath('/', 'layout');
   redirect(`/save?saved=${ids.length}`);
 }

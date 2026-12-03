@@ -132,6 +132,44 @@ const statements = [
   `create index if not exists spend_at_idx on spend (at)`,
   // A user's own choice for videos with no subtitles: 'auto' watches them, 'ask' waits for a tap, empty follows SIFT_TRANSCRIBE.
   `alter table users add column if not exists transcribe text`,
+  `alter table users add column if not exists wa_chat_id text unique`,
+  `alter table users add column if not exists wa_instance text`,
+  `alter table users add column if not exists wa_link_code text unique`,
+  `create table if not exists wa_challenges (
+    instance text not null, chat text not null, nonce text not null, user_id bigint not null references users on delete cascade,
+    code_hash text not null, message_id text, expires_at timestamptz not null, primary key(instance, chat))`,
+  `alter table users add column if not exists wa_request_at timestamptz`,
+  `alter table wa_challenges add column if not exists requested_at timestamptz`,
+  `create table if not exists wa_sent (
+    instance text not null, chat text not null, message_id text not null, user_id bigint not null references users on delete cascade,
+    kind text not null, item_id bigint, revision timestamptz, actions text[] not null, primary key(instance, chat, message_id))`,
+  `alter table wa_sent add column if not exists nonce text`,
+  `alter table wa_sent add column if not exists created_at timestamptz not null default now()`,
+  `alter table wa_sent add column if not exists next_check timestamptz`,
+  `create index if not exists wa_sent_pending_idx on wa_sent(instance,next_check) where next_check is not null`,
+  `create table if not exists wa_receipts (
+    user_id bigint not null references users on delete cascade, instance text not null, chat text not null,
+    action_key text not null, primary key(user_id,instance,chat,action_key))`,
+  `create table if not exists wa_seen (
+    instance text not null, event_id text not null, user_id bigint not null references users on delete cascade,
+    payload jsonb, lease_until timestamptz, lease_id text, received_at timestamptz not null default now(),
+    primary key(instance, event_id))`,
+  `create table if not exists wa_effects (
+    instance text not null, event_id text not null, effect text not null, finished boolean not null default false,
+    primary key(instance,event_id,effect), foreign key(instance,event_id) references wa_seen on delete cascade)`,
+  `create table if not exists wa_schedule (
+    nonce text primary key, instance text not null, chat text not null, user_id bigint not null references users on delete cascade,
+    slot text not null, kind text not null, item_ids bigint[] not null, body text, started_at timestamptz,
+    message_id text, applied_at timestamptz, created_at timestamptz not null default now(),
+    unique(user_id,slot), unique(instance,chat,message_id))`,
+  `alter table wa_schedule add column if not exists checked_at timestamptz`,
+  `create index if not exists wa_schedule_pending on wa_schedule(instance,created_at) where body is not null`,
+  `create table if not exists wa_delivery (
+    instance text not null, chat text not null, message_id text not null, user_id bigint not null references users on delete cascade,
+    delivered_at timestamptz not null, primary key(instance,chat,message_id))`,
+  `create table if not exists wa_instance_state (
+    instance text primary key, state text not null, changed_at bigint not null, alert_pending boolean not null default false,
+    alerted boolean not null default false)`,
   // Facts about the thing an item is (a repository's stars and license, for example), see lib/extras.ts.
   `alter table items add column if not exists extras jsonb not null default '[]'`,
 ];

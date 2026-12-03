@@ -5,7 +5,6 @@ import {
   DAYS,
   aiModel,
   aiProvider,
-  botUsername,
   dailyPick,
   dayName,
   digestDay,
@@ -16,13 +15,14 @@ import {
   speechSetup,
   transcribeMode,
   transcriptProvider,
-  placesKey,
+  placesKey, whatsAppSetup, whatsAppOwnerOnly, whatsAppSchedules,
 } from '@/lib/config.ts';
+import { ChatConnection } from '@/app/_components/ChatConnection.tsx';
 import { missingKeys } from '@/lib/models.ts';
 import { saveGoals, saveSchedule } from '@/app/actions.ts';
 import { GOALS_MAX } from '@/lib/ai.ts';
 import { timeZone } from '@/lib/when.ts';
-import { siteUrl } from '@/lib/telegram.ts';
+import { connectLink, siteUrl } from '@/lib/telegram.ts';
 import { Icon } from '@/app/_components/Icon.tsx';
 import { Credit } from '@/app/_components/Credit.tsx';
 import { bookmarklet } from '@/app/_components/format.ts';
@@ -49,10 +49,9 @@ export default async function SettingsPage() {
   // self-hosted owner is an admin; on a hosted version other users see only what is theirs to change.
   const admin = user.is_admin;
   const env = (name: string) => admin && <> Default: <code>{name}</code></>;
-  const owner = user.chat_id;
   const embed = embedSetup();
   const speech = speechSetup();
-  const [[stats], profile, goals] = await Promise.all([
+  const [[stats], profile, goals, tgLink] = await Promise.all([
     sql`select (select count(*)::int from notes where user_id = ${uid}) as notes,
                (select count(*)::int from items where user_id = ${uid}) as total,
                (select count(*)::int from items where user_id = ${uid} and status = 'ready') as ready,
@@ -63,7 +62,9 @@ export default async function SettingsPage() {
                  or has_schema_privilege('public', 'CREATE') as db_can_change`,
     getSetting(uid, 'career_profile').catch(() => null),
     getSetting(uid, 'goals').catch(() => null),
+    connectLink(user).catch(() => null),
   ]);
+  const wa = whatsAppSetup();
   const missing = missingKeys();
   // What each schedule setting is when the user leaves it empty: this deployment's SIFT_... value.
   const defaults = { zone: timeZone(), pick: dailyPick(), digest: digestDay(), days: expireDays(), videos: transcribeMode() };
@@ -72,9 +73,11 @@ export default async function SettingsPage() {
 
   const rows: { group: string; items: [string, string, string][] }[] = [
     {
-      group: 'Required',
+      group: 'Services',
       items: [
-        ['Telegram', owner ? `Connected to your chat${botUsername() ? ` (@${botUsername()})` : ''}` : 'Not connected yet: use Connect Telegram on the inbox', 'TELEGRAM_BOT_TOKEN'],
+        ['WhatsApp', wa ? `Text and buttons configured. Audio upload ${wa.media ? 'configured' : 'unavailable'}.` : 'Off', 'GREEN_API_URL, GREEN_API_INSTANCE, GREEN_API_TOKEN, GREEN_API_WEBHOOK_TOKEN, GREEN_API_MEDIA_URL'],
+        ...(wa ? [['WhatsApp schedules', whatsAppSchedules() ? 'Enabled' : 'Paused', 'SIFT_CHANNEL, SIFT_WHATSAPP_SCHEDULES'],
+          ['WhatsApp connections', whatsAppOwnerOnly() ? 'Owner only' : 'Active accounts', 'SIFT_WHATSAPP_ACCESS']] as [string,string,string][] : []),
         ['AI model', `${PROVIDER_NAME[aiProvider()]}, ${aiModel()}${missing.length ? `. Missing: ${missing.join(', ')}` : ''}`, 'SIFT_AI, SIFT_MODEL'],
         ['Database', stats.db_can_change ? `Connected as ${stats.db_role}, which can also change tables` : `Connected as ${stats.db_role}: rows only, tables cannot be changed`, 'DATABASE_APP_URL'],
       ],
@@ -97,7 +100,7 @@ export default async function SettingsPage() {
       group: 'Finding and listening',
       items: [
         ['Search by meaning', embed ? `${PROVIDER_NAME[embed.provider]}, ${embed.model}. ${stats.embedded} of ${stats.ready} items ready, match floor ${searchCutoff()}` : 'Off: word search only', 'SIFT_SEARCH_MEANING, SIFT_EMBED_AI, SIFT_EMBED_MODEL'],
-        ['Listen in Telegram', speech ? `${PROVIDER_NAME[speech.provider]}, ${speech.model}` : 'Off (the site\'s Listen button uses your device\'s voice)', 'SIFT_LISTEN, SIFT_SPEECH_AI'],
+        ['Chat audio', speech ? `${PROVIDER_NAME[speech.provider]}, ${speech.model}` : 'Off (the site\'s Listen button uses your device\'s voice)', 'SIFT_LISTEN, SIFT_SPEECH_AI'],
         ['Share links', sharing() ? `On, ${stats.shared} shared now` : 'Off: no public pages', 'SIFT_SHARING'],
       ],
     },
@@ -114,8 +117,8 @@ export default async function SettingsPage() {
         </header>
         <section className="head">
           <h1>Settings</h1>
-          <p>{admin ? 'What this SiftLater is set up to do. Change a setting in your Vercel project (or .env.local) and redeploy.' : 'Your goals, schedule and downloads.'}</p>
         </section>
+        <ChatConnection user={user} telegramLink={tgLink} showGuideLink={stats.total === 0} />
         <form className="panel panel--sm" action={saveGoals}>
           <h2 className="eyebrow"><label htmlFor="goals">Your goals</label></h2>
           <p className="muted">
@@ -130,20 +133,6 @@ export default async function SettingsPage() {
           </div>
           <p className="settings__how">Sent to the AI model with each item, like the item itself. Never shown on share pages.</p>
         </form>
-        {admin && rows.map((r) => (
-          <section key={r.group} className="panel panel--sm">
-            <h2 className="eyebrow">{r.group}</h2>
-            <dl className="settings">
-              {r.items.map(([name, value, how]) => (
-                <div key={name} className="settings__row">
-                  <dt>{name}</dt>
-                  <dd>{value}</dd>
-                  <dd className="settings__how"><code>{how}</code></dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        ))}
         <form className="panel panel--sm" action={saveSchedule}>
           <h2 className="eyebrow">Your settings</h2>
           <p className="muted">Yours to change. Left on the default, each follows {admin ? 'this SiftLater\'s setting' : 'the usual setting'}.</p>
@@ -156,7 +145,7 @@ export default async function SettingsPage() {
                   {zones.map((z) => <option key={z} value={z}>{z}</option>)}
                 </select>
               </dd>
-              <dd className="settings__how">The morning pick and digest arrive at 09:00 on this clock.{env('SIFT_TIMEZONE')}</dd>
+              <dd className="settings__how">The morning pick and digest arrive in your connected chat at 09:00 in this time zone.{env('SIFT_TIMEZONE')}</dd>
             </div>
             <div className="settings__row">
               <dt><label htmlFor="daily_pick">Morning pick</label></dt>
@@ -195,7 +184,7 @@ export default async function SettingsPage() {
                   <select id="transcribe" name="transcribe" className="field field--tall" defaultValue={user.transcribe ?? ''}>
                     <option value="">Default ({defaults.videos === 'auto' ? 'watch them' : 'ask first'})</option>
                     <option value="auto">Watch them</option>
-                    <option value="ask">Ask me first in Telegram</option>
+                    <option value="ask">Ask me first</option>
                   </select>
                 </dd>
                 <dd className="settings__how">Watching reads the speech and the text on screen, for about a cent a video.{env('SIFT_TRANSCRIBE')}</dd>
@@ -239,9 +228,28 @@ export default async function SettingsPage() {
           </div>
           <p className="settings__how">
             JSON holds everything in text: summaries, takeaways, your notes and the full text or transcript. CSV is one row per item, without the full text. Screenshots and other pictures are not included.
-            {admin && <> Kept items as Markdown notes for a notes app: <code>npm run export-notes</code></>}
+            {admin && <> Favorites as Markdown notes for a notes app: <code>npm run export-notes</code></>}
           </p>
         </section>
+        {admin && (
+          <details className="panel panel--sm">
+            <summary>Technical settings</summary>
+            {rows.map((r) => (
+              <section key={r.group} className="panel panel--sm">
+                <h2 className="eyebrow">{r.group}</h2>
+                <dl className="settings">
+                  {r.items.map(([name, value, how]) => (
+                    <div key={name} className="settings__row">
+                      <dt>{name}</dt>
+                      <dd>{value}</dd>
+                      <dd className="settings__how"><code>{how}</code></dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            ))}
+          </details>
+        )}
         <footer className="foot">
           <Credit />
         </footer>

@@ -39,7 +39,7 @@ Ollama runs on your own machine. A SiftLater hosted on Vercel can reach it only 
 
 | Setting | Values | Default | Notes |
 |---|---|---|---|
-| `SIFT_TRANSCRIBE` | `off`, `ask`, `auto` | `auto` | Video transcripts. Subtitles are always fetched. A video that has none is watched (its speech and on-screen text, about 1 cent, through treg): `auto` does it straight away, `ask` asks in Telegram first. Each user can choose `auto` or `ask` for themselves in Settings; `off` turns transcripts off for everyone |
+| `SIFT_TRANSCRIBE` | `off`, `ask`, `auto` | `auto` | Video transcripts. Subtitles are always fetched. A video that has none is watched (its speech and on-screen text, about 1 cent, through treg): `auto` does it straight away, `ask` asks in the initiating chat first. Each user can choose `auto` or `ask` for themselves in Settings; `off` turns transcripts off for everyone |
 | `SIFT_TRANSCRIPT_PROVIDER` | `treg`, `scrapecreators` | whichever key is set | `TREG_TOKEN` or `SCRAPECREATORS_API_KEY`. No key means transcripts are off. Watching TikToks without subtitles, and a second YouTube source, need treg |
 | `SIFT_SEARCH_MEANING` | `on`, `off` | `on` | Off: word search only, no embedding calls |
 | `SIFT_SEARCH_CUTOFF` | between 0 and 1 | `0.35` (`0.2` for OpenAI's `text-embedding-3`, `0.55` for `nomic-embed-text`) | How close a meaning match must be. Models score on different scales; set it by hand for models other than the two defaults |
@@ -79,5 +79,30 @@ app is connected as.
 
 ## Your notes (optional)
 
-`npm run import-notes -- "/path/to/notes"` loads any folder of Markdown files (an Obsidian vault folder, Logseq, a plain folder). With notes, each item gets a "connects to your work" section and a 1 to 5 score; without, those simply do not appear. `npm run export-notes -- "/path/to/folder"` writes kept items back as Markdown notes.
+`npm run import-notes -- "/path/to/notes"` loads any folder of Markdown files (an Obsidian vault folder, Logseq, a plain folder). With notes, each item gets a "connects to your work" section and a 1 to 5 score; without, those simply do not appear. `npm run export-notes -- "/path/to/folder"` writes favorite items back as Markdown notes.
 
+
+## WhatsApp
+
+Create a Green-API Developer instance and link a dedicated WhatsApp number. The Developer plan allows three chats. [Green-API signup](https://console.green-api.com/registration)
+
+| Setting | Purpose |
+|---|---|
+| `GREEN_API_URL`, `GREEN_API_INSTANCE`, `GREEN_API_TOKEN` | Instance API address, ID and API token from the console |
+| `GREEN_API_WEBHOOK_TOKEN` | Separate random bearer secret for incoming notifications |
+| `GREEN_API_MEDIA_URL` | Media address from the console for MP3 uploads |
+| `WHATSAPP_NUMBER` | The bot’s own number with country code, used to prevent connecting it to itself |
+| `WHATSAPP_LINK_CODE` | Self-hosted owner's one-time code, 24–64 letters, digits, underscores or hyphens |
+| `SIFT_CHANNEL` | Preferred destination for website saves and schedules when both chats are linked. Defaults to Telegram. A sole linked chat receives both. |
+| `SIFT_WHATSAPP_SCHEDULES` | Set to `off` to pause WhatsApp schedules. Dual-linked users receive Telegram schedules. |
+| `SIFT_WHATSAPP_ACCESS` | Set to `owner` to limit new connections to the owner during rollout. |
+
+Run `npm run db:migrate -- --before-deploy` against the intended database before upgrading the app. Set its database URL, AI provider key and Green-API credentials on the target deployment before deploying. When copying from `.env.local`, read the file explicitly: Node’s `--env-file` leaves any already-exported shell value in place. Register its public HTTPS address with `npm run webhook:whatsapp -- https://your-site.example`. Green-API uses one webhook per instance. Registration enables incoming messages, instance state and outgoing delivery statuses. The command keeps the original settings in a private file under `~/.siftlater`. Use `npm run webhook:whatsapp -- --restore-previous` to undo a change of destination, or `--restore` for the original settings. Keep saved items and tables during rollback.
+
+Open Settings or the inbox. Enter your WhatsApp number with its country code, choose **Send WhatsApp message**, then tap **Connect** in WhatsApp within ten minutes. Send a link and use **Favorite**, **Later** (Saturday) or **Done** on its card. The item link opens all other choices. A quoted note, an image, a question or the commands `/next`, `/digest`, `/help` and `/listen` also work in the linked chat.
+
+The private retry schedule checks for interrupted work every ten minutes. To recover queued work manually, run `npm run whatsapp:retry` with the webhook deployment's database and instance settings. A worker lease lasts six minutes. If a provider call ended without a confirmed result, check the item or the chat history before explicitly trying it again.
+
+Green-API's successful send response means queued. A scheduled item is counted as picked, warned or resurfaced only on a delivered/read receipt for that message and active recipient. A missing receipt leaves the archive clock untouched. If cards stop, check instance authorization, webhook settings, plan chat limits and the configured media host for audio. A shared number has one provider queue.
+
+The free Developer instance supports three chats. Business is listed at $12 per month per instance. [Plan limits](https://green-api.com/en/docs/about-tariffs/) · [Pricing](https://green-api.com/en/)

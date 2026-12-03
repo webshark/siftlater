@@ -4,7 +4,7 @@
 
 <h1 align="center">SiftLater</h1>
 
-<p align="center"><b>A self-hosted read-later inbox you fill from Telegram, summarized by AI.</b></p>
+<p align="center"><b>A self-hosted read-later inbox you fill from Telegram or WhatsApp, summarized by AI.</b></p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/webshark/siftlater" alt="License: AGPL-3.0"></a>
@@ -17,7 +17,7 @@
   <sub><a href="https://siftlater.com/launch.mp4">Watch the full 43-second film</a>.</sub>
 </p>
 
-Send a link or a screenshot to your Telegram bot. SiftLater reads it, summarizes it in its own language, says
+Send a link or a screenshot to your SiftLater chat in Telegram or WhatsApp. SiftLater reads it, summarizes it in its own language, says
 how it helps with what you are working toward, files it under a topic and lists it on a private site you open
 from your phone or desktop. Each morning it picks what matters most to your goals, and what you never open is
 archived after a last call. It runs on your own Vercel account,
@@ -25,7 +25,7 @@ with the AI provider you choose.
 
 ## Quick start
 
-You need a Telegram bot, a database and an AI key, so it takes longer than 30 seconds. A coding agent does the
+You need a Telegram bot or a linked WhatsApp number, a database and an AI key, so it takes longer than 30 seconds. A coding agent does the
 rest. Paste this into Claude Code, Codex, Cursor or another coding agent:
 
 ```text
@@ -42,12 +42,12 @@ pasting your AI key, and anything that costs money. It runs on Vercel's free pla
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/media/telegram.jpg" alt="A link sent to the bot, and the card it sends back with Keep, Later, Done and Drop buttons."><br><b>Save from Telegram.</b> Send a link or a screenshot. Words next to the link become your note.</td>
+    <td width="50%"><img src="docs/media/telegram.jpg" alt="A link sent to the bot, and the card it sends back with Favorite, Later, Done and Drop buttons."><br><b>Save from Telegram.</b> Send a link or a screenshot. Words next to the link become your note.</td>
     <td width="50%"><img src="docs/media/inbox.jpg" alt="The inbox page with topic chips and item cards."><br><b>Sorted by topic.</b> A private site, searchable by words and by meaning.</td>
   </tr>
   <tr>
     <td><img src="docs/media/languages.jpg" alt="A Hebrew video and a Spanish recipe, each summarized in its own language."><br><b>In its own language.</b> Each item is summarized in the language it was written in.</td>
-    <td><img src="docs/media/one-tap.jpg" alt="A saved card in Telegram marked Kept."><br><b>One tap.</b> Keep, Later, Done or Drop, from the chat.</td>
+    <td><img src="docs/media/one-tap.jpg" alt="A saved card in Telegram marked as a favorite."><br><b>One tap.</b> Favorite, Later, Done or Drop, from the chat.</td>
   </tr>
   <tr>
     <td><img src="docs/media/ask.jpg" alt="A question to the bot and its answer, which links the saved item."><br><b>Ask what you saved.</b> A plain question gets an answer from your items.</td>
@@ -57,13 +57,13 @@ pasting your AI key, and anything that costs money. It runs on Vercel's free pla
 
 - **Your goals:** write a few lines on the Settings page about what you are working on, building or trying to learn (a job, a business, something personal). Each item then says how it helps, with one next step, and the morning pick puts the useful ones first. Have notes in Obsidian or another Markdown folder? Load them too (`npm run import-notes`) for a fuller picture.
 - **Save:** send a link or screenshot to the bot. Words next to the link become your note. It is summarized in its own language. Or share a link from Android's Share menu (once SiftLater is on the home screen), or save the page you are on with the bookmarklet on the Settings page.
-- **Decide from the chat:** every card has Keep, Later, Done and Drop buttons, plus Listen and Share. `/next` goes through what is waiting.
+- **Decide from the chat:** every card has Favorite, Later, Done and Drop buttons, plus Listen and Share. `/next` goes through what is waiting.
 - **Add a note later:** reply to any of the bot's cards with a few words.
 - **Ask:** send the bot a question in plain words; it answers from what you saved.
 - **Every morning (09:00 in your time zone):** items back from Later, a pick of 1 to 3, and a last call for items unopened for about three weeks (they then move to Archive; nothing is deleted).
-- **Sunday:** a digest of what is waiting, most relevant first, and one kept item brought back. `/digest` sends it now.
+- **Sunday:** a digest of what is waiting, most relevant first, and one favorite item brought back. `/digest` sends it now.
 - **Play it here:** videos, posts and audio from YouTube, TikTok, Instagram, X, Vimeo, Spotify and a few more play on the item page after one tap.
-- **Site:** New, Viewed, Keep, Archive and Everything tabs; search by words and by meaning; public share links per item (the Shared chip lists them); add it to your phone's home screen to open it like an app.
+- **Site:** New, Viewed, Favorites, Archive and Everything tabs; search by words and by meaning; public share links per item (the Shared chip lists them); add it to your phone's home screen to open it like an app.
 - **Export:** Settings has two downloads of everything you saved: a JSON file with all the text (summaries, notes, full text) and a CSV for a spreadsheet. Pictures are not included.
 
 ### Enrichments
@@ -97,7 +97,7 @@ piling up. It had to run on my own server with the AI model I picked, so it is o
 Three things are required; everything else is optional and can be turned on later.
 
 1. **A database.** Neon Postgres (free plan is enough). On Vercel, add it from the Marketplace and `DATABASE_URL` is set for you. Then run `npm run db:migrate`. When updating SiftLater, run it again **before** deploying the new version: new code can need new columns. Updating from a version without users (before every item had a `user_id`): run `npm run db:migrate -- --before-deploy`, deploy, then `npm run db:migrate` once more, and sign in again (older sign-in cookies stop working).
-2. **A Telegram bot.** Create one with @BotFather, then set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, a random `TELEGRAM_WEBHOOK_SECRET` and a random `TELEGRAM_LINK_CODE` (24+ characters). Point the bot at the site with `npm run webhook -- https://your-site` (it registers the webhook with the secret and the updates the bot needs), sign in to the site, and press **Connect Telegram**.
+2. **A chat.** For WhatsApp, follow [Green-API setup](docs/configuration.md#whatsapp). For Telegram, Create one with @BotFather, then set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, a random `TELEGRAM_WEBHOOK_SECRET` and a random `TELEGRAM_LINK_CODE` (24+ characters). Point the bot at the site with `npm run webhook -- https://your-site` (it registers the webhook with the secret and the updates the bot needs), sign in to the site, and press **Connect Telegram**.
 3. **An AI model.** Pick one provider with `SIFT_AI` and give it its key: the gateway (the default, no key needed on Vercel), OpenAI, Anthropic, OpenRouter or Ollama.
 
 Plus `SIFT_PASSWORD` (12+ random characters) and `SESSION_SECRET` (32+). `.env.example` lists every setting. The site's **Settings** page (link at the bottom of the inbox) shows what is on, what is off, and which key is missing.
@@ -116,7 +116,7 @@ npm test               # unit tests
 npm run db:migrate     # create or update the database tables (safe to repeat)
 npm run test:db        # tests of the database rules, on a separate "sift_test" database
 npm run import-notes -- "/path/to/notes"          # load a Markdown notes folder for "connects to your work"
-npm run export-notes -- "/path/to/folder"         # write every kept item as a Markdown note
+npm run export-notes -- "/path/to/folder"         # write every favorite item as a Markdown note
 npm run webhook -- https://your-site.vercel.app    # point your Telegram bot at the site
 ```
 
@@ -151,7 +151,7 @@ Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says ho
 
 Ideas written up but not built yet:
 
-- **WhatsApp** as a second way to send links. [The plan](docs/whatsapp-plan.md).
+
 - **Email**: forward a link from your own address. [The plan](docs/email-plan.md); not decided yet.
 
 ## License

@@ -20,6 +20,9 @@ async function withModel<T>(call: (model: Model) => Promise<T>): Promise<T> {
   try {
     return await call(languageModel());
   } catch (e) {
+    // Some providers echo part of a rejected key. Neither the stored item error nor its chat reply needs it.
+    if ((e as { statusCode?: number })?.statusCode === 401 || /incorrect api key|invalid.api.key/i.test(String((e as Error)?.message)))
+      throw new Error('The AI provider rejected its API key. Check the key configured for this deployment.');
     if (aiProvider() !== 'gateway' || aiModel() === FREE_MODEL || !/free tier/i.test(String((e as Error)?.message))) throw e;
     console.warn(`${aiModel()} needs AI Gateway credits; using ${FREE_MODEL} for now`);
     return call(languageModel('gateway', FREE_MODEL));

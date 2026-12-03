@@ -11,6 +11,8 @@ export type User = {
   is_admin: boolean;
   /** The Telegram chat the bot talks to, once linked. */
   chat_id: number | null;
+  wa_chat_id: string | null;
+  wa_instance: string | null;
   // Preferences. Empty means the SIFT_... setting of this deployment.
   timezone: string | null;
   digest_day: string | null;
@@ -26,7 +28,7 @@ export type User = {
 /** The preferences part of a user, which lib/config.ts and lib/when.ts read. */
 export type Prefs = Partial<Pick<User, 'timezone' | 'digest_day' | 'expire_days' | 'daily_pick' | 'transcribe'>>;
 
-const cols = `id, email, name, avatar_url, status, is_admin, tg_chat_id as chat_id, timezone, digest_day, expire_days, daily_pick, transcribe, plan, sessions_after`;
+const cols = `id, email, name, avatar_url, status, is_admin, tg_chat_id as chat_id, wa_chat_id, wa_instance, timezone, digest_day, expire_days, daily_pick, transcribe, plan, sessions_after`;
 
 const asUser = (r: Record<string, any>): User =>
   ({ ...r, id: Number(r.id), chat_id: r.chat_id == null ? null : Number(r.chat_id), sessions_after: r.sessions_after == null ? null : Number(r.sessions_after) }) as User;
@@ -50,9 +52,9 @@ export async function userByLinkCode(code: string): Promise<User | null> {
   return rows[0] ? asUser(rows[0]) : null;
 }
 
-/** Everyone the scheduled runs are for: active, with a chat to send to. */
+/** Maintenance also runs for active users without a working chat. */
 export async function activeUsers(): Promise<User[]> {
-  return (await sql`select ${sql.unsafe(cols)} from users where status = 'active' and tg_chat_id is not null order by id`).map(asUser);
+  return (await sql`select ${sql.unsafe(cols)} from users where status = 'active' order by id`).map(asUser);
 }
 
 /** Whether a chat belongs to any account, turned off or not. */
@@ -125,4 +127,9 @@ export async function setPrefs(userId: number, p: Prefs): Promise<void> {
   await sql`update users set timezone = ${p.timezone ?? null}, digest_day = ${p.digest_day ?? null},
               daily_pick = ${p.daily_pick ?? null}, expire_days = ${p.expire_days ?? null},
               transcribe = ${p.transcribe ?? null} where id = ${userId}`;
+}
+
+export async function whatsAppUser(instance: string, chat: string): Promise<User | null> {
+  const [r] = await sql`select ${sql.unsafe(cols)} from users where wa_instance = ${instance} and wa_chat_id = ${chat} and status = 'active'`;
+  return r ? asUser(r) : null;
 }

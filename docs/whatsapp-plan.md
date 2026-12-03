@@ -1,7 +1,6 @@
-# WhatsApp channel: plan and sketch
+# WhatsApp integration plan
 
-Status: plan only. Nothing here is built. The code blocks are sketches to show shape, not code to paste.
-Green-API's docs were read on 2026-12-01; nothing was tried against a live number. See "Check before building".
+The WhatsApp pilot now has an application webhook, account linking, item cards and chat commands. Green-API is registered to an isolated preview. The original live phone test verified the provider's buttons, replies and reactions. The application pilot linked the owner through a real Connect tap. After correcting the pilot's OpenAI credential, the owner's Facebook Reel reached Ready and Green-API reported its three-button card sent. The deployed preview also generated a summary and an embedding, recovered an expired event lease and ignored a duplicate. Green-API accepted an MP3 upload on the configured media host. The owner tapped Later on the Facebook Reel. The signed-in site removed it from New and showed “Back in New on Sat 5 Dec.” Replaying the provider-recorded tap at the preview webhook preserved its snooze time and single decision receipt. The three-card phone check also passed. The star action put the oldest card’s item in Favorites and removed it from New, Later snoozed the middle item until Saturday, and Done moved the newest item into Viewed. Each provider-recorded tap matched its original card. Replaying all three preserved the item timestamps and one decision per card. The device used for those checks was an iPhone. Android verification is still pending.
 
 ## What this is
 
@@ -14,12 +13,28 @@ Telegram stays as it is. A user can link both chats; one setting decides which g
 An earlier version of this plan used WAHA, a self-hosted server. Green-API replaced it because it needs no
 always-on host: it is plain HTTPS in both directions, so it runs on the Vercel functions SiftLater already has.
 
+## Remaining work, in build order
+
+**First release milestone:** from a WhatsApp chat linked to a test account, send a new link, receive its item card, tap **Favorite**, then verify that exact item appears in Favorites and leaves New on the website. Steps 1–5 deliver this milestone. The release adds a durable queue for WhatsApp schedules. A matching delivery receipt advances the clock for the exact items in the message.
+
+1. **Define the shared save and triage operations.** In `lib/bot.ts`, separate Telegram message parsing, keyboards and callback acknowledgments from link saving and item decisions. Pass the initiating chat and reply target through `lib/process.ts`, including when a failed item is retried from another channel. Cover Telegram caption links, multi-link saves, notes, commands and the Later menu with regression tests. The first PR can ship with Telegram as its only caller.
+2. **Add storage and the Green-API client.** Extend `scripts/migrate.mjs`, `lib/users.ts` and `lib/items.ts` with WhatsApp chat links, expiring link challenges, incoming event claims and a mapping from sent card to user, chat, item, message kind and offered actions. In `lib/config.ts` and `lib/whatsapp.ts`, add optional credentials, plain sends and three-button sends. Keep the SiftLater item URL in the body so Drop and alternative snooze dates stay accessible. Verify formatting, safe links, token-free errors and user isolation in `sift_test`.
+3. **Receive real webhooks.** Add `POST /api/whatsapp`, its exact `proxy.ts` exemption and `npm run webhook:whatsapp` for registration. Validate the bearer secret and instance, accept supported private chat events, and check the linked user’s active status. Persist work before acknowledging it. Give pending work a retry path after a worker interruption. Scope item creation, triage and paid work so redelivery cannot repeat their effects. Run user work inside `forUser(user.id, …)`. On a preview deployment with isolated test data, verify a real pushed event, a duplicate and recovery after an interrupted handler.
+4. **Link an account from Settings.** Show the operator’s setup status and a signed-in user’s WhatsApp number form. The code starts a ten-minute challenge naming the account. A **Connect** button on that exact prompt binds the chat and consumes the current code atomically. Check expiry, code rotation, disabled accounts, two chats claiming one code and a chat already bound to another account. Add WhatsApp to inbox onboarding where it currently offers Connect Telegram.
+5. **Complete the link → card → button flow.** Reuse canonicalization, per-user duplicate detection, extraction and summarization. Send the result to the initiating chat and save the provider’s returned card ID. Dispatch `interactiveButtonsResponse.selectedId` only after matching the original card ID, chat, user and offered action. Reuse `triage` and `laterDate` for Favorite, Later and Done. A standalone action word gets a hint. A failed card send leaves the saved item intact. On the preview phone, send two links and tap **Favorite** on the older card, **Later** on the newer one and **Done** on a third. Check each result on the website and replay a tap.
+6. **Bring over the remaining chat features.** Add forwarded captions, screenshots and image documents, questions over saved items, quoted notes, optional reaction shortcuts, sharing, and `/help`, `/next`, `/digest` and `/listen`. Use the existing safe image fetch path, byte limit and file signature checks. Test MP3 upload using the configured media URL. Respect each user’s audio mode and the environment override. Consume a paid approval once for an item still awaiting audio and verify its spend row. Exercise unavailable media, failed sends, missing optional keys, and empty or changed reactions.
+7. **Enable scheduled WhatsApp delivery.** Update `activeUsers()`, `lib/daily.ts` and the digest route. Select the sole linked channel or use `SIFT_CHANNEL` when both are linked. Keep morning maintenance such as waking snoozes and backfilling embeddings independent of provider availability. Retain the provider message ID and the items named in each pending send. Apply picked, warned, resurfaced and digest timestamps once on a matching delivered/read status. Verify that late receipts respect newer item decisions and that a failed or unconfirmed warning cannot start the archive clock. Test disconnected and reconnected instances, duplicate and out-of-order statuses, and the admin state alert.
+8. **Release the self-hosted integration.** Document signup, linking the number, secrets, registration, schedule choice and troubleshooting in `docs/configuration.md` and `SETUP-WITH-AN-AGENT.md`. Update the README, Settings and agent guidance. Run typecheck and unit tests for each change, DB tests for schema and query changes, and a production build before rollout. Verify the existing Telegram save and tap flow with WhatsApp disabled. Apply additive migrations before deploying code that reads them. Register the production webhook after deployment, verify the pilot milestone, then enable scheduled sends once delivery receipts pass. For rollback, restore the prior webhook settings, route dual-linked users’ schedules to Telegram and retain saved items and additive tables.
+9. **Roll out hosted accounts.** Confirm the plan’s chat limits and pricing, support per-user link codes in the hosted admission flow, and update the hosted security checklist and privacy notice for Green-API’s access to messages and media. Verify two-user isolation, account deactivation, chat reassignment, cleanup, masked operational logs and behavior under the shared number’s send queue. Check button rendering on both iOS and Android before widening access.
+
 ## What it costs
 
 | Who | Green-API plan | Price | Limit that matters |
 |---|---|---|---|
 | A self-hoster (one user) | Developer | $0 | 3 chats in total, 1 instance. One user is one chat. |
-| The hosted app | Business | $12 a month per number (list price; monthly or yearly billing not confirmed) | Chats unlimited |
+| The hosted app | Business | $12 a month per number (listed monthly price per instance) | Chats unlimited |
+
+[Official plan limits](https://green-api.com/en/docs/about-tariffs/) · [Business pricing](https://green-api.com/en/)
 
 On the free plan Green-API only passes on messages from 3 chats, so the hosted app cannot use it: a fourth
 person would never reach the bot. Both plans also need a number and a phone that stays charged and online
@@ -31,11 +46,11 @@ person would never reach the bot. Both plans also need a number and a phone that
 |---|---|---|
 | Service | Green-API | HTTP in, webhooks out, no server of our own. |
 | Number | A dedicated number for the bot | A ban then costs that number, not anyone's own WhatsApp. |
-| Triage | Emoji reactions on the card, plus a few reply words | A card has four decisions and Green-API's reply buttons stop at three, are marked beta, and can be pressed once. Reactions are needed either way. |
-| Reply buttons | Tested in Phase 0, added in Phase 7 only if they hold up | Their docs disagree with themselves about the tap format. Nothing may depend on them. |
-| "Sifting…" note | The bot reacts 👀 to the user's message, then sends the card as a reply to it | No message to edit later (edits are capped at 100 a month on the free plan, and at 15 minutes). |
+| Triage | Put **Favorite**, **Later** and **Done** buttons on each item card. Later snoozes until Saturday. | In the phone test, typing `Keep` in the composer produced a standalone message with no item reference. Tapping a labeled action needs no swipe or typed reply. |
+| Other actions | Include the SiftLater item link in the body for Drop, other snooze dates and changing a decision. | Green-API’s beta reply-button method allows three buttons and one selection per message. The item link also works on clients that omit the buttons. |
+| "Sifting…" note | The bot reacts 👀 to the user's message, then sends the item card in the same chat | No message to edit later (edits are capped at 100 a month on the free plan, and at 15 minutes). |
 | Which chat gets the morning run and digest | WhatsApp when it is the only chat linked; with both linked, `SIFT_CHANNEL` (`telegram` by default) | One setting, so a trial can run with Telegram still doing the scheduled sends. |
-| Linking a chat | The user sends their link code, the bot asks, the user confirms | A link carrying someone else's code must not attach your chat to their account. The hosted version's security checklist asks the same of Telegram. |
+| Linking a chat | The user enters their WhatsApp number, the user taps Connect in the request, and the bot confirms the connection | A link carrying someone else's code must not attach your chat to their account. The hosted version's security checklist asks the same of Telegram. |
 | Polls instead of reactions | No | Each card would need a second message. |
 
 ## How the pieces map
@@ -43,29 +58,31 @@ person would never reach the bot. Both plans also need a number and a phone that
 | Telegram today | WhatsApp through Green-API |
 |---|---|
 | `x-telegram-bot-api-secret-token` header | `Authorization: Bearer <token>`, the `webhookUrlToken` we set |
-| `update_id` in `tg_seen` | `idMessage` in a new `wa_seen` (see the check list: a reaction's id is unverified) |
+| `update_id` in `tg_seen` | `idMessage` in a new `wa_seen`. Changing a reaction produced a new event ID in the phone test. |
 | `users.tg_chat_id`, a number | `users.wa_chat_id`, a string such as `9725…@c.us` |
-| `/start <code>` from a `t.me` link | The code sent as a message from a `wa.me/<number>?text=<code>` link, then a confirmation |
+| `/start <code>` from a `t.me` link | Enter a number in SiftLater, then tap Connect in the WhatsApp message |
 | HTML (`<b>`, `<i>`, `<a>`) | `*bold*`, `_italic_`, bare URLs |
-| Inline buttons under a card | A legend line in the card text, and a row in `wa_sent` saying what the card is about |
-| Button tap (`callback_query`) | A `reactionMessage` webhook, or a one-word reply to the card |
+| Inline buttons under a card | Three native reply buttons, with the item and message kind recorded in `wa_sent` |
+| Button tap (`callback_query`) | The selected button ID and original card ID from the incoming notification |
 | Item id read from the card's buttons | Item id looked up in `wa_sent` by the message's id (`stanzaId`) |
 | Toast after a tap (`answerCallbackQuery`) | The bot reacts ✅ to the card (`sendReaction`). Failures are sent as a message. |
-| "Decided" label written into the buttons | The user's own reaction stays on the card |
+| "Decided" label written into the buttons | The pressed button shows the selection on supported clients |
 | `editMessageText` | Not used. Every update is a new message. |
 | `sendAudio` (MP3) | `sendFileByUpload` with an `.mp3` file name |
 | `getFile` download | `fileMessageData.downloadUrl` from the webhook, fetched through `safeGet` |
 | `sendChatAction` typing | Skipped |
 
-### Reactions and reply words
+### Card actions
 
-The first emoji in each row is in WhatsApp's default reaction bar, so it is one long-press and one tap.
+Use `sendInteractiveButtonsReply` with the item link in the body and a stable ID for each button. On a tap, look up the original message in the linked user's chat and accept only an action offered on that message. The pilot includes a random per-card reference in each button ID. This lets it recover the provider message ID from the outgoing journal after an interrupted send. On the test phone, Green-API sent `interactiveButtonsResponse`. Its `selectedId` identified the button and its `stanzaId` matched the ID returned when the card was sent. [Green-API button method](https://green-api.com/en/docs/api/sending/SendInteractiveButtonsReply/) · [Example tap](https://green-api.com/en/docs/api/receiving/notifications-format/incoming-message/InteractiveButtonsReply/)
+
+A standalone action word such as `Favorite` gets a short hint to tap the button on the intended card. Leave all items untouched. Reactions and explicit quoted replies are optional shortcuts. Match quoted command words case-insensitively and preserve the original text for notes.
 
 | On a card | Means |
 |---|---|
-| ❤️ or ⭐ | Keep |
-| 👍 or ✅ | Done |
-| 🙏 or ⏰ | Later, back on Saturday (the default the Telegram button uses) |
+| **Favorite** button, ❤️, ⭐ or quoted `favorite` (also accepts `keep`) | Add to Favorites |
+| **Done** button, 👍 or ✅ | Done |
+| **Later** button, 🙏 or ⏰ | Later, back on Saturday (the default the Telegram button uses) |
 | 😢, 👎 or ❌ | Drop |
 | Reply `tomorrow`, `saturday` or `week` | Later, until then |
 | Reply `listen` / `share` | Same as the Telegram buttons |
@@ -73,8 +90,8 @@ The first emoji in each row is in WhatsApp's default reaction bar, so it is one 
 
 | On another message from the bot | Means |
 |---|---|
-| 👍 or reply `yes`, on "no subtitles, listen for about 1 cent?" | Approve the paid audio |
-| 👍 or reply `yes`, on "link this chat to …?" | Link the chat |
+| Tap **Watch for about 1 cent** on the audio question | Approve the paid audio |
+| Tap **Connect** on the link question | Link the chat |
 
 Changing a reaction applies the new decision. Removing one does nothing. `/next`, `/digest` and `/help` work
 as typed commands, and `/listen` replaces the "Listen to the top five" button.
@@ -84,122 +101,13 @@ means and does nothing. Their legend says to send `/next`. The morning run stays
 same reason.
 
 A 👍 on a card must never count as paying for audio or as linking a chat. That is why `wa_sent` records what
-kind of message each one is, and a yes is accepted only on the question itself.
+kind of message each one is, and an approval button works only on its own outstanding question.
 
-## Code shape
+## Message processing
 
-One new file mirrors `lib/telegram.ts`, one small file picks between the two, and `lib/bot.ts` is split
-where it is Telegram-shaped today. No channel interface or plugin system: two channels, chosen by the
-type of the chat id.
+The Telegram and WhatsApp routes each parse their own payloads. Shared handlers take the authenticated user, channel, destination chat and optional reply target together. Telegram can edit its acknowledgment. WhatsApp sends a new button card. For a web share or bookmarklet save in `app/actions.ts`, use the user's linked notification channel. An explicit retry in a chat always replies in that chat.
 
-```ts
-// lib/chat.ts (sketch). A Telegram chat id is a number, a WhatsApp one is a string. That picks the channel.
-export type ChatId = number | string;
-const wa = (c: ChatId): c is string => typeof c === 'string';
-
-export const send = (c: ChatId, html: string, k?: Keyboard, replyTo?: string) =>
-  wa(c) ? W.send(c, html, k, replyTo) : T.send(c, html, k);
-export const update = (c: ChatId, ackId: number | string | undefined, html: string, k?: Keyboard) =>
-  wa(c) ? W.send(c, html, k, ackId as string | undefined) : T.update(c, ackId as number | undefined, html, k);
-export const sendAudio = (c: ChatId, mp3: Uint8Array, title: string) => (wa(c) ? W.sendAudio(c, mp3, title) : T.sendAudio(c, mp3, title));
-
-/** Where a user's scheduled messages go: the only chat linked, or with both, the one SIFT_CHANNEL names. */
-export const chatOf = (u: User): ChatId | null =>
-  u.wa_chat_id && (channel() === 'whatsapp' || !u.chat_id) ? u.wa_chat_id : u.chat_id;
-```
-
-```ts
-// lib/whatsapp.ts (sketch)
-async function call(method: string, body: unknown) {
-  const g = greenApi()!; // lib/config.ts; null when WhatsApp is not set up
-  const r = await fetch(`${g.url}/waInstance${g.instance}/${method}/${g.token}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  // The token is part of the URL. An error names the method and the status, never the URL.
-  if (!r.ok) throw new Error(`WhatsApp ${method} failed: ${r.status}`);
-  return r.json();
-}
-
-export async function send(chatId: string, html: string, keyboard?: Keyboard, replyTo?: string) {
-  const m = await call('sendMessage', { chatId, message: toWhatsApp(html, keyboard), linkPreview: false, ...(replyTo ? { quotedMessageId: replyTo } : {}) });
-  // The same buttons Telegram would show say what this message is about. Recorded only after the send worked.
-  const about = sentOf(keyboard); // { itemId, kind: 'card' | 'run' | 'ask' | 'digest' } or null
-  // The row's user is filled in from users.wa_chat_id by the insert itself, so nothing is recorded for an unlinked chat.
-  if (about) await recordSent(chatId, m.idMessage, about).catch(() => {});
-  return { message_id: m.idMessage };
-}
-
-/** Whether the linked number can send now, asked once per scheduled run. A 200 from sendMessage only means "queued". */
-export async function ready(): Promise<boolean> {
-  try {
-    return (await state()).stateInstance === 'authorized'; // getStateInstance
-  } catch (e) {
-    // A wrong token or a rate limit is not "phone off". Say so in the log, or every user is skipped in silence.
-    console.error('WhatsApp state check failed:', (e as Error).message);
-    return false;
-  }
-}
-```
-
-`wa_sent` has two writers. `recordSent` above is for messages to a linked chat. The link question goes to a
-chat that is not linked yet and has no buttons, so `linking()` records it itself, with kind `link` and the id
-of the user whose code it was. Reads take the user id first, like every other query in `lib/items.ts`.
-
-`toWhatsApp(html, keyboard)` is pure and is the one place text becomes a WhatsApp message. In order:
-
-1. Split into tags and text.
-2. In text: undo the HTML escaping, then break anything WhatsApp would turn into a link (see "Link rule").
-3. `<b>` becomes `*`, `<i>` becomes `_`.
-4. `<a href>` keeps its URL only when it starts with `siteUrl()` followed by `/` (a bare prefix would also
-   match `https://your-site.evil.com`). Any other anchor becomes plain text.
-   More than five anchors in one message (the digest) are shown as titles only.
-5. Buttons: link buttons become an `Open: <url>` line. Tap buttons become one legend line chosen by kind,
-   such as `❤️ keep · 👍 done · 🙏 later · 😢 drop`.
-
-`lib/bot.ts` changes, with Telegram behaving exactly as before:
-
-```ts
-// What a message from a user looks like once the channel is taken out of it. Each route builds one.
-export type Incoming = {
-  chatId: ChatId;
-  messageId: number | string;        // the user's message; WhatsApp acks by reacting 👀 to it
-  text: string;
-  urls: string[]; note: string;      // Telegram: linksOf(msg). WhatsApp: a plain search of the text
-  aboutItem: number | null;          // set when this is a reply to one of the bot's own cards
-  image?: () => Promise<{ data: Buffer; mime: string }>;
-};
-
-// handleTap splits in two. The Telegram half keeps answerCallbackQuery, the Later sub-menu and Back.
-// act() is the shared half: triage, listen, share, audio approval, next.
-type Ui = { toast(text?: string): Promise<void>; decided(label: string): Promise<void> };
-export async function act(user: User, chatId: ChatId, tap: Tap, ui: Ui, messageId?: number | string): Promise<void>;
-
-// Pure. A reaction or reply word on a recorded message becomes the same Tap a button would have made.
-export function tapOf(input: { emoji?: string; word?: string }, sent: { itemId: number | null; kind: string }): Tap | null;
-```
-
-```ts
-// app/api/whatsapp/route.ts (sketch)
-export async function POST(request: Request) {
-  const g = greenApi();
-  const given = request.headers.get('authorization') ?? '';
-  if (!g || !safeEqual(given, `Bearer ${g.webhookToken}`)) return new Response('Unauthorized', { status: 401 });
-
-  // From here on always answer 200: Green-API retries every minute for a day.
-  const ev = await request.json().catch(() => null);
-  if (String(ev?.instanceData?.idInstance) !== g.instance) return ok();
-  if (ev.typeWebhook === 'stateInstanceChanged') { after(() => stateChanged(ev.stateInstance)); return ok(); }
-  if (ev.typeWebhook !== 'incomingMessageReceived') return ok();
-
-  const chat = ev.senderData?.chatId;
-  if (typeof chat !== 'string' || chat.endsWith('@g.us')) return ok(); // one-to-one chats only
-  const fresh = await sql`insert into wa_seen (instance, event_id) values (${g.instance}, ${eventId(ev)}) on conflict do nothing returning event_id`;
-  if (!fresh.length) return ok();
-
-  const user = await userByWaChat(chat);
-  if (!user) { after(() => linking(chat, ev)); return ok(); } // a link code or a yes to the question; else silence
-  after(() => handleWhatsApp(user, ev));
-  return ok();
-}
-```
+Build outgoing messages from trusted actions and escaped text. Only links created by SiftLater may become clickable. Check exact site-origin matches, neutralize bare domains in outside text, and keep long digests readable with item titles and a single site link. Validate this on a phone before sending real summaries.
 
 What `handleWhatsApp` reads from `messageData`, by `typeMessage` (field names from the docs):
 
@@ -208,56 +116,32 @@ What `handleWhatsApp` reads from `messageData`, by `typeMessage` (field names fr
 | `textMessage` | `textMessageData.textMessage` | |
 | `extendedTextMessage` (a message with a link) | `extendedTextMessageData.text` | `isForwarded` |
 | `quotedMessage` (a reply) | `extendedTextMessageData.text` | Replied-to id in `extendedTextMessageData.stanzaId` |
+| `interactiveButtonsResponse` (observed Keep tap) | `interactiveButtonsResponse.selectedId` identifies the action | `interactiveButtonsResponse.stanzaId` identifies the original card |
 | `imageMessage`, or `documentMessage` with an image type | `fileMessageData.caption` | `fileMessageData.downloadUrl` |
 | `reactionMessage` | The emoji, in `extendedTextMessageData.text` | Target id in `quotedMessage.stanzaId` |
 
 ### Linking
 
-1. Settings shows a link, `https://wa.me/<bot number>?text=<code>`. On a self-hosted SiftLater the code is
-   `WHATSAPP_LINK_CODE`; a hosted user gets their own `users.wa_link_code`.
-2. The user sends it. The bot finds whose code it is and replies "Link this chat to the SiftLater account
-   <name or masked email>? React 👍 or reply yes." The reply is recorded in `wa_sent` with kind `link` and
-   that user's id. Nothing is linked yet.
-3. A 👍 or `yes` on that message, from the same chat, within ten minutes, links it and uses up the code. A
+1. On a phone or computer, the user enters their WhatsApp number with its country code in Settings or the inbox and chooses **Send WhatsApp message**.
+2. The bot sends one message naming the account, with a **Connect** button. It records the provider message ID in `wa_challenges`. A new request supersedes the previous request. The account can send one request per minute.
+3. A tap on **Connect** on that message, from the same chat, within ten minutes, links it and uses up the code. A
    chat belongs to one user at a time, as on Telegram. The owner's `WHATSAPP_LINK_CODE` works only while
    the owner has no WhatsApp chat linked.
+4. After a successful tap, the bot confirms the connection in the same chat and invites the user to send their first link.
 
-An unlinked chat that sends anything else gets no reply. An older question is ignored; the user sends the code again.
+An unlinked chat that sends anything else gets no reply. An older question is ignored; the user starts a new request from Settings or the inbox.
 
-### Other places that send
+### Storage and retries
 
-Every import of `send`, `update` or `sendAudio` from `lib/telegram.ts` moves to `lib/chat.ts`:
-
-- `lib/users.ts`: `User` gains `wa_chat_id`; `userByWaChat()`; `activeUsers()` returns users with either chat.
-- `lib/process.ts`: reads `wa_chat_id ?? tg_chat_id` from the item to decide where the "Saved." card goes; `ackId` becomes `number | string`.
-- `lib/items.ts`: `createItem` writes the chat id to the column that matches its type; the `wa_sent` queries live here and take the user id first.
-- `lib/daily.ts`, `app/api/digest/route.ts`: use `chatOf(user)` where they read `user.chat_id`, and skip a WhatsApp user when `ready()` is false.
-- `lib/bot.ts` share link: sent as an anchor, so the converter knows it is SiftLater's own link.
-- `app/settings/page.tsx`: whether WhatsApp is set up and linked, the link to send, and the number's state.
-- `proxy.ts`: `api/whatsapp$` joins `api/telegram$` in the matcher. The route carries no private data out.
-- `scripts/set-whatsapp-webhook.mjs` (`npm run webhook:whatsapp`): one `setSettings` call. It restarts the instance and can take five minutes to apply.
-- `docs/configuration.md`, `.env.example`, `AGENTS.md`, `SETUP-WITH-AN-AGENT.md`: the new settings, map rows, and the linked-chat rule extended to reactions.
-
-### Schema (additive, in `scripts/migrate.mjs`)
-
-```sql
-alter table users add column if not exists wa_chat_id text unique;
-alter table users add column if not exists wa_link_code text unique;
-alter table items add column if not exists wa_chat_id text;
-create table if not exists wa_sent (
-  chat_id text not null, message_id text not null, user_id integer not null,
-  item_id integer, kind text not null, sent_at timestamptz not null default now(),
-  primary key (chat_id, message_id));
-create table if not exists wa_seen (instance text not null, event_id text not null, seen_at timestamptz not null default now(), primary key (instance, event_id));
-```
-
-`wa_sent` is never pruned, so a reaction on a months-old card still works. It grows by a few rows a user a day.
-Lookups filter on `user_id`, except the link question, which is found by chat and kind.
+- `users` holds a unique WhatsApp chat ID and a separate one-time link code for each hosted user. Validate the current code, account and same-chat challenge when confirming. An active account may have both channels linked.
+- `wa_sent` records the instance, chat and provider message ID, recipient user, message kind, allowed actions, and item or items involved. Carry the known user ID from the send operation. A lookup for a card action must match the current active user and linked chat. Only a pending link challenge is looked up before the chat belongs to a user. Keep old item cards actionable while their item and ownership still exist.
+- `wa_seen` tracks each inbound message by instance and event ID with processing state. Use a recoverable claim and retain only the input needed to complete pending work. A duplicate completed event can return success immediately. If accepting work fails, return a retryable response. Recover interrupted claims through a retry runner. For multi-link saves, track each link’s progress. Reconcile uncertain sends or paid calls before repeating them.
+- A scheduled message may have several status updates for the same provider ID. Track their transitions separately from inbound message deduplication. Match the receipt to the pending send and apply the user-scoped bookkeeping once. Test a receipt arriving before its send record is persisted.
+- Exercise new queries with two users, the restricted application role and the project's additive migration order. Use the existing cache invalidation path for writes visible on the item page.
 
 ### Settings
 
-All read through one `greenApi()` in `lib/config.ts`, which returns null unless the first five are set. Then
-the route answers 401, the Settings page says WhatsApp is off, and nothing else changes.
+Read settings through `lib/config.ts`. Text and button pilot credentials are the API URL, instance ID, API token and webhook token. Use the bot number to prevent connecting it to itself. Self-hosted linking also needs the owner’s link code. Gate file uploads separately on the media URL. Settings should show which capability is ready.
 
 | Setting | For |
 |---|---|
@@ -266,12 +150,11 @@ the route answers 401, the Settings page says WhatsApp is off, and nothing else 
 | `GREEN_API_INSTANCE` | The instance id |
 | `GREEN_API_TOKEN` | The instance's API token |
 | `GREEN_API_WEBHOOK_TOKEN` | A long random value of our own. Green-API sends it back on every webhook. |
-| `WHATSAPP_NUMBER` | The bot's number, for the `wa.me` link |
+| `WHATSAPP_NUMBER` | The bot’s own number with country code |
 | `WHATSAPP_LINK_CODE` | Self-hosted only: the owner's link code. Same shape rule as `TELEGRAM_LINK_CODE`. |
 | `SIFT_CHANNEL` | `whatsapp` to send scheduled messages there when both chats are linked |
 
-What the script sets on the instance: `webhookUrl`, `webhookUrlToken`, `incomingWebhook` and `stateWebhook`
-on, the three outgoing-message webhooks off, and a send delay of one second (`delaySendMessagesMilliseconds`).
+The registration script sets the exact public webhook URL and token, incoming and state notifications, and the configured send delay. Capture the previous settings for rollback without logging tokens. Registration also enables outgoing API, outgoing phone and delivery status notifications. Use the test instance with one webhook destination at a time and stop queue polling when switching to push delivery.
 
 ## Rules that must still hold
 
@@ -287,13 +170,10 @@ on, the three outgoing-message webhooks off, and a send delay of one second (`de
 - **Images.** `downloadUrl` is an address someone else supplied. Fetch it through `safeGet`, keep the 5 MB
   limit, and read the type from the first bytes.
 - **A failed send never undoes a save.** Same as Telegram.
-- **"Sent" means queued by a number that can send.** Green-API answers 200 when a message is queued and
-  holds it for up to 24 hours while the number is not authorized. So a scheduled run sends on WhatsApp only
-  when `ready()` is true, and marks "picked / warned / resurfaced" only after that send returned an id.
-  Otherwise a last-call warning could be marked as sent, never arrive, and the item be archived unseen.
+- **Delivery drives expiry.** A successful API call puts a message in Green-API’s queue. For scheduled messages, start the relevant clock only after a matching delivery receipt. Use the warning delivery time and the exact items named. Keep an unavailable number from delaying other users’ morning work.
 - **A reply quotes only the message that just arrived.** A wrong `quotedMessageId` returns 200 and the
   message is never delivered.
-- **Paid audio stays on-demand.** Approval is a 👍 or `yes` on the question message itself.
+- **Paid audio stays on-demand.** In ask mode, consume the approval button once on the outstanding audio question.
 - **Model output is still untrusted.** Nothing about the channel changes the prompts.
 
 ## Risk
@@ -317,46 +197,24 @@ on, the three outgoing-message webhooks off, and a send delay of one second (`de
   cards wait behind another's. Fine for tens of users; it sets the pace long before Green-API's own limits do.
 - **Free-plan limits.** 3 chats; 100 edits and 500 file downloads a month. Reply buttons are beta.
 
-## Check before building
+## Phone evidence and remaining provider checks
 
-From Green-API's docs as read on 2026-12-01: where they say nothing, disagree with themselves, or could not
-be tested. Phase 0 answers each with `curl` on a free instance.
+On the test phone, 👍 and ❤️ referenced the sent card and had distinct event IDs. Removing the reaction produced an empty emoji. Typing `Keep` into the composer produced plain text with no target. Using WhatsApp’s Reply gesture produced a quoted `Keep` with the correct card ID. These observations came from the HTTP notification queue. A YouTube Short shared from the test chat arrived as an `extendedTextMessage` containing the link. SiftLater’s canonicalizer and classifier recognized it as a YouTube Short.
+
+The same chat received a native card with three actions. Tapping the star button (then labeled **Keep**) returned the exact button ID in `interactiveButtonsResponse.selectedId`. Both `interactiveButtonsResponse.stanzaId` and `quotedMessage.stanzaId` matched the sent card ID.
 
 | Unknown | Why it matters |
 |---|---|
-| Does a reaction from a phone on a bot message arrive, and does its `stanzaId` equal the `idMessage` that `sendMessage` returned? Same for a quoted reply. | The whole triage design. If not, stop. |
-| What is `idMessage` on a reaction webhook, on a changed reaction, and on a retried webhook? | `wa_seen`. If a changed reaction reuses the id, the key needs the timestamp too. |
-| What does a removed reaction look like? | It must do nothing, not repeat the last decision. |
 | On the free plan, how are the 3 chats chosen, and can a stranger who messages the bot take a slot? | It decides whether "free for a self-hoster" really holds. |
 | Does Green-API retry after a non-200, and how fast must we answer? | Docs say only "every minute, for 24 hours". |
 | Can `senderData.chatId` arrive as `…@lid` without lid mode, and can it change later? | A changed id would silently unlink a user. Docs describe a `newChatId`. |
 | What host serves `downloadUrl`, and how long does it live? | The image fetch, and whether it counts against the 500 downloads. |
 | Does an `.mp3` sent with `sendFileByUpload` play inline? | Listen. The docs do not mention voice notes. |
 | Can the bot react (`sendReaction`) to its own message and to the user's? | The 👀 ack and the ✅ mark. |
-| Is `getStateInstance` a GET or a POST? | `ready()`. A wrong guess reads as "phone off". |
 | What does WhatsApp link by itself (`next.js`, `evil.com`, IPs), and does a zero-width space stop it? | The link rule. |
 | Does `isForwarded` mark a forwarded post reliably? | A forwarded post's text should not become the user's note. |
-| Reply buttons: do they show on iPhone and Android, and what is the tap's `typeMessage`? | Phase 7 only. The docs name it three different ways. |
+| Do button taps carry the same fields across iOS and Android? | Keep was verified on one phone. Check the other clients before broader rollout. |
 | Does the free plan expire? | Green-API's pages do not say. |
-
-## Phases
-
-Each phase ends with `npm run typecheck && npm test` green, and Telegram working as before. Phases 1 to 7
-are changes to the open-source core.
-
-| # | Work | Done looks like | Tests added |
-|---|---|---|---|
-| 0 | Spike, no SiftLater code: a free instance, the bot number linked, `curl` through the table above | Every row answered. Reactions arrive with a matching id, or the plan stops here. | none |
-| 1 | The seam, Telegram only: `ChatId`, `lib/chat.ts`, `Incoming`, `act()` split out of `handleTap` | No behavior change; existing tests pass untouched | `fromTelegram` builds the same links and note as `linksOf` |
-| 2 | Outbound: `lib/whatsapp.ts`, `toWhatsApp`, `wa_sent`, `greenApi()`, migration | A script sends a real card to a phone with the legend line and no stray links | `toWhatsApp` (formatting, anchors, bare domains broken, legend per kind), `sentOf`; errors never contain the token |
-| 3 | Inbound: the route, token check, de-duplication, linking with confirmation, `proxy.ts`, saves, images, questions | A link sent on WhatsApp gets 👀, then a "Saved." card as a reply. A forged or replayed request does nothing. Someone else's code links nothing without a yes. | `fromGreenApi` for each `typeMessage`; in `lib/sift.dbtest.ts`, two users: one cannot act on the other's `wa_sent` row |
-| 4 | Reactions and reply words | Every row of the reaction tables works on a phone; 👍 on a card never approves audio or links a chat | `tapOf` for each emoji, word and kind, including removal and unknown emoji |
-| 5 | Scheduled sends: `chatOf()`, `ready()`, morning run, digest, `/listen`, the state alert | A WhatsApp user gets the morning cards and the digest and can react to them; with the phone off nothing is sent and nothing is marked | `chatOf` for each combination; digest and "Last call" text through `toWhatsApp` keep their titles and one SiftLater link |
-| 6 | Docs and the Settings page | A new reader can set it up from `docs/configuration.md` | none |
-| 7 | Optional: up to three reply buttons on a card (Keep, Later, Done), their ids being the same strings Telegram uses, so `parseTap` reads them | Only if Phase 0 showed them on both phones | the tap's webhook becomes the same `Tap` |
-| 8 | Hosted version only, outside the open-source core: the Business plan, each user's link in Settings, Green-API named in the privacy policy | The hosted security checklist is read first and has WhatsApp added to it | none |
-
-Rough size: about 350 new lines and under 100 changed. Phases 1 and 2 are safe to ship on their own.
 
 ## Open questions for the owner
 
@@ -376,4 +234,4 @@ Rough size: about 350 new lines and under 100 changed. Phases 1 and 2 are safe t
 - **WAHA** is the self-hosted unofficial server this plan first used. It keeps messages off any third
   party's servers, at the price of an always-on container. Worth offering later to self-hosters who want that.
 
-Phase 1 (the seam) is the same for all three, so it closes no door.
+The shared save and triage operations in step 1 apply to all three providers.

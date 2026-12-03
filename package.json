@@ -13,7 +13,9 @@
     "test": "node --test --experimental-strip-types lib/*.test.ts",
     "test:db": "node --env-file=.env.local scripts/test-db.mjs",
     "export-notes": "node --env-file=.env.local scripts/export-notes.mjs",
-    "webhook": "node scripts/set-webhook.mjs"
+    "webhook": "node scripts/set-webhook.mjs",
+    "webhook:whatsapp": "node --env-file=.env.local --experimental-strip-types scripts/set-whatsapp-webhook.mjs",
+    "whatsapp:retry": "node --env-file=.env.local --experimental-strip-types scripts/whatsapp-retry.mjs"
   },
   "engines": {
     "node": ">=22"

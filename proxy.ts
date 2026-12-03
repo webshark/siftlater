@@ -28,8 +28,8 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Left out entirely (no gate, no policy): the Telegram webhook (it checks Telegram's own secret header),
+  // Left out entirely (no gate, no policy): the Telegram and WhatsApp webhooks (each checks its provider secret),
   // static files, and what a phone needs before sign-in to install the app: the manifest and the icons
   // (no private data). Add nothing that carries private data to this list.
-  matcher: ['/((?!api/telegram$|_next/static/|favicon\\.ico$|icon\\.svg$|apple-icon\\.png$|manifest\\.webmanifest$|icons/[a-z0-9-]+\\.png$).*)'],
+  matcher: ['/((?!api/telegram$|api/whatsapp$|_next/static/|favicon\\.ico$|icon\\.svg$|apple-icon\\.png$|manifest\\.webmanifest$|icons/[a-z0-9-]+\\.png$).*)'],
 };

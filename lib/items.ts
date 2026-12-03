@@ -3,7 +3,7 @@
 // see, change or be matched against another user's items. The one exception is a public share link, which is
 // found by its random token alone.
 import { randomBytes } from 'node:crypto';
-import { sql } from './db.ts';
+import { itemMutation, sql, type MutationReceipt } from './db.ts';
 import { embedSetup, expireDays, searchCutoff, sharing } from './config.ts';
 import { bust, cached, DAY, deployment, itemTag } from './cache.ts';
 import type { ExportItem } from './export.ts';
@@ -288,12 +288,13 @@ export const setEmbedding = (uid: number, id: number, v: number[], model: string
 export type Triage = 'keep' | 'later' | 'done' | 'drop';
 
 /** One tap from Telegram. Keep and Done take it out of New; Drop archives it (never deletes). */
-export async function triage(uid: number, id: number, action: Triage, laterUntil: Date): Promise<boolean> {
+export async function triage(uid: number, id: number, action: Triage, laterUntil: Date, receipt?: MutationReceipt): Promise<boolean> {
+  const write = itemMutation(uid, receipt);
   const rows =
-    action === 'keep' ? await sql`update items set kept = true, viewed_at = coalesce(viewed_at, now()), archived_at = null, snooze_until = null where user_id = ${uid} and id = ${id} returning id` // same as setKept(uid, id, true)
-    : action === 'done' ? await sql`update items set viewed_at = coalesce(viewed_at, now()), snooze_until = null where user_id = ${uid} and id = ${id} returning id`
-    : action === 'drop' ? await sql`update items set archived_at = now(), snooze_until = null where user_id = ${uid} and id = ${id} returning id`
-    : await sql`update items set snooze_until = ${laterUntil.toISOString()}, viewed_at = null, archived_at = null,
+    action === 'keep' ? await write`update items set kept = true, viewed_at = coalesce(viewed_at, now()), archived_at = null, snooze_until = null where user_id = ${uid} and id = ${id} returning id` // same as setKept(uid, id, true)
+    : action === 'done' ? await write`update items set viewed_at = coalesce(viewed_at, now()), snooze_until = null where user_id = ${uid} and id = ${id} returning id`
+    : action === 'drop' ? await write`update items set archived_at = now(), snooze_until = null where user_id = ${uid} and id = ${id} returning id`
+    : await write`update items set snooze_until = ${laterUntil.toISOString()}, viewed_at = null, archived_at = null,
         last_call_at = null, waiting_since = ${laterUntil.toISOString()} where user_id = ${uid} and id = ${id} returning id`;
   await bust(itemTag(id));
   return rows.length > 0;
@@ -325,10 +326,11 @@ export function leastUsedColor(existing: { color: number | null }[], palette = 6
   return used.indexOf(Math.min(...used));
 }
 /** Adds a line to the item's note (a reply to its card in Telegram). Returns the item's title, or null if it is gone. */
-export async function addNote(uid: number, id: number, text: string): Promise<{ title: string | null; added: boolean } | null> {
+export async function addNote(uid: number, id: number, text: string, receipt?: MutationReceipt): Promise<{ title: string | null; added: boolean } | null> {
   const line = text.trim().slice(0, 2000);
   // `added` is false when the note was already at its 2000-character limit, so the bot can say so.
-  const rows = await sql`with old as (select length(coalesce(note, '')) as n from items where user_id = ${uid} and id = ${id})
+  const write = itemMutation(uid, receipt);
+  const rows = await write`with old as (select length(coalesce(note, '')) as n from items where user_id = ${uid} and id = ${id})
     update items set note = case when coalesce(note, '') = '' then ${line} else left(note || E'\n' || ${line}, 2000) end
     where user_id = ${uid} and id = ${id} returning title, length(note) > (select n from old) as added`;
   await bust(itemTag(id));
@@ -404,8 +406,8 @@ export async function nextWaiting(uid: number): Promise<Item | null> {
 }
 
 /** Today's pick: the most relevant waiting items not picked in the last week. Call markPicked for the ones sent. */
-export async function pickForToday(uid: number, n: number): Promise<Item[]> {
-  const rows = await sql`select ${sql.unsafe(cols)} from items where user_id = ${uid} and ${sql.unsafe(WAITING)} and status = 'ready'
+export async function pickForToday(uid: number, n: number, exclude: number[] = []): Promise<Item[]> {
+  const rows = await sql`select ${sql.unsafe(cols)} from items where user_id = ${uid} and id <> all(${exclude}::bigint[]) and ${sql.unsafe(WAITING)} and status = 'ready'
       and (picked_at is null or picked_at < now() - interval '7 days')
     order by score desc nulls last, picked_at nulls first, created_at desc limit ${n}`;
   return rows.map(asItem);
@@ -413,8 +415,8 @@ export async function pickForToday(uid: number, n: number): Promise<Item[]> {
 export const markPicked = (uid: number, id: number) => sql`update items set picked_at = now() where user_id = ${uid} and id = ${id}`;
 
 /** Snoozed items whose time has come. Their waiting time starts again from today. */
-export async function wakeSnoozed(uid: number): Promise<Item[]> {
-  const rows = await sql`update items set snooze_until = null, waiting_since = now(), last_call_at = null, picked_at = now()
+export async function wakeSnoozed(uid: number, markPickedOnWake = true): Promise<Item[]> {
+  const rows = await sql`update items set snooze_until = null, waiting_since = now(), last_call_at = null, picked_at = case when ${markPickedOnWake} then now() else picked_at end
     where user_id = ${uid} and snooze_until <= now() and archived_at is null returning ${sql.unsafe(cols)}`;
   await bust(...rows.map((r) => itemTag(Number(r.id))));
   // Opened while snoozed: nothing to bring back.
@@ -479,4 +481,36 @@ export async function matchingNotes(uid: number, text: string): Promise<{ title:
   return (await sql`
     select title, body from notes where user_id = ${uid} and search @@ to_tsquery('english', ${tsq})
     order by ts_rank(search, to_tsquery('english', ${tsq})) desc limit 4`) as { title: string; body: string }[];
+}
+
+/** Only one approval can take a video from the subtitle question into paid processing. */
+export async function claimAudio(uid: number, id: number, revision?: string) {
+  const rows = await writing(id, sql`update items set status='pending', error=null, updated_at=now()
+    where user_id = ${uid} and id=${id} and status='failed' and (${revision ?? null}::timestamptz is null or updated_at=${revision ?? null}::timestamptz) and error='This video has no subtitles. Watching it costs about 1 cent.' returning id`);
+  return rows.length > 0;
+}
+
+// Claim the receipt, update only items still in the same waiting period, and advance the
+// digest clock in one statement. A simultaneous webhook or retry can claim it only once.
+export async function applyScheduledReceipt(uid: number, instance: string, chat: string, message: string) {
+  await sql`with receipt as (
+    update wa_schedule s set applied_at=greatest(d.delivered_at,s.created_at)
+    from wa_delivery d, users u
+    where s.user_id=${uid} and u.id=s.user_id and u.status='active' and u.wa_chat_id=s.chat and u.wa_instance=s.instance
+      and s.instance=${instance} and s.chat=${chat} and s.message_id=${message} and s.applied_at is null
+      and d.user_id=s.user_id and d.instance=s.instance and d.chat=s.chat and d.message_id=s.message_id
+    returning s.kind,s.item_ids,s.created_at,s.applied_at
+  ), changed as (
+    update items i set
+      picked_at=case when r.kind in ('pick','wake') then greatest(i.picked_at,r.applied_at) else i.picked_at end,
+      resurfaced_at=case when r.kind='resurface' then greatest(i.resurfaced_at,r.applied_at) else i.resurfaced_at end,
+      last_call_at=case when r.kind='warn' then greatest(i.last_call_at,r.applied_at) else i.last_call_at end
+    from receipt r where i.user_id = ${uid} and i.id=any(r.item_ids) and i.waiting_since<=r.created_at
+      and (r.kind<>'warn' or i.last_call_at is null or i.last_call_at < r.created_at-interval '14 days')
+      and i.archived_at is null and i.snooze_until is null and (
+        (r.kind in ('warn','pick','wake') and i.viewed_at is null and not i.kept) or
+        (r.kind='resurface' and i.kept and i.viewed_at<=r.created_at))
+  ) insert into settings(user_id,key,value)
+    select ${uid},'last_digest_at',floor(extract(epoch from applied_at)*1000)::bigint::text from receipt where kind='digest'
+    on conflict(user_id,key) do update set value=greatest(settings.value::bigint,excluded.value::bigint)::text`;
 }
