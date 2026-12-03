@@ -6,7 +6,7 @@ import { addNote, createItem, findByUrl, getItem, itemsForQuestion, nextWaiting,
 import { processItem } from './process.ts';
 import { answerTap, botId, downloadFile, esc, linkCode, linkTap, noLinks, safe, send, sendAudio, setKeyboard, siteUrl, tg, update, type Keyboard } from './telegram.ts';
 import { OWNER_ID, safeEqual } from './auth.ts';
-import { counts } from './items.ts';
+import { connects, counts } from './items.ts';
 import { KIND_LABEL } from './topics.ts';
 import { sharing, speechSetup } from './config.ts';
 import { labels } from './labels.ts';
@@ -387,7 +387,7 @@ export async function sendNext(uid: number, chatId: number) {
 
 /** What to read aloud for one item. */
 const spoken = (i: Item) =>
-  [i.title ?? 'Untitled', i.summary, i.takeaways.length ? `Takeaways. ${i.takeaways.join('. ')}` : '', i.relevance].filter(Boolean).join('\n\n');
+  [i.title ?? 'Untitled', i.summary, i.takeaways.length ? `Takeaways. ${i.takeaways.join('. ')}` : '', connects(i)].filter(Boolean).join('\n\n');
 
 async function listen(uid: number, chatId: number, which: number | 'digest') {
   if (which === 'digest') {

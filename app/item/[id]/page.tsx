@@ -2,7 +2,7 @@ import { Fragment, Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { archiveItem, changeTopic, markAsNew, remove, retry, saveNote, shareItem, snoozeItem } from '@/app/actions.ts';
 import { requireUser } from '@/lib/session.ts';
-import { itemPage, related, topics as getTopics, type Item } from '@/lib/items.ts';
+import { connects, itemPage, related, topics as getTopics, type Item } from '@/lib/items.ts';
 import { CATEGORIES, KIND_LABEL, savedAgo, topicColor } from '@/lib/topics.ts';
 import { Icon } from '@/app/_components/Icon.tsx';
 import { KeepButton } from '@/app/_components/KeepButton.tsx';
@@ -62,7 +62,8 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
     </Thumb>
   );
   const snoozed = item.snooze_until && new Date(item.snooze_until) > new Date() ? item.snooze_until : null;
-  const spoken = [title, item.summary, item.takeaways.length ? `Takeaways. ${item.takeaways.join('. ')}` : '', item.relevance]
+  const relevance = connects(item);
+  const spoken = [title, item.summary, item.takeaways.length ? `Takeaways. ${item.takeaways.join('. ')}` : '', relevance]
     .filter(Boolean)
     .join('\n\n');
   // The earliest snooze is tomorrow, the latest a year out (the same limits the server checks).
@@ -192,13 +193,13 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
             {recipe && <RecipeSection recipe={recipe} t={t} />}
             {places.length > 0 && <PlacesSection places={places} t={t} />}
 
-            {/* Only with goals or imported notes: without them there is nothing to connect to, so the section is left out. */}
-            {item.relevance && (
+            {/* Only with goals or imported notes, and only when the item connects to them. */}
+            {relevance && (
               <section className="connects on-dark">
                 <span className="connects__blob" aria-hidden="true" />
                 <h2>{t.connects}</h2>
                 {item.score && <p className="connects__score">{t.matters(item.score)}</p>}
-                <p className="connects__body" dir="auto">{item.relevance}</p>
+                <p className="connects__body" dir="auto">{relevance}</p>
                 {item.related_notes.length > 0 && (
                   <div className="connects__notes">
                     <span>From your notes:</span>

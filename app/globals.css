@@ -2227,6 +2227,7 @@ button {
   flex-direction: column;
   gap: 14px;
   padding-inline-start: 1.4em;
+  list-style: decimal;
   font-size: 17px;
   line-height: 1.55;
   overflow-wrap: anywhere;

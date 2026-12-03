@@ -10,6 +10,8 @@ import { isRtl } from '@/lib/ai.ts';
 import { labels } from '@/lib/labels.ts';
 import { isHttp } from '@/app/_components/format.ts';
 import { SOURCE_URL } from '@/lib/config.ts';
+import { checklistOf, placesOf, recipeOf } from '@/lib/extras.ts';
+import { ChecklistSection, PlacesSection, RecipeSection } from '@/app/_components/Extras.tsx';
 
 // The public page behind a share link. No sign-in: the random token in the address is the key.
 // It shows only the public parts of an item (see getShared).
@@ -35,6 +37,10 @@ export default async function SharedPage({ params }: Props) {
   const c = topicColor(item.topic, item.topic_color);
   const kind = KIND_LABEL[item.kind] ?? item.kind;
   const title = item.title ?? 'Untitled';
+  const t = labels(item.lang);
+  const recipe = recipeOf(item.extras);
+  const places = placesOf(item.extras);
+  const checklist = checklistOf(item.extras);
 
   return (
     <div className="page">
@@ -80,14 +86,17 @@ export default async function SharedPage({ params }: Props) {
         <article className="main">
           {item.summary && (
             <section className="panel">
-              <h2 className="eyebrow">{labels(item.lang).summary}</h2>
+              <h2 className="eyebrow">{t.summary}</h2>
               <p className="summary" dir="auto">{item.summary}</p>
             </section>
           )}
 
-          {item.takeaways.length > 0 && (
+          {/* The same extender sections as the item page, in the same order. */}
+          {checklist ? (
+            <ChecklistSection checklist={checklist} t={t} />
+          ) : item.takeaways.length > 0 && (
             <section className="takes">
-              <h2 className="eyebrow">{labels(item.lang).takeaways}</h2>
+              <h2 className="eyebrow">{t.takeaways}</h2>
               <ol className="takes__grid">
                 {item.takeaways.map((t, i) => (
                   <li key={i} className="take">
@@ -98,6 +107,9 @@ export default async function SharedPage({ params }: Props) {
               </ol>
             </section>
           )}
+
+          {recipe && <RecipeSection recipe={recipe} t={t} />}
+          {places.length > 0 && <PlacesSection places={places} t={t} />}
 
           {item.transcript && (
             <details className="more">

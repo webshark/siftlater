@@ -77,8 +77,8 @@ These come from `AGENTS.md`; an extender that breaks one will not be merged.
   the save. A re-read that gets none keeps the facts already stored.
 - **Paid calls are recorded** with `spent()`, and one costing more than a fraction of a cent waits for the
   user's tap.
-- **Facts are not shared.** The public share page shows only what `getShared()` selects, and extras are not
-  in it. Do not add them without asking in an issue first.
+- **Facts are shared.** The public share page shows the same sections as the item page, so an extender's facts
+  must describe the item, never its owner (nothing from their notes or goals).
 - **Mind the service's terms.** Some limit what may be stored and for how long. Google Places allows keeping
   a place's id, not its name, address or rating, so a place keeps only what the item said plus Google's id,
   and asks Google for the id alone (a field mask of `places.id`, which is free; a test pins it). Say in the

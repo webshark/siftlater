@@ -949,3 +949,10 @@ test('a checklist needs three items and shows its count on the card', async () =
   assert.equal(summaryShape.parse({ ...base, checklist: { items: 3 } }).checklist, null);
   assert.equal(summaryShape.parse(base).checklist, null);
 });
+
+test('an item rated unrelated shows no "how this connects" text', async () => {
+  const { connects } = await import('./items.ts');
+  assert.equal(connects({ relevance: 'This does not connect to your goals.', score: 1 }), null);
+  assert.equal(connects({ relevance: 'Useful for the landing page.', score: 2 }), 'Useful for the landing page.');
+  assert.equal(connects({ relevance: 'Older item, no score.', score: null }), 'Older item, no score.');
+});

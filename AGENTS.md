@@ -129,7 +129,7 @@ Security and privacy:
 - The public share page shows only what `getShared()` selects. Never add the owner's note, the
   "connects to your work" text or the score to it. A video's transcript is shared (the owner asked for it,
   and the video is public anyway); the full text of an article or repository is not, since that would
-  republish someone else's page.
+  republish someone else's page. The extenders' facts (`items.extras`) are shared: they describe the item.
 
 Behavior:
 - "Drop" and auto-expiry archive; nothing deletes data except the explicit Delete control on the site.

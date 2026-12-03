@@ -60,6 +60,9 @@ export type Item = {
 };
 
 // Everything except the heavy columns (full text and image bytes).
+/** The "how this connects" text, or null when the model rated the item unrelated (1 of 5): it only says so. */
+export const connects = (i: Pick<Item, 'relevance' | 'score'>) => (i.score === 1 ? null : i.relevance);
+
 const cols = `id, url, kind, source, title, author, thumbnail, length, note, summary, takeaways, relevance,
   related_notes, topic, topic_color, tags, status, error, viewed_at, kept, image is not null as has_image, cover is not null as has_cover, created_at,
   score, archived_at, snooze_until, share_token, share_include_screenshot, lang, extras,
@@ -244,7 +247,7 @@ function canReadShare(token: string): boolean {
   return sharing() && /^[A-Za-z0-9_-]{24}$/.test(token);
 }
 
-export type SharedItem = Pick<Item, 'id' | 'lang' | 'url' | 'kind' | 'source' | 'title' | 'author' | 'thumbnail' | 'length' | 'summary' | 'takeaways' | 'topic' | 'topic_color' | 'tags' | 'has_image' | 'has_cover' | 'created_at'> & {
+export type SharedItem = Pick<Item, 'id' | 'lang' | 'url' | 'kind' | 'source' | 'title' | 'author' | 'thumbnail' | 'length' | 'summary' | 'takeaways' | 'topic' | 'topic_color' | 'tags' | 'has_image' | 'has_cover' | 'created_at' | 'extras'> & {
   /** What was said in a video (or in the video of a post), when a transcript exists. Null for everything else. */
   transcript: string | null;
 };
@@ -253,12 +256,13 @@ export type SharedItem = Pick<Item, 'id' | 'lang' | 'url' | 'kind' | 'source' | 
  * What a share link shows. Only the public parts: never your note, the "connects to your work" text (it is
  * drawn from your private notes) or the score. A video's transcript is included, since the video itself is
  * public; the full text of an article or repository is not, because that would republish someone's page.
+ * The extenders' facts (a recipe, a checklist, places) are included: they describe the item, not its owner.
  */
 export async function getShared(token: string): Promise<SharedItem | null> {
   if (!canReadShare(token)) return null;
   // The marker text is NO_TRANSCRIPT in lib/extract.ts (a test keeps the two in step).
   const rows = await sql`select id, lang, url, kind, source, title, author, thumbnail, length, summary, takeaways, topic, topic_color,
-      tags, (share_include_screenshot and image is not null) as has_image, cover is not null as has_cover, created_at,
+      tags, (share_include_screenshot and image is not null) as has_image, cover is not null as has_cover, created_at, extras,
       case when content like '%No transcript was available for this video%' then null
            when kind in ('video', 'short') then nullif(btrim(content), '')
            when kind = 'post' and content like '%Said in the video:%' then btrim(content)
