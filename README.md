@@ -12,9 +12,9 @@
 </p>
 
 <p align="center">
-  <a href="https://siftlater.com"><img src="docs/media/demo.gif" width="800" alt="A YouTube link is sent to the SiftLater bot in Telegram; SiftLater summarizes it and files it under Design on the inbox page."></a>
+  <a href="https://siftlater.com/launch.mp4"><img src="docs/media/demo.gif" width="800" alt="The film shows Telegram and WhatsApp saves, then opens café maps and a recipe checklist in SiftLater."></a>
   <br>
-  <sub>The 43-second film is on <a href="https://siftlater.com">siftlater.com</a>.</sub>
+  <sub><a href="https://siftlater.com/launch.mp4">Watch the full 43-second film</a>.</sub>
 </p>
 
 Send a link or a screenshot to your Telegram bot. SiftLater reads it, summarizes it in its own language, says
