@@ -4,6 +4,7 @@
 // and a way to show it: rows in `factRows`, or a section of its own on the item page; plus `badges` for the card.
 // ponytail: one file and a few switches, no registry. Split into a folder of per-type files at about six types.
 import { savedAgo } from './topics.ts';
+import type { IconName } from '../app/_components/Icon.tsx';
 
 export type RepoExtra = {
   type: 'repo';
@@ -34,14 +35,17 @@ export type RecipeExtra = {
   checkedAt: string;
 };
 
+export const PLACE_KINDS = ['restaurant', 'cafe', 'bar', 'hotel', 'shop', 'sight'] as const;
+
 /**
- * A restaurant, hotel, shop or sight the item recommends. Only the name and area are kept, as the item gives
- * them. `placeId` is Google's id for it, when a lookup was made: Google lets an app keep ids, not its other data.
+ * A restaurant, cafe, bar, hotel, shop or sight the item recommends. The name, area and kind are kept as the item
+ * gives them. `placeId` is Google's id for it, when a lookup was made: Google lets an app keep ids, not its other data.
  */
 export type PlaceExtra = {
   type: 'place';
   name: string;
   area: string | null;
+  kind: (typeof PLACE_KINDS)[number] | null;
   placeId: string | null;
   checkedAt: string;
 };
@@ -168,6 +172,8 @@ export function ldObjects(scripts: string[]): any[] {
   return out;
 }
 
+const placeKind = (raw: unknown) => PLACE_KINDS.find((kind) => kind === raw) ?? null;
+
 /** A place as the item names it, checked. `placeId` comes only from a lookup, never from the model. */
 export function placeExtra(raw: any, placeId: string | null = null, now = new Date()): PlaceExtra | null {
   const name = plain(raw?.name, 120);
@@ -176,6 +182,7 @@ export function placeExtra(raw: any, placeId: string | null = null, now = new Da
     type: 'place',
     name,
     area: plain(raw.area, 120),
+    kind: placeKind(raw.kind),
     placeId: typeof placeId === 'string' && /^[\w-]{10,300}$/.test(placeId) ? placeId : null,
     checkedAt: now.toISOString(),
   };
@@ -215,13 +222,14 @@ export const checklistOf = (extras: Extra[] | null | undefined): ChecklistExtra 
 export const recipeOf = (extras: Extra[] | null | undefined): RecipeExtra | null =>
   (extras ?? []).find((e): e is RecipeExtra => e?.type === 'recipe' && Array.isArray(e.ingredients)) ?? null;
 export const placesOf = (extras: Extra[] | null | undefined): PlaceExtra[] =>
-  (extras ?? []).filter((e): e is PlaceExtra => e?.type === 'place' && typeof e.name === 'string');
+  (extras ?? []).filter((e): e is PlaceExtra => e?.type === 'place' && typeof e.name === 'string')
+    .map((p) => ({ ...p, kind: placeKind(p.kind) }));
 
 /** 48213 as "48K". */
 export const compact = (n: number) => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 
 /** One line of the item page's Details panel. A link is shown only when `href` is http(s). */
-export type FactRow = { label: string; value: string; href?: string };
+export type FactRow = { label: string; value: string; href?: string; icon?: IconName };
 
 const host = (url: string) => {
   try {
@@ -235,17 +243,17 @@ const host = (url: string) => {
 export function factRows(extra: Extra): FactRow[] {
   switch (extra.type) {
     case 'repo':
-      return [
-        extra.stars != null && { label: 'Stars', value: compact(extra.stars) },
-        extra.forks != null && { label: 'Forks', value: compact(extra.forks) },
-        extra.language && { label: 'Language', value: extra.language },
-        extra.license && { label: 'License', value: extra.license },
+      return ([
+        extra.stars != null && { label: 'Stars', value: compact(extra.stars), icon: 'star' },
+        extra.forks != null && { label: 'Forks', value: compact(extra.forks), icon: 'fork' },
+        extra.language && { label: 'Language', value: extra.language, icon: 'code' },
+        extra.license && { label: 'License', value: extra.license, icon: 'scale' },
         // The date of the last push says more about a repository than its star count.
-        extra.pushedAt && { label: 'Last push', value: `${savedAgo(extra.pushedAt)}${extra.archived ? ' · archived' : ''}` },
+        extra.pushedAt && { label: 'Last push', value: `${savedAgo(extra.pushedAt)}${extra.archived ? ' · archived' : ''}`, icon: 'calendar' },
         // The numbers are from the day the repository was read, and are not refreshed.
         { label: 'Checked', value: savedAgo(extra.checkedAt) },
-        extra.homepage && { label: 'Website', value: host(extra.homepage), href: extra.homepage },
-      ].filter((r) => !!r);
+        extra.homepage && { label: 'Website', value: host(extra.homepage), href: extra.homepage, icon: 'globe' },
+      ] satisfies (FactRow | false | '' | null)[]).filter((r) => !!r);
     default:
       return []; // recipes and places have their own sections; a type stored by newer code shows nothing
   }

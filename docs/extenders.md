@@ -51,10 +51,11 @@ There are three ways to detect one, cheapest first:
 4. **Detect it** (see the table above). From a reader, return `extras: [yourExtra(...)]` with a `null`
    filtered out. From the model, describe the field narrowly, say in the prompt never to invent what the
    material does not give, and build your type from it in `lib/process.ts`.
-5. **Show it.** For a few facts, add a `case` to `factRows()` returning `{ label, value, href? }` rows in the
+5. **Show it.** For a few facts, add a `case` to `factRows()` returning `{ label, value, href?, icon? }` rows in the
    order they should appear. For a list or steps, add a section to `app/_components/Extras.tsx` and place it in
    `app/item/[id]/page.tsx`. Headings that frame content go in `lib/labels.ts`, in each of its languages. Add a
-   line to `badges()` when one short fact belongs on the card.
+   line to `badges()` when one short fact belongs on the card. Fact rows and section headings can name an icon
+   from `app/_components/Icon.tsx`, which uses Lucide geometry.
 6. **Test it.** One test in `lib/sift.test.ts`, like "repoExtra keeps only checked facts from GitHub": a good
    answer, a hostile one (wrong types, a `javascript:` link), and an error answer. Pure, no network: stub
    `fetch` when a lookup is involved, as the place lookup test does.

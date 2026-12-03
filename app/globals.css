@@ -2160,6 +2160,33 @@ button {
 }
 
 /* Extenders: recipe and places sections on the item page (app/_components/Extras.tsx) */
+.extra-heading,
+.fact-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.extra-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 50%;
+  color: color-mix(in srgb, var(--coral) 70%, var(--ink));
+  background: color-mix(in srgb, var(--coral) 14%, var(--card));
+}
+
+.fact-label {
+  align-self: start;
+  gap: 5px;
+}
+
+.fact-label svg {
+  flex: none;
+}
+
 .recipe__head {
   display: flex;
   flex-wrap: wrap;
@@ -2244,11 +2271,12 @@ button {
 }
 
 .place {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  gap: 10px;
   padding-block: 12px;
+  overflow-wrap: anywhere;
   border-block-start: 1px solid rgba(20, 18, 31, 0.08);
 }
 

@@ -881,9 +881,17 @@ test('recipes come from the page\'s one schema.org Recipe, checked and in plain 
 });
 
 test('places keep only what the item names; links are built, never taken', async () => {
-  const { placeList, placeExtra, mapsLink, badges } = await import('./extras.ts');
-  const list = placeList([{ name: 'Ramen Nagi', area: 'Shibuya, Tokyo' }, { name: 'ramen nagi', area: null }, { name: '  ' }, null, { name: 'Café <i>X</i>', area: 5 }]);
-  assert.deepEqual(list.map((p) => [p.name, p.area, p.placeId]), [['Ramen Nagi', 'Shibuya, Tokyo', null], ['Café X', '5', null]]);
+  const { placeList, placeExtra, placesOf, mapsLink, badges } = await import('./extras.ts');
+  const list = placeList([
+    { name: 'Ramen Nagi', area: 'Shibuya, Tokyo', kind: 'restaurant' }, { name: 'ramen nagi', area: null },
+    { name: '  ' }, null, { name: 'Café <i>X</i>', area: 5, kind: 'bogus' },
+  ]);
+  assert.deepEqual(list.map((p) => [p.name, p.area, p.placeId, p.kind]), [
+    ['Ramen Nagi', 'Shibuya, Tokyo', null, 'restaurant'], ['Café X', '5', null, null],
+  ]);
+  assert.equal(placeExtra({ name: 'A' })!.kind, null);
+  const { kind, ...legacy } = list[0];
+  assert.equal(placesOf([legacy as typeof list[number]])[0].kind, null);
   assert.equal(placeList(Array.from({ length: 30 }, (_, i) => ({ name: `P${i}` }))).length, 20);
   assert.equal(placeExtra({ name: 'A' }, 'javascript:alert(1)')!.placeId, null);
   assert.equal(mapsLink(list[0]), 'https://www.google.com/maps/search/?api=1&query=Ramen+Nagi%2C+Shibuya%2C+Tokyo');
@@ -932,8 +940,12 @@ test('a summary with a malformed recipe or places, or without them, still reads'
   const bad = summaryShape.parse({ ...base, recipe: { ingredients: 'eggs' }, places: [{ name: 3 }] });
   assert.equal(bad.recipe, null);
   assert.deepEqual(bad.places, []);
-  const good = summaryShape.parse({ ...base, recipe: { servings: null, time: null, ingredients: ['eggs'], steps: [] }, places: [{ name: 'A', area: null }] });
+  const good = summaryShape.parse({
+    ...base, recipe: { servings: null, time: null, ingredients: ['eggs'], steps: [] },
+    places: [{ name: 'A', area: null }, { name: 'B', area: null, kind: 'unknown' }, { name: 'C', area: null, kind: 'cafe' }],
+  });
   assert.deepEqual(good.recipe?.ingredients, ['eggs']);
+  assert.deepEqual(good.places.map((p) => [p.name, p.kind]), [['A', null], ['B', null], ['C', 'cafe']]);
 });
 
 test('a checklist needs three items and shows its count on the card', async () => {
