@@ -21,7 +21,8 @@ import { isRtl } from '@/lib/ai.ts';
 import { labels } from '@/lib/labels.ts';
 import { sharing } from '@/lib/config.ts';
 import { displayTitle, isHttp, lower } from '@/app/_components/format.ts';
-import { factRows } from '@/lib/extras.ts';
+import { factRows, placesOf, recipeOf } from '@/lib/extras.ts';
+import { PlacesSection, RecipeSection } from '@/app/_components/Extras.tsx';
 
 export const maxDuration = 300;
 
@@ -49,6 +50,8 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   const failed = item.status === 'failed' || item.stale;
   const hasImage = item.has_image;
   const t = labels(item.lang);
+  const recipe = recipeOf(item.extras);
+  const places = placesOf(item.extras);
   // Videos, posts and audio from sites with their own player can be played right here.
   const embed = item.status === 'ready' ? embedFor(item.url, new URL(siteUrl()).hostname) : null;
   const poster = (
@@ -181,6 +184,9 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
                 </ol>
               </section>
             )}
+
+            {recipe && <RecipeSection recipe={recipe} t={t} />}
+            {places.length > 0 && <PlacesSection places={places} t={t} />}
 
             {/* Only with goals or imported notes: without them there is nothing to connect to, so the section is left out. */}
             {item.relevance && (

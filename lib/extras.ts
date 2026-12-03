@@ -1,8 +1,8 @@
-// Extenders: facts about the thing an item is (a repository today), kept as data in items.extras so the page
-// can show them, instead of only burying them in the text handed to the model.
+// Extenders: facts about the thing an item is (a repository, a recipe) or names (places), kept as data in
+// items.extras so the page can show them, instead of only burying them in the text handed to the model.
 // How to add one: docs/extenders.md. In short: a type in the `Extra` union, a builder that checks every field,
-// and a branch in `factRows` (and `badge`, when one number is worth showing on the card).
-// ponytail: one file and two switches, no registry. Split into a folder of per-type files at about six types.
+// and a way to show it: rows in `factRows`, or a section of its own on the item page; plus `badges` for the card.
+// ponytail: one file and a few switches, no registry. Split into a folder of per-type files at about six types.
 import { savedAgo } from './topics.ts';
 
 export type RepoExtra = {
@@ -21,7 +21,32 @@ export type RepoExtra = {
   checkedAt: string;
 };
 
-export type Extra = RepoExtra;
+/** A dish or drink and how to make it, from the page's own recipe data or read by the model from a caption or transcript. */
+export type RecipeExtra = {
+  type: 'recipe';
+  /** Where it came from: the page's schema.org data (exact), or the model (check the quantities). */
+  from: 'page' | 'model';
+  name: string | null;
+  servings: string | null;
+  time: string | null;
+  ingredients: string[];
+  steps: string[];
+  checkedAt: string;
+};
+
+/**
+ * A restaurant, hotel, shop or sight the item recommends. Only the name and area are kept, as the item gives
+ * them. `placeId` is Google's id for it, when a lookup was made: Google lets an app keep ids, not its other data.
+ */
+export type PlaceExtra = {
+  type: 'place';
+  name: string;
+  area: string | null;
+  placeId: string | null;
+  checkedAt: string;
+};
+
+export type Extra = RepoExtra | RecipeExtra | PlaceExtra;
 
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null);
 const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
@@ -48,6 +73,133 @@ export function repoExtra(info: any, now = new Date()): RepoExtra | null {
 }
 
 export const repoOf = (extras: Extra[] | null | undefined): RepoExtra | null => extras?.find((e) => e?.type === 'repo') ?? null;
+
+// Entities a page writes into its data, and the tags some sites leave inside it.
+const ENTITY: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
+/** Outside text as one plain line: no tags, entities decoded, spaces collapsed, at most `max` characters. */
+export function plain(v: unknown, max: number): string | null {
+  if (typeof v === 'number' && Number.isFinite(v)) v = String(v);
+  if (typeof v !== 'string') return null;
+  const t = v
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&(#\d+|#x[0-9a-f]+|\w+);/gi, (m, e: string) =>
+      e[0] === '#' ? String.fromCodePoint(parseInt(e[1].toLowerCase() === 'x' ? e.slice(2) : e.slice(1), e[1].toLowerCase() === 'x' ? 16 : 10) || 32) : ENTITY[e.toLowerCase()] ?? m)
+    .replace(/\s+/g, ' ')
+    .trim();
+  return t ? t.slice(0, max) : null;
+}
+const lines = (v: unknown, n: number, max: number): string[] =>
+  (Array.isArray(v) ? v : []).map((x) => plain(x, max)).filter((x): x is string => !!x).slice(0, n);
+
+/** "PT1H30M" as "1 h 30 min". Anything else that looks like text is kept as written. */
+export function duration(v: unknown): string | null {
+  const m = typeof v === 'string' ? v.trim().match(/^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:\d+S)?$/i) : null;
+  if (!m) return plain(v, 40);
+  const total = (Number(m[1] ?? 0) * 24 + Number(m[2] ?? 0)) * 60 + Number(m[3] ?? 0);
+  const hours = Math.floor(total / 60);
+  const mins = total % 60;
+  return [hours && `${hours} h`, mins && `${mins} min`].filter(Boolean).join(' ') || null;
+}
+
+/** A recipe from any source, checked. Without at least one ingredient it is not worth showing: null. */
+export function recipeExtra(raw: any, from: RecipeExtra['from'], now = new Date()): RecipeExtra | null {
+  // Some sites store quantities converted to floats ("2.3333332538605 cups"): two decimals are enough.
+  const ingredients = lines(raw?.ingredients, 60, 300).map((x) => x.replace(/\d+\.\d{3,}/g, (n) => String(Number(Number(n).toFixed(2)))));
+  if (!ingredients.length) return null;
+  return {
+    type: 'recipe',
+    from,
+    name: plain(raw.name, 200),
+    servings: plain(raw.servings, 60),
+    time: plain(raw.time, 60),
+    ingredients,
+    steps: lines(raw.steps, 40, 1500),
+    checkedAt: now.toISOString(),
+  };
+}
+
+/** The steps of a schema.org recipe: plain text, a list of texts, HowToStep objects, or HowToSections of them. */
+function ldSteps(v: unknown): unknown[] {
+  if (typeof v === 'string') return v.split(/\n+/);
+  if (!Array.isArray(v)) return v && typeof v === 'object' ? ldSteps([v]) : [];
+  return v.flatMap((s: any) => (typeof s === 'string' ? [s] : s?.itemListElement ? ldSteps(s.itemListElement) : [s?.text ?? s?.name]));
+}
+
+const types = (o: any): string[] => (Array.isArray(o?.['@type']) ? o['@type'] : [o?.['@type']]).filter((t: unknown) => typeof t === 'string');
+
+/** The page's one schema.org Recipe, if it has exactly one. A roundup page lists many, and none of them is the page. */
+export function recipeFromLd(objects: any[], now = new Date()): RecipeExtra | null {
+  const found = objects.filter((o) => types(o).includes('Recipe'));
+  if (found.length !== 1) return null;
+  const r = found[0];
+  const yieldOf = Array.isArray(r.recipeYield) ? r.recipeYield.find((y: unknown) => typeof y === 'string' && /\D/.test(y)) ?? r.recipeYield[0] : r.recipeYield;
+  const time = r.totalTime ?? (r.prepTime && r.cookTime ? null : r.cookTime ?? r.prepTime);
+  return recipeExtra(
+    { name: r.name, servings: yieldOf, time: duration(time), ingredients: r.recipeIngredient ?? r.ingredients, steps: ldSteps(r.recipeInstructions) },
+    'page',
+    now,
+  );
+}
+
+/** Every JSON-LD object in a page's scripts, with arrays and @graph lists opened up. Bad JSON is skipped. */
+export function ldObjects(scripts: string[]): any[] {
+  const out: any[] = [];
+  const add = (v: any) => {
+    if (Array.isArray(v)) v.forEach(add);
+    else if (v && typeof v === 'object') {
+      out.push(v);
+      if (v['@graph']) add(v['@graph']);
+    }
+  };
+  for (const s of scripts.slice(0, 20)) {
+    try {
+      add(JSON.parse(s));
+    } catch {
+      // a broken script on someone's page is their problem, not a failed save
+    }
+  }
+  return out;
+}
+
+/** A place as the item names it, checked. `placeId` comes only from a lookup, never from the model. */
+export function placeExtra(raw: any, placeId: string | null = null, now = new Date()): PlaceExtra | null {
+  const name = plain(raw?.name, 120);
+  if (!name) return null;
+  return {
+    type: 'place',
+    name,
+    area: plain(raw.area, 120),
+    placeId: typeof placeId === 'string' && /^[\w-]{10,300}$/.test(placeId) ? placeId : null,
+    checkedAt: now.toISOString(),
+  };
+}
+
+/**
+ * The places an item names, de-duplicated and capped. Recommendation lists can be long; twelve is plenty to
+ * act on and keeps lookups bounded.
+ */
+export function placeList(raw: unknown, now = new Date()): PlaceExtra[] {
+  const seen = new Set<string>();
+  return (Array.isArray(raw) ? raw : [])
+    .map((p) => placeExtra(p, null, now))
+    .filter((p): p is PlaceExtra => !!p && !seen.has(p.name.toLowerCase()) && !!seen.add(p.name.toLowerCase()))
+    .slice(0, 12);
+}
+
+/**
+ * A Google Maps link for a place. Built here from the name, never taken from the model or a page. With a place
+ * id it opens that exact place; without one it is a search. Neither needs a key or costs anything to open.
+ */
+export function mapsLink(p: Pick<PlaceExtra, 'name' | 'area' | 'placeId'>): string {
+  const q = new URLSearchParams({ api: '1', query: [p.name, p.area].filter(Boolean).join(', ') });
+  if (p.placeId) q.set('query_place_id', p.placeId);
+  return `https://www.google.com/maps/search/?${q}`;
+}
+
+export const recipeOf = (extras: Extra[] | null | undefined): RecipeExtra | null =>
+  (extras ?? []).find((e): e is RecipeExtra => e?.type === 'recipe' && Array.isArray(e.ingredients)) ?? null;
+export const placesOf = (extras: Extra[] | null | undefined): PlaceExtra[] =>
+  (extras ?? []).filter((e): e is PlaceExtra => e?.type === 'place' && typeof e.name === 'string');
 
 /** 48213 as "48K". */
 export const compact = (n: number) => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
@@ -79,16 +231,19 @@ export function factRows(extra: Extra): FactRow[] {
         extra.homepage && { label: 'Website', value: host(extra.homepage), href: extra.homepage },
       ].filter((r) => !!r);
     default:
-      return []; // a type stored by newer code than the one running
+      return []; // recipes and places have their own sections; a type stored by newer code shows nothing
   }
 }
 
-/** The one short fact worth a place on the Telegram card and in lists, or null. */
-export function badge(extra: Extra): string | null {
-  switch (extra.type) {
-    case 'repo':
-      return extra.stars != null ? `★ ${compact(extra.stars)}` : null;
-    default:
-      return null;
-  }
+/** The short facts worth a place on the Telegram card, for all of an item's extras together. */
+export function badges(extras: Extra[] | null | undefined): string[] {
+  const list = extras ?? [];
+  const repo = repoOf(list);
+  const recipe = recipeOf(list);
+  const places = placesOf(list).length;
+  return [
+    repo?.stars != null && `★ ${compact(repo.stars)}`,
+    recipe && `${recipe.ingredients.length} ingredients`,
+    places && `📍 ${places === 1 ? '1 place' : `${places} places`}`,
+  ].filter((b): b is string => !!b);
 }

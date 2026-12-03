@@ -826,7 +826,7 @@ test('suggests the setup steps for this device, and ticks them off', async () =>
 });
 
 test('repoExtra keeps only checked facts from GitHub', async () => {
-  const { repoExtra, repoOf, compact, factRows, badge } = await import('./extras.ts');
+  const { repoExtra, repoOf, compact, factRows, badges } = await import('./extras.ts');
   const now = new Date('2026-12-02T00:00:00Z');
   const r = repoExtra({
     full_name: 'vercel/ai', stargazers_count: 48213, forks_count: 12.9, language: 'TypeScript',
@@ -843,7 +843,95 @@ test('repoExtra keeps only checked facts from GitHub', async () => {
   assert.equal(repoOf([r])?.name, 'vercel/ai');
   assert.equal(repoOf(undefined), null);
   assert.equal(compact(48213), '48.2K');
-  assert.equal(badge(r), '★ 48.2K');
+  assert.deepEqual(badges([r]), ['★ 48.2K']);
   assert.deepEqual(factRows(r).map((f) => f.label), ['Stars', 'Forks', 'Language', 'Last push', 'Checked']);
   assert.deepEqual(factRows({ type: 'later' } as any), []);
+});
+
+test('recipes come from the page\'s one schema.org Recipe, checked and in plain text', async () => {
+  const { ldObjects, recipeFromLd, recipeExtra, duration, badges } = await import('./extras.ts');
+  const now = new Date('2026-12-03T00:00:00Z');
+  const page = JSON.stringify({
+    '@context': 'https://schema.org',
+    '@graph': [
+      { '@type': 'WebPage', name: 'x' },
+      {
+        '@type': ['Recipe'], name: 'Shakshuka &amp; bread', recipeYield: ['4', '4 servings'], totalTime: 'PT1H5M',
+        recipeIngredient: ['<b>6</b> eggs', '', 42, '2.3333332538605 cups tomatoes'],
+        recipeInstructions: [{ '@type': 'HowToSection', itemListElement: [{ '@type': 'HowToStep', text: 'Fry the onion.' }] }, 'Add eggs.'],
+      },
+    ],
+  });
+  const objs = ldObjects([page, '{not json']);
+  const r = recipeFromLd(objs, now)!;
+  assert.deepEqual(r, {
+    type: 'recipe', from: 'page', name: 'Shakshuka & bread', servings: '4 servings', time: '1 h 5 min',
+    ingredients: ['6 eggs', '42', '2.33 cups tomatoes'], steps: ['Fry the onion.', 'Add eggs.'], checkedAt: now.toISOString(),
+  });
+  // A roundup page publishes several recipes; none of them is the page.
+  assert.equal(recipeFromLd([...objs, { '@type': 'Recipe', recipeIngredient: ['x'] }]), null);
+  assert.equal(recipeFromLd([{ '@type': 'Recipe', recipeIngredient: [] }]), null);
+  assert.equal(recipeFromLd([{ '@type': 'Recipe', recipeIngredient: ['flour'], recipeInstructions: 'Mix.\nBake.' }])!.steps.length, 2);
+  assert.equal(duration('PT45M'), '45 min');
+  assert.equal(duration('PT75M'), '1 h 15 min');
+  assert.equal(duration('20 minutes'), '20 minutes');
+  assert.equal(recipeExtra(null, 'model'), null);
+  assert.equal(recipeExtra({ ingredients: 'flour' }, 'model'), null);
+  assert.deepEqual(badges([r]), ['3 ingredients']);
+});
+
+test('places keep only what the item names; links are built, never taken', async () => {
+  const { placeList, placeExtra, mapsLink, badges } = await import('./extras.ts');
+  const list = placeList([{ name: 'Ramen Nagi', area: 'Shibuya, Tokyo' }, { name: 'ramen nagi', area: null }, { name: '  ' }, null, { name: 'Café <i>X</i>', area: 5 }]);
+  assert.deepEqual(list.map((p) => [p.name, p.area, p.placeId]), [['Ramen Nagi', 'Shibuya, Tokyo', null], ['Café X', '5', null]]);
+  assert.equal(placeList(Array.from({ length: 30 }, (_, i) => ({ name: `P${i}` }))).length, 12);
+  assert.equal(placeExtra({ name: 'A' }, 'javascript:alert(1)')!.placeId, null);
+  assert.equal(mapsLink(list[0]), 'https://www.google.com/maps/search/?api=1&query=Ramen+Nagi%2C+Shibuya%2C+Tokyo');
+  assert.equal(
+    mapsLink({ name: 'A & B', area: null, placeId: 'ChIJsU30zM1qkFQRbnOm1_LBoG0' }),
+    'https://www.google.com/maps/search/?api=1&query=A+%26+B&query_place_id=ChIJsU30zM1qkFQRbnOm1_LBoG0',
+  );
+  assert.deepEqual(badges(list), ['📍 2 places']);
+  assert.deepEqual(badges([list[0]]), ['📍 1 place']);
+  assert.deepEqual(badges(undefined), []);
+});
+
+test('a place lookup asks Google for the id alone, so it stays free, and needs a key and an area', async () => {
+  const { googlePlaceId } = await import('./extract.ts');
+  const real = globalThis.fetch;
+  const calls: { url: string; init: any }[] = [];
+  globalThis.fetch = (async (url: string, init: any) => {
+    calls.push({ url, init });
+    return new Response(JSON.stringify({ places: [{ id: 'ChIJ123456789' }] }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    delete process.env.GOOGLE_MAPS_API_KEY;
+    assert.equal(await googlePlaceId('Ramen Nagi', 'Tokyo'), null);
+    process.env.GOOGLE_MAPS_API_KEY = 'test-key';
+    assert.equal(await googlePlaceId('Ramen Nagi', null), null);
+    assert.equal(calls.length, 0);
+    assert.equal(await googlePlaceId('Ramen Nagi', 'Tokyo'), 'ChIJ123456789');
+    const { url, init } = calls[0];
+    assert.equal(url, 'https://places.googleapis.com/v1/places:searchText');
+    assert.equal(init.headers['X-Goog-FieldMask'], 'places.id', 'any other field makes every lookup a paid call');
+    assert.equal(init.headers['X-Goog-Api-Key'], 'test-key');
+    assert.ok(!url.includes('test-key'));
+    assert.deepEqual(JSON.parse(init.body), { textQuery: 'Ramen Nagi, Tokyo', pageSize: 1 });
+  } finally {
+    globalThis.fetch = real;
+    delete process.env.GOOGLE_MAPS_API_KEY;
+  }
+});
+
+test('a summary with a malformed recipe or places, or without them, still reads', async () => {
+  const { summaryShape } = await import('./ai.ts');
+  const base = { title: 't', summary: 's', takeaways: [], topic: 'Recipes', tags: [], relevance: '', relatedNotes: [] };
+  const old = summaryShape.parse(base);
+  assert.equal(old.recipe, null);
+  assert.deepEqual(old.places, []);
+  const bad = summaryShape.parse({ ...base, recipe: { ingredients: 'eggs' }, places: [{ name: 3 }] });
+  assert.equal(bad.recipe, null);
+  assert.deepEqual(bad.places, []);
+  const good = summaryShape.parse({ ...base, recipe: { servings: null, time: null, ingredients: ['eggs'], steps: [] }, places: [{ name: 'A', area: null }] });
+  assert.deepEqual(good.recipe?.ingredients, ['eggs']);
 });

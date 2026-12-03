@@ -1,25 +1,41 @@
 # Extenders
 
-An extender notices that a saved item is a particular kind of thing (a repository, a recipe, a place) and
-adds a few checked facts about it. The facts are stored as data in `items.extras` and shown in the item
-page's Details panel and on the Telegram card.
+An extender notices that a saved item is a particular kind of thing (a repository, a recipe), or names
+things (places), and adds checked facts about it. The facts are stored as data in `items.extras` and shown
+on the item page and the Telegram card.
 
-One extender exists today: **GitHub repositories** (stars, forks, language, license, last push, website).
+Three extenders exist today:
+
+- **GitHub repositories:** stars, forks, language, license, last push and website, in the Details panel.
+- **Recipes:** ingredients to tick off, the steps, servings and time, and a button that keeps the screen on.
+  Taken exactly from the page's schema.org data when it has one recipe, otherwise read by the model from a
+  caption or transcript (the page then says to check the quantities).
+- **Places:** each restaurant, cafe, bar, hotel, shop or sight the item recommends, with a Google Maps link.
+  With `GOOGLE_MAPS_API_KEY` set, the link opens the exact place; without it, it is a search.
+
 This page explains how to add another, and lists the ones worth building.
 
 ## How an extender works
 
-Everything lives in [`lib/extras.ts`](../lib/extras.ts). An extender is four small pieces:
+The data side lives in [`lib/extras.ts`](../lib/extras.ts); sections that need more than a line live in
+[`app/_components/Extras.tsx`](../app/_components/Extras.tsx). An extender is four small pieces:
 
 | Piece | What it is | The repo extender's |
 |---|---|---|
 | A type | The facts, as a TypeScript type with a `type` name, added to the `Extra` union | `RepoExtra` |
 | A builder | A pure function that turns an outside answer into that type, checking every field. Returns `null` when the answer is not usable | `repoExtra(info)` |
 | A detector | The place that decides an item is this kind of thing and calls the builder | `github()` in `lib/extract.ts` |
-| A display | A branch in `factRows()` (the Details panel) and, when one fact deserves it, in `badge()` (the Telegram card) | the `'repo'` cases |
+| A display | Rows from `factRows()` for the Details panel, or a section of its own, plus a line in `badges()` for the Telegram card | the `'repo'` cases |
 
-A reader in `lib/extract.ts` returns the facts as `extras` on what it extracted. `lib/process.ts` stores them,
-and the item page and card show them. None of that needs changing for a new type.
+There are three ways to detect one, cheapest first:
+
+| Detector | When to use it | Example |
+|---|---|---|
+| The link | One site, with an API | `github()` returns a `RepoExtra` |
+| The page's schema.org data | Pages publish it (recipes, events, products, jobs). `article()` collects every JSON-LD object with `ldObjects()` | `recipeFromLd()` |
+| The model | Captions, transcripts and screenshots. Add a field to `Summary` in `lib/ai.ts` with `.catch(...)`, so a malformed answer drops your field, never the summary | `recipe` and `places` |
+
+`lib/process.ts` puts the three together and stores them; the item page and card show them.
 
 ## Add your own
 
@@ -30,12 +46,16 @@ and the item page and card show them. None of that needs changing for a new type
 3. **Write the builder** next to it, like `repoExtra`. It takes the raw answer (`any`) and returns your type or
    `null`. Treat every field as hostile: check its type, cap its length, and accept a URL only when it starts
    with `http://` or `https://`.
-4. **Detect it** in the reader for that site in `lib/extract.ts`, and return `extras: [yourExtra(...)]` with a
-   `null` filtered out. Detection today is by link (the reader for that site). See "Not built yet" for the others.
-5. **Show it.** Add a `case` to `factRows()` returning `{ label, value, href? }` rows in the order they should
-   appear, and to `badge()` when one short fact belongs on the card.
+4. **Detect it** (see the table above). From a reader, return `extras: [yourExtra(...)]` with a `null`
+   filtered out. From the model, describe the field narrowly, say in the prompt never to invent what the
+   material does not give, and build your type from it in `lib/process.ts`.
+5. **Show it.** For a few facts, add a `case` to `factRows()` returning `{ label, value, href? }` rows in the
+   order they should appear. For a list or steps, add a section to `app/_components/Extras.tsx` and place it in
+   `app/item/[id]/page.tsx`. Headings that frame content go in `lib/labels.ts`, in each of its languages. Add a
+   line to `badges()` when one short fact belongs on the card.
 6. **Test it.** One test in `lib/sift.test.ts`, like "repoExtra keeps only checked facts from GitHub": a good
-   answer, a hostile one (wrong types, a `javascript:` link), and an error answer. Pure, no network.
+   answer, a hostile one (wrong types, a `javascript:` link), and an error answer. Pure, no network: stub
+   `fetch` when a lookup is involved, as the place lookup test does.
 7. **If it calls a service that needs a key,** follow the rule for optional features in `AGENTS.md`: a setting
    in `lib/config.ts`, a line on the Settings page, a row in `docs/configuration.md` and in `.env.example`.
 8. **Run** `npm run typecheck && npm test`, add your type's row to the table below, and open a pull request.
@@ -57,23 +77,21 @@ These come from `AGENTS.md`; an extender that breaks one will not be merged.
   user's tap.
 - **Facts are not shared.** The public share page shows only what `getShared()` selects, and extras are not
   in it. Do not add them without asking in an issue first.
-- **Mind the service's terms.** Some (Google Places, for one) limit what may be stored and for how long. Say
-  in the pull request what yours allows.
+- **Mind the service's terms.** Some limit what may be stored and for how long. Google Places allows keeping
+  a place's id, not its name, address or rating, so a place keeps only what the item said plus Google's id,
+  and asks Google for the id alone (a field mask of `places.id`, which is free; a test pins it). Say in the
+  pull request what yours allows.
 
 ## Not built yet
 
 Useful work for a first contribution to the framework itself, not only a type:
 
-- **Reading schema.org data.** Most recipe, event, product and job pages publish their facts as JSON-LD.
-  `article()` already parses the page; a helper that returns its JSON-LD objects would let many types be
-  detected for free.
-- **Things an item mentions.** A video naming five restaurants has five places, not one. This needs an
-  optional list of named things in the summary call (`lib/ai.ts`), each then confirmed by a lookup.
-- **Shapes beyond a facts panel.** Today every extra is a list of label and value rows. Three more shapes are
-  planned, each one component shared by several types:
-  - a **checklist** (recipe, how-to, workout): items to tick off, and steps;
-  - a **dated thing** (event, deal): a date that drives snooze and reminders;
-  - a **located thing** (place, itinerary): a map link, and a view of saved places by city.
+- **Sharing shapes.** The recipe section is a checklist and steps; the places section is a list with map links.
+  `howto` and `workout` should reuse the first, `itinerary` the second, rather than each adding its own.
+- **A dated shape** (event, deal): a date that drives snooze and reminders.
+- **Across items.** A view of every saved place by city, and the bot answering "where was that ramen place?"
+  from places rather than summaries.
+- **A shopping list** button on the Telegram card of a recipe.
 - **Refreshing.** Facts are read once. Kept items could be re-checked in the morning run.
 
 Open an issue before starting one of these, so two people do not build it twice.
@@ -110,7 +128,7 @@ Status: **built**, **planned** (wanted, design agreed above) or **idea** (open f
 
 | Type | Facts | Source | Status |
 |---|---|---|---|
-| `recipe` | Ingredients, steps, times, servings; cook mode, shopping list | schema.org, or the transcript | planned |
+| `recipe` | Ingredients, steps, time, servings; keep the screen on. Shopping list still to come | schema.org, or the model | built |
 | `howto` | Steps, tools, materials | schema.org, or the transcript | idea |
 | `workout` | Exercises, sets, reps, equipment | transcript | idea |
 | `tips` | A "10 ways to" list as items to tick off | text | idea |
@@ -126,7 +144,7 @@ Status: **built**, **planned** (wanted, design agreed above) or **idea** (open f
 
 | Type | Facts | Source | Status |
 |---|---|---|---|
-| `place` | Restaurants and hotels: address, rating, price level, map link | Google Places, or OpenStreetMap | planned |
+| `place` | Restaurants, cafes, bars, hotels, shops, sights: name, area, map link (exact with a Google key) | the model, Google Places ids | built |
 | `itinerary` | Day-by-day stops, each one a place | transcript, then `place` | idea |
 
 ### Pulled from the text

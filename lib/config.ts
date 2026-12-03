@@ -119,6 +119,8 @@ export function digestDay(p: Prefs = {}): number | null {
 }
 /** The bot's @name, for display. */
 export const botUsername = () => env('TELEGRAM_BOT_USERNAME');
+/** A Google Maps Platform key with the Places API (New): place links open the exact place, not a search. */
+export const placesKey = () => env('GOOGLE_MAPS_API_KEY');
 
 export const dayName = (d: number) => DAYS[d][0].toUpperCase() + DAYS[d].slice(1);
 

@@ -2158,3 +2158,105 @@ button {
   color: var(--muted);
   text-decoration: line-through;
 }
+
+/* Extenders: recipe and places sections on the item page (app/_components/Extras.tsx) */
+.recipe__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.recipe__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  font-size: 15px;
+}
+
+.recipe__facts dt {
+  color: var(--muted);
+}
+
+.recipe__facts div {
+  display: flex;
+  gap: 6px;
+}
+
+.recipe__facts dd {
+  margin: 0;
+}
+
+.recipe__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.recipe__list label {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-block-size: 44px;
+  padding-block: 10px;
+  font-size: 17px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.recipe__list input {
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  margin-block-start: 2px;
+  accent-color: var(--coral);
+}
+
+.recipe__list input:checked + span {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.recipe__note {
+  font-size: 14px;
+}
+
+.recipe__steps {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-inline-start: 1.4em;
+  font-size: 17px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.recipe__steps li::marker {
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.places__list {
+  display: flex;
+  flex-direction: column;
+}
+
+.place {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 12px;
+  border-block-start: 1px solid rgba(20, 18, 31, 0.08);
+}
+
+.place:first-child {
+  border-block-start: none;
+}
+
+.place__name {
+  font-size: 17px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

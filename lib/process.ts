@@ -8,6 +8,8 @@ import { safe, siteUrl, update } from './telegram.ts';
 import { cardButtons } from './bot.ts';
 import { PALETTE } from './topics.ts';
 import { transcribeMode } from './config.ts';
+import { placeList, recipeExtra, type Extra, type PlaceExtra } from './extras.ts';
+import { googlePlaceId } from './extract.ts';
 import { getUser } from './users.ts';
 
 // Postgres text columns reject NUL characters, which turn up in scraped pages and READMEs.
@@ -51,6 +53,16 @@ async function notesProfile(uid: number, deadline: number): Promise<string | nul
     console.error('work profile not built:', (e as Error)?.message);
     return null;
   }
+}
+
+/** Google's id for each place, when a key is set. Free (ids only); a failed lookup leaves that place as a search link. */
+function withPlaceIds(places: PlaceExtra[]): Promise<PlaceExtra[]> {
+  return Promise.all(
+    places.map(async (p) => {
+      const placeId = await googlePlaceId(p.name, p.area).catch((e) => (console.error('place lookup failed:', (e as Error)?.message), null));
+      return placeId && /^[\w-]{10,300}$/.test(placeId) ? { ...p, placeId } : p;
+    }),
+  );
 }
 
 /**
@@ -101,6 +113,7 @@ export async function processItem(id: number, opts: { notify: boolean; ackId?: n
       notes,
       image: image ? { data: new Uint8Array(image.data), mime: image.mime } : undefined,
       deadline,
+      hasRecipe: ex.extras?.some((e) => e.type === 'recipe'),
     });
 
     // Reuse an existing topic whatever its capitalization; it keeps the color it got when first seen.
@@ -115,7 +128,13 @@ export async function processItem(id: number, opts: { notify: boolean; ackId?: n
     const allowedNotes = new Set(notes.map((n) => n.title));
     const picked = s.relatedNotes.filter((t) => allowedNotes.has(t));
     const relatedNotes = !relevance ? [] : picked.length ? picked.slice(0, 3) : notes.slice(0, 2).map((n) => n.title);
-    // Extras: a re-read that got none (GitHub's rate limit falls back to the plain page) keeps the ones stored.
+    // Extras: the page's own (a repository, a recipe), then what the model read (a recipe from a caption, places).
+    // A re-read that got none (GitHub's rate limit falls back to the plain page) keeps the ones stored.
+    const extras: Extra[] = [
+      ...(ex.extras ?? []),
+      ...[ex.extras?.some((e) => e.type === 'recipe') ? null : recipeExtra(s.recipe, 'model')].filter((e) => e !== null),
+      ...(await withPlaceIds(placeList(s.places))),
+    ];
     // Keep a copy of thumbnails whose links expire. Failing to get one is not worth failing the save.
     const cover = !image && expiringImage(ex.thumbnail) ? await fetchImage(ex.thumbnail!).catch(() => null) : null;
     await sql`update items set
@@ -123,7 +142,7 @@ export async function processItem(id: number, opts: { notify: boolean; ackId?: n
         cover_mime = coalesce(${cover?.mime ?? null}, cover_mime),
         kind = ${ex.kind}, source = ${clean(ex.source)}, title = ${title}, author = ${clean(ex.author) || null},
         thumbnail = ${ex.thumbnail ?? null}, length = ${ex.length ?? null},
-        extras = coalesce(${ex.extras?.length ? JSON.stringify(ex.extras) : null}::jsonb, extras), content = ${clean(ex.content).slice(0, 400_000) || null},
+        extras = coalesce(${extras.length ? JSON.stringify(extras) : null}::jsonb, extras), content = ${clean(ex.content).slice(0, 400_000) || null},
         summary = ${clean(s.summary)}, takeaways = ${JSON.stringify(s.takeaways.slice(0, 6).map(clean))}::jsonb,
         relevance = ${relevance}, score = ${relevance ? cleanScore(s.score) : null},
         lang = ${cleanLang(s.language, scriptLanguage(`${ex.title ?? ''}\n${ex.content}`))},

@@ -106,8 +106,26 @@ const Summary = z.object({
   // drops fields), so a missing language or score never fails a save.
   language: z.string().nullable().default(null).describe('ISO 639-1 code of the language the source is written or spoken in, for example en, he, fr'),
   score: z.union([z.number(), z.string(), z.null()]).default(null).describe('1 to 5: how much this matters to the reader\'s work and goals. null when no profile is given'),
+  // The two below feed extenders (lib/extras.ts). `catch` instead of `default`: a malformed recipe or place
+  // list is dropped, never a reason to fail the whole summary.
+  recipe: z
+    .object({
+      servings: z.string().nullable(),
+      time: z.string().nullable(),
+      ingredients: z.array(z.string()),
+      steps: z.array(z.string()),
+    })
+    .nullable()
+    .catch(null)
+    .describe('The dish or drink this item teaches how to make, with ingredients and steps as the material gives them. null when it does not teach one'),
+  places: z
+    .array(z.object({ name: z.string(), area: z.string().nullable() }))
+    .catch([])
+    .describe('Restaurants, cafes, bars, hotels, shops and sights the item recommends going to, each by its own name, with its city or neighborhood when given'),
 });
 export type Summary = z.infer<typeof Summary>;
+/** For tests: how an answer is read. */
+export const summaryShape = Summary;
 
 export type SummarizeInput = {
   kind: string;
@@ -122,6 +140,8 @@ export type SummarizeInput = {
   image?: { data: Uint8Array; mime: string };
   /** Epoch milliseconds by which the whole save must be finished. */
   deadline?: number;
+  /** The page already gave its recipe exactly, so the model need not write it out again. */
+  hasRecipe?: boolean;
 };
 
 /**
@@ -161,6 +181,10 @@ export async function summarize(input: SummarizeInput): Promise<Summary> {
     'Say only what the material supports. If there is little to go on, say so briefly instead of guessing.',
     'When it lists named things (places, products, tools, books, people), give each name in the takeaways, as written, one per takeaway: the names are what the reader will look for later.',
     'If the content says no transcript was available, or that very little text could be read, say so in the summary and return an empty takeaways list.',
+    input.hasRecipe
+      ? 'The recipe\'s ingredients and steps are already known: return null for "recipe".'
+      : 'Fill "recipe" only when the item teaches how to make one dish or drink and names its ingredients. Write the ingredients one per entry, with quantities exactly as given, and the steps in order, in the source\'s language. Never add an ingredient, quantity or step the material does not give. Otherwise return null.',
+    'In "places", list each restaurant, cafe, bar, hotel, shop or sight the item recommends visiting, by its own name as written. Its "area" is the neighborhood and city the material gives for it, or else the city or region the whole item is about ("Prague" for a video about bars in Prague); null only when the material names no place at all. Leave out cities, countries and companies named on their own, and places mentioned only in passing. Return an empty list when there are none.',
     '"topic" is a broad category that dozens of future items could share, such as "Recipes" for any recipe. The specific subject goes in "tags", not in the topic.',
     `Categories already in use: ${input.topics.join(', ') || 'none yet'}. Other common ones: ${CATEGORIES.filter((c) => !input.topics.some((t) => t.toLowerCase() === c.toLowerCase())).join(', ')}. ` +
       'Use one already in use when it fits, otherwise one of the common ones. Invent a new category only when none fits, and keep it just as broad.',

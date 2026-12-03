@@ -9,7 +9,8 @@ import { transcribeMode, transcriptProvider } from './config.ts';
 import { imageType } from './image.ts';
 import { dollars, spent } from './usage.ts';
 import { parseHTML } from 'linkedom';
-import { repoExtra, type Extra } from './extras.ts';
+import { ldObjects, recipeFromLd, repoExtra, type Extra } from './extras.ts';
+import { placesKey } from './config.ts';
 import { Readability } from '@mozilla/readability';
 
 export type Kind = 'video' | 'short' | 'article' | 'post' | 'repo' | 'image';
@@ -692,6 +693,9 @@ async function article(url: URL, base?: { kind: Kind; source: string }): Promise
   const site = meta('og:site_name');
   const author = meta('author') ?? meta('article:author');
   const docTitle = document.querySelector('title')?.textContent?.trim();
+  // Read the page's own data before Readability, which strips scripts from the document it is given.
+  const ld = ldObjects([...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => s.textContent ?? ''));
+  const recipe = recipeFromLd(ld);
   let text = '';
   try {
     text = new Readability(document as unknown as Document).parse()?.textContent?.replace(/\n{3,}/g, '\n\n').trim() ?? '';
@@ -707,7 +711,29 @@ async function article(url: URL, base?: { kind: Kind; source: string }): Promise
     thumbnail: httpsImage(ogImage, url),
     length: kind === 'article' && words > 150 ? `${Math.max(1, Math.round(words / 230))} min read` : undefined,
     content: [description, text, text.length < 200 ? THIN : ''].filter(Boolean).join('\n\n'),
+    extras: recipe ? [recipe] : undefined,
   };
+}
+
+/**
+ * Google's id for a named place, or null. Asks for the id alone ("Text Search Essentials (IDs Only)"), which
+ * Google does not charge for; any other field in the mask makes every call a paid one, so a test pins it.
+ * Google allows keeping ids, not names or addresses, so nothing else is asked for or stored.
+ * ponytail: the top match is taken on trust, since an ids-only answer cannot say whose id it is. A lookup is
+ * made only with a city or neighborhood in the query, which makes a wrong match rare.
+ */
+export async function googlePlaceId(name: string, area: string | null): Promise<string | null> {
+  const key = placesKey();
+  if (!key || !area) return null;
+  const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': 'places.id' },
+    body: JSON.stringify({ textQuery: `${name}, ${area}`, pageSize: 1 }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) throw new Error(`Google Places answered ${res.status}`);
+  const id = ((await res.json()) as any)?.places?.[0]?.id;
+  return typeof id === 'string' ? id : null;
 }
 
 /** `audio`: the user agreed (by their setting or a tap) to pay to watch or listen to a video with no subtitles. */

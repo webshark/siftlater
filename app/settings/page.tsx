@@ -16,6 +16,7 @@ import {
   speechSetup,
   transcribeMode,
   transcriptProvider,
+  placesKey,
 } from '@/lib/config.ts';
 import { missingKeys } from '@/lib/models.ts';
 import { saveGoals, saveSchedule } from '@/app/actions.ts';
@@ -88,6 +89,7 @@ export default async function SettingsPage() {
             : `${transcribeMode(user) === 'ask' && tp === 'treg' ? 'Subtitles automatically; watching the video after you tap' : 'Automatic, watching videos included'}, through ${tp === 'treg' ? 'treg' : 'ScrapeCreators'}`,
           'SIFT_TRANSCRIBE, SIFT_TRANSCRIPT_PROVIDER',
         ],
+        ['Places', placesKey() ? 'Map links open the exact place (Google id lookups, free)' : 'Map links search Google Maps by name and area', 'GOOGLE_MAPS_API_KEY'],
         ['Your notes', stats.notes ? `${stats.notes} notes imported${profile ? ', work profile built' : ', profile builds on the next save'}` : 'None imported (optional: your goals above are enough)', 'npm run import-notes'],
       ],
     },
