@@ -1,6 +1,6 @@
 // Takes a freshly saved item from "pending" to "ready": read it, summarize it, file it.
 import { sql, getSetting, setSetting } from './db.ts';
-import { expiringImage, extract, fetchImage, NeedsAudio, NO_TRANSCRIPT, THIN, type Extracted } from './extract.ts';
+import { expiringImage, extract, fetchImage, NeedsAudio, readCatalogJson, NO_TRANSCRIPT, THIN, type Extracted } from './extract.ts';
 import { buildProfile, profileFrom, cleanLang, cleanScore, embed, embedKey, scriptLanguage, summarize } from './ai.ts';
 import { getImage, itemPage, leastUsedColor, matchingNotes, setEmbedding, topics } from './items.ts';
 import { bust, itemTag } from './cache.ts';
@@ -8,6 +8,7 @@ import { safe, siteUrl, update } from './telegram.ts';
 import { cardButtons } from './bot.ts';
 import { PALETTE } from './topics.ts';
 import { transcribeMode } from './config.ts';
+import { verifiedTools } from './enrichments/catalog.ts';
 import { checklistExtra, placeList, recipeExtra, type Extra, type PlaceExtra } from './extras.ts';
 import { googlePlaceId } from './extract.ts';
 import { getUser } from './users.ts';
@@ -73,7 +74,7 @@ function withPlaceIds(places: PlaceExtra[]): Promise<PlaceExtra[]> {
 export async function processItem(id: number, opts: { notify: boolean; ackId?: number; audio?: boolean }): Promise<void> {
   let row: Record<string, any> | undefined;
   try {
-    [row] = await sql`select id, user_id, url, note, status, image is not null as has_image, tg_chat_id from items where id = ${id}`;
+    [row] = await sql`select id, user_id, url, note, status, extras, image is not null as has_image, tg_chat_id from items where id = ${id}`;
   } catch (e) {
     console.error(`processItem ${id}: could not load the item:`, (e as Error)?.message);
     return;
@@ -91,9 +92,10 @@ export async function processItem(id: number, opts: { notify: boolean; ackId?: n
     // or stuck item has none, and dropping here would also discard the entry filled at the end.
     if (wasReady) await bust(itemTag(id));
     const image = row.has_image ? await getImage(uid, id) : null;
+    const previous: Extra[] = row.extras ?? [];
     const ex: Extracted = image
       ? { kind: 'image', source: 'Image you sent', content: '' }
-      : await extract(row.url, { audio: opts.audio || transcribeMode((await getUser(uid)) ?? {}) === 'auto' });
+      : await extract(row.url, { previous, audio: opts.audio || transcribeMode((await getUser(uid)) ?? {}) === 'auto' });
 
     const readable = ex.content.replace(NO_TRANSCRIPT, '').replace(THIN, '').trim();
     if (!image && !ex.title && readable.length < 80) throw new Error('No text could be read from this link.');
@@ -136,7 +138,11 @@ export async function processItem(id: number, opts: { notify: boolean; ackId?: n
       ...(ex.extras ?? []).filter((e) => e !== recipe),
       ...[recipe, recipe ? null : checklistExtra(s.checklist)].filter((e) => e !== null),
       ...(await withPlaceIds(placeList(s.places))),
+      ...(ex.kind === 'video' || ex.kind === 'short' ? await verifiedTools(s.tools, [ex.title, ex.content].filter(Boolean).join('\n'), readCatalogJson, previous) : []),
     ];
+    // Older enrichment readers cannot distinguish an empty result from a provider outage.
+    // Catalog readers handle outages themselves. An event that disappeared must lose its calendar action.
+    const stored = extras.length ? extras : previous.filter(e => ['repo', 'recipe', 'place', 'checklist'].includes(e.type));
     // Keep a copy of thumbnails whose links expire. Failing to get one is not worth failing the save.
     const cover = !image && expiringImage(ex.thumbnail) ? await fetchImage(ex.thumbnail!).catch(() => null) : null;
     await sql`update items set
@@ -144,7 +150,7 @@ export async function processItem(id: number, opts: { notify: boolean; ackId?: n
         cover_mime = coalesce(${cover?.mime ?? null}, cover_mime),
         kind = ${ex.kind}, source = ${clean(ex.source)}, title = ${title}, author = ${clean(ex.author) || null},
         thumbnail = ${ex.thumbnail ?? null}, length = ${ex.length ?? null},
-        extras = coalesce(${extras.length ? JSON.stringify(extras) : null}::jsonb, extras), content = ${clean(ex.content).slice(0, 400_000) || null},
+        extras = ${JSON.stringify(stored)}::jsonb, content = ${clean(ex.content).slice(0, 400_000) || null},
         summary = ${clean(s.summary)}, takeaways = ${JSON.stringify(s.takeaways.slice(0, 6).map(clean))}::jsonb,
         relevance = ${relevance}, score = ${relevance ? cleanScore(s.score) : null},
         lang = ${cleanLang(s.language, scriptLanguage(`${ex.title ?? ''}\n${ex.content}`))},

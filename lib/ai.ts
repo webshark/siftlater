@@ -123,6 +123,7 @@ const Summary = z.object({
     .array(z.object({ name: z.string(), area: z.string().nullable(), kind: z.enum(PLACE_KINDS).nullable().catch(null) }))
     .catch([])
     .describe('Restaurants, cafes, bars, hotels, shops and sights the item recommends going to, each by its own name, with its city or neighborhood when given'),
+  tools: z.array(z.string()).catch([]).describe('Software tools demonstrated or recommended by name in this video. Names only, from the source itself. Empty for other items.'),
   checklist: z
     .object({ items: z.array(z.string()) })
     .nullable()

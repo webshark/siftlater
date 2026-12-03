@@ -4,7 +4,7 @@ An enrichment adds structured details to a saved item. A recipe gets ingredients
 stars and a license, and a place mentioned in a guide gets a map link. SiftLater stores these details in
 `items.extras` and uses them on item pages, share pages and Telegram cards.
 
-Four enrichments exist today:
+Eight enrichments are implemented:
 
 - **GitHub repositories:** stars, forks, language, license, last push and website, in the Details panel.
 - **Recipes:** ingredients to tick off, the steps, servings and time, and a button that keeps the screen on.
@@ -14,13 +14,17 @@ Four enrichments exist today:
   With `GOOGLE_MAPS_API_KEY` set, the link opens the exact place; without it, it is a search.
 - **Checklists:** when an item's main content is things to do or check (a checklist, tips, rules, steps), the
   full list to tick off, shown in place of the takeaways. A recipe wins over a checklist of the same steps.
+- **Hugging Face models:** a model card link gets its monthly downloads, license and parameter count when published.
+- **Tools in videos:** up to three software names from the source text are searched on GitHub. A second repository lookup confirms the description and website. Ambiguous names are skipped.
+- **Open Library books:** work, edition and ISBN links get the author, year and cover when available. Page counts come from specific editions.
+- **Events:** a page with one dated schema.org event gets its date, venue, ticket link and a calendar download. On the private item page, a week-before reminder appears when the date is inside the normal snooze window.
 
 This page explains how to add another, and lists the ones worth building.
 
 ## How an enrichment works
 
-The data side lives in [`lib/extras.ts`](../lib/extras.ts); sections that need more than a line live in
-[`app/_components/Extras.tsx`](../app/_components/Extras.tsx). An enrichment is four small pieces:
+The shared types and fact rows live in [`lib/extras.ts`](../lib/extras.ts). Catalog lookups and event parsing live in
+[`lib/enrichments/`](../lib/enrichments/). The item and share pages reuse the same display components. An enrichment is four small pieces:
 
 | Piece | What it is | Repository example |
 |---|---|---|
@@ -75,7 +79,8 @@ These come from `AGENTS.md`; an enrichment that breaks one will not be merged.
   rendered as text; an `href` is used only when it is http(s).
 - **Fixed hosts through `api()`, user links through `safeGet` / `follow`.** Never `fetch` a link a user sent.
 - **It must step aside quietly.** A missing key, a rate limit or a failed call returns no facts and never fails
-  the save. A re-read that gets none keeps the facts already stored.
+  the save. A temporary catalog outage on re-read keeps the last verified snapshot. Re-reading an event page
+  that has removed or cancelled its event clears the calendar action.
 - **Paid calls are recorded** with `spent()`, and one costing more than a fraction of a cent waits for the
   user's tap.
 - **Facts are shared.** The public share page shows the same sections as the item page, so an enrichment's facts
@@ -92,7 +97,7 @@ Useful work for a first contribution to the framework itself, not only a type:
 - **Sharing shapes.** `TickList` in `app/_components/Extras.tsx` is shared by recipes and checklists; the
   places section is a list with map links. `howto` and `workout` should reuse the first, `itinerary` the second,
   rather than each adding its own.
-- **A dated shape** (event, deal): a date that drives snooze and reminders.
+- **Deals:** reuse the event date and reminder controls for expiry dates.
 - **Across items.** A view of every saved place by city, and the bot answering "where was that ramen place?"
   from places rather than summaries.
 - **A shopping list** button on the Telegram card of a recipe.
@@ -110,10 +115,10 @@ Status: **built**, **planned** (wanted, design agreed above) or **idea** (open f
 |---|---|---|---|
 | `repo` | Stars, forks, language, license, last push, website | GitHub API | built |
 | `package` | Version, weekly downloads, last release | npm, PyPI, crates.io | idea |
-| `model` | Downloads, license, size | Hugging Face API | planned |
-| `tool` | What it is, site, repository (AI tools and apps named in a video) | GitHub search, checked by lookup | planned |
+| `model` | Downloads, license, size | Hugging Face API | built |
+| `tool` | What it is, site, repository (AI tools and apps named in a video) | GitHub search, checked by lookup | built |
 | `paper` | Authors, abstract, citations, link to code | arXiv, Semantic Scholar | idea |
-| `book` | Author, year, pages, cover | Open Library (no key) | planned |
+| `book` | Author, year, pages, cover | Open Library (no key) | built |
 | `movie` | Year, rating, runtime, where to stream | TMDB | idea |
 | `music` | Album, track or artist, with a player | oEmbed | idea |
 | `podcast` | Show, length, guests | schema.org, RSS | idea |
@@ -141,7 +146,7 @@ Status: **built**, **planned** (wanted, design agreed above) or **idea** (open f
 
 | Type | Facts | Source | Status |
 |---|---|---|---|
-| `event` | Date, venue, tickets; calendar file, snooze until a week before | schema.org | planned |
+| `event` | Date, venue, tickets; calendar file, snooze until a week before | schema.org | built |
 | `deal` | Code, discount, expiry | text | idea |
 
 ### Located things

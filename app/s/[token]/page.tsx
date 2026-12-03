@@ -11,6 +11,7 @@ import { labels } from '@/lib/labels.ts';
 import { isHttp } from '@/app/_components/format.ts';
 import { SOURCE_URL } from '@/lib/config.ts';
 import { checklistOf, placesOf, recipeOf } from '@/lib/extras.ts';
+import { CatalogSection } from '@/app/_components/CatalogSection.tsx';
 import { ChecklistSection, PlacesSection, RecipeSection } from '@/app/_components/Extras.tsx';
 import { AiContentNote } from '@/app/_components/AiContentNote.tsx';
 
@@ -111,6 +112,7 @@ export default async function SharedPage({ params }: Props) {
 
           {recipe && <RecipeSection recipe={recipe} t={t} />}
           {places.length > 0 && <PlacesSection places={places} t={t} />}
+          <CatalogSection extras={item.extras} />
 
           {(item.summary || item.takeaways.length > 0 || checklist || recipe || places.length > 0) && (
             <AiContentNote url={item.url} />

@@ -968,3 +968,76 @@ test('an item rated unrelated shows no "how this connects" text', async () => {
   assert.equal(connects({ relevance: 'Useful for the landing page.', score: 2 }), 'Useful for the landing page.');
   assert.equal(connects({ relevance: 'Older item, no score.', score: null }), 'Older item, no score.');
 });
+
+test('a model card uses checked Hugging Face facts and skips spaces and unrelated pages', async () => {
+  const { catalogFromLink } = await import('./enrichments/catalog.ts');
+  const { factRows, badges } = await import('./extras.ts');
+  let calls = 0;
+  const read = async (url: string) => {
+    calls++;
+    assert.equal(url, 'https://huggingface.co/api/models/acme/demo');
+    return { id: 'acme/demo', downloads: 0, cardData: { license: 'apache-2.0' }, safetensors: { total: 123000000 } };
+  };
+  for (const url of ['https://huggingface.co/spaces/demo', 'https://huggingface.co/acme/demo/blob/main/foo', 'https://example.com/acme/demo'])
+    assert.equal(await catalogFromLink(new URL(url), read), null);
+  const item = await catalogFromLink(new URL('https://huggingface.co/acme/demo'), read, new Date('2026-12-01T00:00:00Z'));
+  assert.ok(item && item.type === 'model');
+  assert.deepEqual(factRows(item).map(r => r.value), ['acme/demo', '0', '123M', 'apache-2.0', '2026-12-01']);
+  assert.ok(badges([item]).includes('HF model')); assert.equal(calls, 1);
+  assert.equal(await catalogFromLink(new URL('https://huggingface.co/acme/demo'), async () => ({ id: 'elsewhere/demo' })), null);
+});
+
+test('Open Library resolves an edition by ISBN and treats work-level metadata separately', async () => {
+  const { catalogFromLink, coverUrl } = await import('./enrichments/catalog.ts');
+  const edition = await catalogFromLink(new URL('https://openlibrary.org/isbn/978-0547928227'), async url => {
+    const key = new URL(url).searchParams.get('bibkeys')!;
+    assert.equal(key, 'ISBN:9780547928227');
+    return { [key]: { title: 'The Hobbit', authors: [{name:'J.R.R. Tolkien'}], publish_date: 'September 2012', number_of_pages: 300, cover: { medium: 'https://covers.openlibrary.org/b/id/12-M.jpg' } } };
+  });
+  assert.ok(edition?.type === 'book');
+  assert.equal(edition.pages, 300); assert.equal(edition.year, '2012'); assert.equal(coverUrl(edition), 'https://covers.openlibrary.org/b/id/12-M.jpg');
+  const work = await catalogFromLink(new URL('https://openlibrary.org/works/OL12W/slug'), async url => {
+    if (url.endsWith('OL12W.json')) return { key:'/works/OL12W', title:'An example', authors:[{author:{key:'/authors/OL3A'}}], covers:[-1, 23] };
+    assert.equal(url, 'https://openlibrary.org/authors/OL3A.json'); return {name:'An author'};
+  });
+  assert.ok(work?.type === 'book'); assert.equal(work.pages, null); assert.deepEqual(work.authors, ['An author']); assert.equal(work.coverId, 23);
+});
+
+test('tool lookups use names present in the source, confirm the repository, and skip ambiguous or failed matches', async () => {
+  const { verifiedTools } = await import('./enrichments/catalog.ts');
+  const repo = {full_name:'demo/demo', name:'demo', description:'A drawing app', homepage:'https://demo.example'};
+  const other = {full_name:'other/demo'};
+  const calls: string[] = [];
+  const tools = await verifiedTools(['Demo','demo','Private note','raw'], 'I use Demo for drawing.', async url => {
+    calls.push(url); return url.includes('/search/') ? {items:[other,repo]} : repo;
+  });
+  assert.equal(calls.length, 2); assert.equal(calls[1],'https://api.github.com/repos/demo/demo'); assert.equal(tools[0].repository,repo.full_name);
+  assert.deepEqual(await verifiedTools(['Demo'],'Demo', async () => ({items:[other,{full_name:'another/demo'}]})), []);
+  const offline = async () => { throw new Error('unavailable'); };
+  assert.deepEqual(await verifiedTools(['Demo'], 'Demo', offline), []);
+  assert.deepEqual(await verifiedTools(['Demo'], 'Demo', offline, tools), tools);
+  assert.deepEqual(await verifiedTools(['Demo'], 'Unrelated video', offline, tools), []);
+  assert.deepEqual(await verifiedTools(['Demo'], 'Demo', async () => ({items: [other], total_count: 6}), tools), []);
+  assert.deepEqual(await verifiedTools(['Demo'], 'Demo', async url => {
+    if (url.includes('/search/')) return {items: [other], total_count: 1};
+    return offline();
+  }, tools), []);
+});
+
+test('event dates, tickets, calendar downloads and week-before snoozes use the source date', async () => {
+  const { eventFromLd, eventReminder, eventCalendar } = await import('./enrichments/event.ts');
+  const page = new URL('https://example.org/events/meet');
+  const raw = { '@type':'MusicEvent', name:'Strings, live', location:{name:'Concert Hall'}, offers:{url:'/tickets'}, startDate:'2027-03-15T00:30:00+02:00' };
+  const event = eventFromLd([{'@type':'WebPage', mainEntity:raw}],page)!;
+  assert.equal(event.tickets,'https://example.org/tickets'); assert.equal(event.venue,'Concert Hall');
+  assert.equal(eventReminder(event, 'America/New_York'), '2027-03-07');
+  const file = eventCalendar(event);
+  assert.match(file,/DTSTART:20270314T223000Z\r\n/); assert.ok(file.includes('SUMMARY:Strings\\, live\r\n'));
+  const allDay = eventFromLd([{...raw,startDate:'2027-04-10',endDate:'2027-04-11'}],page)!;
+  assert.ok(eventCalendar(allDay).includes('DTEND;VALUE=DATE:20270412'));
+  const floating = eventFromLd([{...raw,startDate:'2027-04-10T09:45'}],page)!;
+  assert.ok(eventCalendar(floating).includes('DTSTART:20270410T094500\r\n'));
+  assert.equal(eventFromLd([raw,raw],page),null);
+  assert.equal(eventFromLd([{...raw,startDate:'2027-02-30'}],page),null);
+  assert.equal(eventFromLd([{...raw,eventStatus:'https://schema.org/EventCancelled'}],page),null);
+});

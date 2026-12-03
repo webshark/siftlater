@@ -3,6 +3,8 @@
 // How to add one: docs/enrichments.md. In short: a type in the `Extra` union, a builder that checks every field,
 // and a way to show it: rows in `factRows`, or a section of its own on the item page; plus `badges` for the card.
 // ponytail: one file and a few switches, no registry. Split into a folder of per-type files at about six types.
+import { catalogRows, type CatalogExtra } from './enrichments/catalog.ts';
+import { eventRows, type EventExtra } from './enrichments/event.ts';
 import { savedAgo } from './topics.ts';
 import type { IconName } from '../app/_components/Icon.tsx';
 
@@ -57,7 +59,7 @@ export type ChecklistExtra = {
   checkedAt: string;
 };
 
-export type Extra = RepoExtra | RecipeExtra | PlaceExtra | ChecklistExtra;
+export type Extra = RepoExtra | RecipeExtra | PlaceExtra | ChecklistExtra | CatalogExtra | EventExtra;
 
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null);
 const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
@@ -93,11 +95,15 @@ export function plain(v: unknown, max: number): string | null {
   if (typeof v !== 'string') return null;
   const t = v
     .replace(/<[^>]*>/g, ' ')
-    .replace(/&(#\d+|#x[0-9a-f]+|\w+);/gi, (m, e: string) =>
-      e[0] === '#' ? String.fromCodePoint(parseInt(e[1].toLowerCase() === 'x' ? e.slice(2) : e.slice(1), e[1].toLowerCase() === 'x' ? 16 : 10) || 32) : ENTITY[e.toLowerCase()] ?? m)
+    .replace(/&(#\d+|#x[0-9a-f]+|\w+);/gi, (match, entity: string) => {
+      if (entity[0] !== '#') return ENTITY[entity.toLowerCase()] ?? match;
+      const hex = entity[1].toLowerCase() === 'x';
+      const code = parseInt(entity.slice(hex ? 2 : 1), hex ? 16 : 10);
+      return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : ' ';
+    })
     .replace(/\s+/g, ' ')
     .trim();
-  return t ? t.slice(0, max) : null;
+  return t ? t.replaceAll('\0', '').slice(0, max).toWellFormed() || null : null;
 }
 const lines = (v: unknown, n: number, max: number): string[] =>
   (Array.isArray(v) ? v : []).map((x) => plain(x, max)).filter((x): x is string => !!x).slice(0, n);
@@ -242,6 +248,8 @@ const host = (url: string) => {
 /** What the item page shows for an extra, in order. Every type gets a branch here. */
 export function factRows(extra: Extra): FactRow[] {
   switch (extra.type) {
+    case 'book': case 'model': case 'tool': return catalogRows(extra);
+    case 'event': return eventRows(extra);
     case 'repo':
       return ([
         extra.stars != null && { label: 'Stars', value: compact(extra.stars), icon: 'star' },
@@ -270,6 +278,8 @@ export function badges(extras: Extra[] | null | undefined): string[] {
     repo?.stars != null && `★ ${compact(repo.stars)}`,
     recipe && `${recipe.ingredients.length} ingredients`,
     places && `📍 ${places === 1 ? '1 place' : `${places} places`}`,
+    ...(extras ?? []).flatMap(e => e.type === 'event' ? [e.start.slice(0, 10)] : e.type === 'book' ? ['Book'] : e.type === 'model' ? ['HF model'] : []),
+    (extras ?? []).some(e => e.type === 'tool') && 'Featured tools',
     checklist && `✓ ${checklist.items.length} items`,
   ].filter((b): b is string => !!b);
 }

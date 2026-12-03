@@ -9,6 +9,8 @@ import { transcribeMode, transcriptProvider } from './config.ts';
 import { imageType } from './image.ts';
 import { dollars, spent } from './usage.ts';
 import { parseHTML } from 'linkedom';
+import { catalogFromLink, catalogRows, coverUrl } from './enrichments/catalog.ts';
+import { eventFromLd } from './enrichments/event.ts';
 import { ldObjects, recipeFromLd, repoExtra, type Extra } from './extras.ts';
 import { placesKey } from './config.ts';
 import { Readability } from '@mozilla/readability';
@@ -267,6 +269,14 @@ const readCapped = async (res: Response, max = 3_000_000): Promise<string> => ne
 /** For the fixed services we call ourselves (oEmbed, GitHub). Not for user-supplied links. */
 function api(url: string, headers: Record<string, string> = {}): Promise<Response> {
   return fetch(url, { headers: { 'user-agent': UA, ...headers }, signal: AbortSignal.timeout(20_000) });
+}
+
+/** Fixed catalog endpoints assembled by lib/enrichments/catalog.ts. Optional lookups have a short budget. */
+export async function readCatalogJson(endpoint: string): Promise<any> {
+  const res = await fetch(endpoint, { headers: { 'user-agent': UA }, redirect: 'error', signal: AbortSignal.timeout(4000) });
+  if (res.status === 403 || res.status === 429 || res.status >= 500) throw new Error('Catalog unavailable');
+  if (!res.ok) return null;
+  return JSON.parse(await readCapped(res, 500_000));
 }
 
 const isDomain = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
@@ -669,7 +679,7 @@ async function github(url: URL): Promise<Extracted> {
 }
 
 async function article(url: URL, base?: { kind: Kind; source: string }): Promise<Extracted> {
-  const res = await safeGet(url.href);
+  const { res, url: finalUrl } = await follow(url.href);
   if (!res.ok) throw new Error(`The page answered ${res.status}`);
   const type = (res.headers.get('content-type') ?? '').toLowerCase();
   const { kind, source } = base ?? classify(url);
@@ -696,6 +706,7 @@ async function article(url: URL, base?: { kind: Kind; source: string }): Promise
   // Read the page's own data before Readability, which strips scripts from the document it is given.
   const ld = ldObjects([...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => s.textContent ?? ''));
   const recipe = recipeFromLd(ld);
+  const event = eventFromLd(ld, finalUrl);
   let text = '';
   try {
     text = new Readability(document as unknown as Document).parse()?.textContent?.replace(/\n{3,}/g, '\n\n').trim() ?? '';
@@ -711,7 +722,7 @@ async function article(url: URL, base?: { kind: Kind; source: string }): Promise
     thumbnail: httpsImage(ogImage, url),
     length: kind === 'article' && words > 150 ? `${Math.max(1, Math.round(words / 230))} min read` : undefined,
     content: [description, text, text.length < 200 ? THIN : ''].filter(Boolean).join('\n\n'),
-    extras: recipe ? [recipe] : undefined,
+    extras: [recipe, event].filter(e => e !== null),
   };
 }
 
@@ -737,7 +748,7 @@ export async function googlePlaceId(name: string, area: string | null): Promise<
 }
 
 /** `audio`: the user agreed (by their setting or a tap) to pay to watch or listen to a video with no subtitles. */
-export async function extract(rawUrl: string, opts: { audio?: boolean } = {}): Promise<Extracted> {
+export async function extract(rawUrl: string, opts: { audio?: boolean; previous?: Extra[] } = {}): Promise<Extracted> {
   const url = assertPublicUrl(rawUrl);
   const c = classify(url);
   if (c.source === 'YouTube') return youtube(url, c.kind);
@@ -746,5 +757,12 @@ export async function extract(rawUrl: string, opts: { audio?: boolean } = {}): P
   if (c.source === 'Facebook') return facebook(url, c.kind);
   if (c.source === 'GitHub') return github(url);
   if (c.source === 'X') return xPost(url);
-  return article(url, c);
+  const catalog = await catalogFromLink(url, readCatalogJson).catch(() =>
+    opts.previous?.find(e => e.type === 'model' || e.type === 'book') ?? null,
+  );
+  if (!catalog) return article(url, c);
+  const facts = catalogRows(catalog).map(r => r.label + ': ' + r.value).join('\n');
+  const source = catalog.type === 'model' ? 'Hugging Face' : 'Open Library';
+  const page = await article(url, c).catch((): Extracted => ({ ...c, content: '' }));
+  return { ...page, source, title: page.title || catalog.name, thumbnail: (catalog.type === 'book' && coverUrl(catalog)) || page.thumbnail, content: [page.content, facts].filter(Boolean).join('\n\n'), extras: [...(page.extras ?? []), catalog] };
 }

@@ -22,6 +22,8 @@ import { labels } from '@/lib/labels.ts';
 import { sharing } from '@/lib/config.ts';
 import { displayTitle, isHttp, lower } from '@/app/_components/format.ts';
 import { checklistOf, factRows, placesOf, recipeOf } from '@/lib/extras.ts';
+import { eventOf, eventReminder } from '@/lib/enrichments/event.ts';
+import { CatalogSection } from '@/app/_components/CatalogSection.tsx';
 import { ChecklistSection, PlacesSection, RecipeSection } from '@/app/_components/Extras.tsx';
 import { AiContentNote } from '@/app/_components/AiContentNote.tsx';
 
@@ -69,6 +71,8 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
     .join('\n\n');
   // The earliest snooze is tomorrow, the latest a year out (the same limits the server checks).
   const tz = timeZone(user.timezone);
+  const event = eventOf(item.extras);
+  const reminder = event && eventReminder(event, tz);
   const day = (n: number) => localDate(new Date(Date.now() + n * 86_400_000), tz);
 
   return (
@@ -193,6 +197,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
 
             {recipe && <RecipeSection recipe={recipe} t={t} />}
             {places.length > 0 && <PlacesSection places={places} t={t} />}
+            <CatalogSection extras={item.extras} />
 
             {/* Only with goals or imported notes, and only when the item connects to them. */}
             {relevance && (
@@ -266,7 +271,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
                 {item.author && (<><dt>Author</dt><dd>{item.author}</dd></>)}
                 {item.length && (<><dt>{item.kind === 'repo' ? 'Repo' : 'Length'}</dt><dd>{item.length}</dd></>)}
                 {/* Facts from enrichments (lib/extras.ts), such as a repository's stars. */}
-                {(item.extras ?? []).flatMap(factRows).map((r, i) => (
+                {(item.extras ?? []).filter(e => e.type === 'repo').flatMap(factRows).map((r, i) => (
                   <Fragment key={i}>
                     <dt className="fact-label">{r.icon && <Icon name={r.icon} size={14} />}{r.label}</dt>
                     <dd>{isHttp(r.href ?? null) ? <a href={r.href} target="_blank" rel="noopener noreferrer">{r.value}</a> : r.value}</dd>
@@ -339,6 +344,13 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
               ) : snoozed ? (
                 <p className="muted">Back in New on {shortDate(snoozed, tz)}.</p>
               ) : null}
+              {reminder && reminder >= day(1) && reminder <= day(365) && (
+                <form action={snoozeItem}>
+                  <input type="hidden" name="id" value={item.id} />
+                  <input type="hidden" name="until" value={reminder} />
+                  <button type="submit" className="btn btn--soft">Remind me a week before the event</button>
+                </form>
+              )}
               <form action={snoozeItem} className="later">
                 <input type="hidden" name="id" value={item.id} />
                 <label className="sr-only" htmlFor="until">Bring it back on</label>
