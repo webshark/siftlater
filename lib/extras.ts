@@ -1,6 +1,6 @@
-// Extenders: facts about the thing an item is (a repository, a recipe) or names (places), kept as data in
+// Enrichments: facts about the thing an item is (a repository, a recipe) or names (places), kept as data in
 // items.extras so the page can show them, instead of only burying them in the text handed to the model.
-// How to add one: docs/extenders.md. In short: a type in the `Extra` union, a builder that checks every field,
+// How to add one: docs/enrichments.md. In short: a type in the `Extra` union, a builder that checks every field,
 // and a way to show it: rows in `factRows`, or a section of its own on the item page; plus `badges` for the card.
 // ponytail: one file and a few switches, no registry. Split into a folder of per-type files at about six types.
 import { savedAgo } from './topics.ts';

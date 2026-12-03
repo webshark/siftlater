@@ -2159,7 +2159,7 @@ button {
   text-decoration: line-through;
 }
 
-/* Extenders: recipe and places sections on the item page (app/_components/Extras.tsx) */
+/* Enrichments: recipe and places sections on the item page (app/_components/Extras.tsx) */
 .extra-heading,
 .fact-label {
   display: flex;

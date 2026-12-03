@@ -256,7 +256,7 @@ export type SharedItem = Pick<Item, 'id' | 'lang' | 'url' | 'kind' | 'source' | 
  * What a share link shows. Only the public parts: never your note, the "connects to your work" text (it is
  * drawn from your private notes) or the score. A video's transcript is included, since the video itself is
  * public; the full text of an article or repository is not, because that would republish someone's page.
- * The extenders' facts (a recipe, a checklist, places) are included: they describe the item, not its owner.
+ * Enrichment facts (a recipe, a checklist, places) are included: they describe the item, not its owner.
  */
 export async function getShared(token: string): Promise<SharedItem | null> {
   if (!canReadShare(token)) return null;

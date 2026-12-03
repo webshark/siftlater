@@ -66,7 +66,7 @@ Run `npm run typecheck && npm test` before you finish any change, and `npm run t
 | `app/api/digest/route.ts` | Sunday digest and one resurfaced kept item |
 | `lib/telegram.ts` | Telegram API calls, keyboards, HTML escaping (`esc`, `noLinks`, `safe`) |
 | `lib/cache.ts` | Next.js data cache wrapper: `cached`, `bust`; no-ops outside the Next runtime |
-| `lib/extras.ts` | Extenders: facts about what an item is or names (a repository's stars, a recipe, places), stored in `items.extras` and shown on the item page (`app/_components/Extras.tsx`) and card. Adding a type: `docs/extenders.md` |
+| `lib/extras.ts` | Enrichments: facts about what an item is or names (a repository's stars, a recipe, places), stored in `items.extras` and shown on the item page (`app/_components/Extras.tsx`) and card. Adding a type: `docs/enrichments.md` |
 | `lib/embed.ts` | Which links get an on-page player, the allow-list of player hosts, and the page security policy |
 | `lib/image.ts` | Tells a picture's real type from its first bytes |
 | `lib/when.ts` | Snooze dates in the user's time zone (theirs, else `SIFT_TIMEZONE`) |
@@ -129,7 +129,7 @@ Security and privacy:
 - The public share page shows only what `getShared()` selects. Never add the owner's note, the
   "connects to your work" text or the score to it. A video's transcript is shared (the owner asked for it,
   and the video is public anyway); the full text of an article or repository is not, since that would
-  republish someone else's page. The extenders' facts (`items.extras`) are shared: they describe the item.
+  republish someone else's page. Enrichment facts (`items.extras`) are shared: they describe the item.
 
 Behavior:
 - "Drop" and auto-expiry archive; nothing deletes data except the explicit Delete control on the site.

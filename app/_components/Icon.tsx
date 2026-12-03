@@ -16,7 +16,7 @@ const PATHS = {
   download: 'M12 3v12 M7 10l5 5 5-5 M4 21h16',
   // "share": an arrow leaving an open box, as on iPhone
   share: 'M8 9H6a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V10a1 1 0 0 0-1-1h-2 M12 15V3 M8 7l4-4 4 4',
-  // Extender icon geometry from Lucide (https://lucide.dev), ISC license.
+  // Enrichment icon geometry from Lucide (https://lucide.dev), ISC license.
   basket: 'M15 11l-1 9 M19 11l-4-7 M2 11h20 M3.5 11l1.6 7.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6l1.7-7.4 M4.5 15.5h15 M5 11l4-7 M9 11l1 9',
   steps: 'M11 5h10 M11 12h10 M11 19h10 M4 4h1v5 M4 9h2 M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02',
   checklist: 'M13 5h8 M13 12h8 M13 19h8 M3 17l2 2 4-4 M3 7l2 2 4-4',

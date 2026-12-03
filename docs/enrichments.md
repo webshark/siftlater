@@ -1,10 +1,10 @@
-# Extenders
+# Enrichments
 
-An extender notices that a saved item is a particular kind of thing (a repository, a recipe), or names
-things (places), and adds checked facts about it. The facts are stored as data in `items.extras` and shown
-on the item page and the Telegram card.
+An enrichment adds structured details to a saved item. A recipe gets ingredients and steps, a repository gets
+stars and a license, and a place mentioned in a guide gets a map link. SiftLater stores these details in
+`items.extras` and uses them on item pages, share pages and Telegram cards.
 
-Four extenders exist today:
+Four enrichments exist today:
 
 - **GitHub repositories:** stars, forks, language, license, last push and website, in the Details panel.
 - **Recipes:** ingredients to tick off, the steps, servings and time, and a button that keeps the screen on.
@@ -17,12 +17,12 @@ Four extenders exist today:
 
 This page explains how to add another, and lists the ones worth building.
 
-## How an extender works
+## How an enrichment works
 
 The data side lives in [`lib/extras.ts`](../lib/extras.ts); sections that need more than a line live in
-[`app/_components/Extras.tsx`](../app/_components/Extras.tsx). An extender is four small pieces:
+[`app/_components/Extras.tsx`](../app/_components/Extras.tsx). An enrichment is four small pieces:
 
-| Piece | What it is | The repo extender's |
+| Piece | What it is | Repository example |
 |---|---|---|
 | A type | The facts, as a TypeScript type with a `type` name, added to the `Extra` union | `RepoExtra` |
 | A builder | A pure function that turns an outside answer into that type, checking every field. Returns `null` when the answer is not usable | `repoExtra(info)` |
@@ -65,9 +65,9 @@ There are three ways to detect one, cheapest first:
 
 No database change is needed: `items.extras` holds any type.
 
-## Rules every extender follows
+## Rules every enrichment follows
 
-These come from `AGENTS.md`; an extender that breaks one will not be merged.
+These come from `AGENTS.md`; an enrichment that breaks one will not be merged.
 
 - **A model never supplies a link.** A link is built from an id a service confirmed (a repository's full name,
   a place id), or it is a plain search link. Models invent convincing URLs.
@@ -78,7 +78,7 @@ These come from `AGENTS.md`; an extender that breaks one will not be merged.
   the save. A re-read that gets none keeps the facts already stored.
 - **Paid calls are recorded** with `spent()`, and one costing more than a fraction of a cent waits for the
   user's tap.
-- **Facts are shared.** The public share page shows the same sections as the item page, so an extender's facts
+- **Facts are shared.** The public share page shows the same sections as the item page, so an enrichment's facts
   must describe the item, never its owner (nothing from their notes or goals).
 - **Mind the service's terms.** Some limit what may be stored and for how long. Google Places allows keeping
   a place's id, not its name, address or rating, so a place keeps only what the item said plus Google's id,

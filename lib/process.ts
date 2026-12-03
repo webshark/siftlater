@@ -128,7 +128,7 @@ export async function processItem(id: number, opts: { notify: boolean; ackId?: n
     const allowedNotes = new Set(notes.map((n) => n.title));
     const picked = s.relatedNotes.filter((t) => allowedNotes.has(t));
     const relatedNotes = !relevance ? [] : picked.length ? picked.slice(0, 3) : notes.slice(0, 2).map((n) => n.title);
-    // Extras: the page's own (a repository, a recipe), then what the model read (a recipe from a caption, places).
+    // Enrichments: the page's own (a repository, a recipe), then what the model read (a recipe from a caption, places).
     // A re-read that got none (GitHub's rate limit falls back to the plain page) keeps the ones stored.
     // A recipe already has its own list, so it wins over a checklist of the same steps.
     const recipe = ex.extras?.find((e) => e.type === 'recipe') ?? recipeExtra(s.recipe, 'model');

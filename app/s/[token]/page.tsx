@@ -91,7 +91,7 @@ export default async function SharedPage({ params }: Props) {
             </section>
           )}
 
-          {/* The same extender sections as the item page, in the same order. */}
+          {/* The same enrichment sections as the item page, in the same order. */}
           {checklist ? (
             <ChecklistSection checklist={checklist} t={t} />
           ) : item.takeaways.length > 0 && (

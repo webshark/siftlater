@@ -260,7 +260,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
                 {item.source && (<><dt>Source</dt><dd>{item.source}</dd></>)}
                 {item.author && (<><dt>Author</dt><dd>{item.author}</dd></>)}
                 {item.length && (<><dt>{item.kind === 'repo' ? 'Repo' : 'Length'}</dt><dd>{item.length}</dd></>)}
-                {/* Facts from extenders (lib/extras.ts), such as a repository's stars. */}
+                {/* Facts from enrichments (lib/extras.ts), such as a repository's stars. */}
                 {(item.extras ?? []).flatMap(factRows).map((r, i) => (
                   <Fragment key={i}>
                     <dt className="fact-label">{r.icon && <Icon name={r.icon} size={14} />}{r.label}</dt>

@@ -63,8 +63,20 @@ pasting your AI key, and anything that costs money. It runs on Vercel's free pla
 - **Every morning (09:00 in your time zone):** items back from Later, a pick of 1 to 3, and a last call for items unopened for about three weeks (they then move to Archive; nothing is deleted).
 - **Sunday:** a digest of what is waiting, most relevant first, and one kept item brought back. `/digest` sends it now.
 - **Play it here:** videos, posts and audio from YouTube, TikTok, Instagram, X, Vimeo, Spotify and a few more play on the item page after one tap.
-- **Site:** New, Viewed, Keep, Archive and Everything tabs; search by words and by meaning; public share links per item, with the summary, takeaways and, for videos, the transcript (the Shared chip lists them); add it to your phone's home screen to open it like an app.
+- **Site:** New, Viewed, Keep, Archive and Everything tabs; search by words and by meaning; public share links per item (the Shared chip lists them); add it to your phone's home screen to open it like an app.
 - **Export:** Settings has two downloads of everything you saved: a JSON file with all the text (summaries, notes, full text) and a CSV for a spreadsheet. Pictures are not included.
+
+### Enrichments
+
+In both the self-hosted app and the hosted beta, SiftLater adds Enrichments automatically when it recognizes
+something you can use in a save.
+
+- **Recipes** give you ingredients to tick off as you cook, plus the steps, servings and time when available.
+- **Places** let you open a recommended café, shop or sight in Google Maps.
+- **Checklists** turn a list of tips or instructions into steps you can tick off as you go.
+- **GitHub repositories** show stars, license and last push so you can size up a project before opening it.
+
+The [Enrichments guide](docs/enrichments.md) lists the built and proposed types and explains how to add one.
 
 ## Why I built this
 
@@ -109,7 +121,7 @@ SiftLater is for one person, but it runs on the public internet: the site has a 
 
 - **Use long random values.** `SIFT_PASSWORD` (12+ characters), `SESSION_SECRET` (32+), `TELEGRAM_WEBHOOK_SECRET` and `TELEGRAM_LINK_CODE` (24+). Shorter passwords and session secrets are refused. Five wrong passwords lock that address out for 15 minutes; the password's length is what stops slower guessing.
 - **Set the webhook secret.** Without `TELEGRAM_WEBHOOK_SECRET` the bot answers nothing. With it, only Telegram's calls for your bot are accepted, and only messages from the chat you connected are acted on.
-- **Share links are public.** Anyone who has a link can open it, without signing in. It shows the summary, the takeaways and a video's transcript. Your note stays private. Screenshots stay private unless you check **Include screenshot** when creating a link on the item page. Stop sharing an item to end its link, or set `SIFT_SHARING=off` to end all of them.
+- **Share links are public.** Anyone who has a link can open it, without signing in. It shows the summary, takeaways or checklist, Enrichments such as ingredients and places, and a video's transcript when available. Your note stays private. Screenshots stay private unless you check **Include screenshot** when creating a link on the item page. Stop sharing an item to end its link, or set `SIFT_SHARING=off` to end all of them.
 - **Saved content is treated as untrusted.** Pages and transcripts are material for the AI, not instructions to it, and nothing they say becomes a clickable link in the bot. Links are fetched only from public addresses, so a saved link cannot reach your private network.
 - **Keep it updated.** Pull new versions and run `npm run db:migrate` before deploying. `.github/dependabot.yml` asks GitHub to propose dependency updates each week.
 - **Keys stay in the environment.** The Settings page shows which keys are set, never their values. Do not commit `.env.local`.

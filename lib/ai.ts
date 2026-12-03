@@ -107,8 +107,8 @@ const Summary = z.object({
   // drops fields), so a missing language or score never fails a save.
   language: z.string().nullable().default(null).describe('ISO 639-1 code of the language the source is written or spoken in, for example en, he, fr'),
   score: z.union([z.number(), z.string(), z.null()]).default(null).describe('1 to 5: how much this matters to the reader\'s work and goals. null when no profile is given'),
-  // The two below feed extenders (lib/extras.ts). `catch` instead of `default`: a malformed recipe or place
-  // list is dropped, never a reason to fail the whole summary.
+  // The fields below feed enrichments (lib/extras.ts). `catch` instead of `default`: a malformed enrichment field
+  // is dropped, never a reason to fail the whole summary.
   recipe: z
     .object({
       servings: z.string().nullable(),

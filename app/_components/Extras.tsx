@@ -1,4 +1,4 @@
-// Sections for extenders that need more than a line in the Details panel (lib/extras.ts).
+// Sections for enrichments that need more than a line in the Details panel (lib/extras.ts).
 // Everything here came from outside: it is rendered as text, and links are built by mapsLink, never taken as given.
 import { mapsLink, type ChecklistExtra, type PlaceExtra, type RecipeExtra } from '@/lib/extras.ts';
 import { labels } from '@/lib/labels.ts';

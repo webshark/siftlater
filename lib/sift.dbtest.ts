@@ -163,7 +163,7 @@ test('share links show only the public parts, and stop working when turned off',
   assert.equal((await row(id)).share_token, token, 'sharing again keeps the same link');
   const pub = (await I.getShared(token)) as Record<string, unknown>;
   assert.equal(pub.title, 'shared');
-  assert.ok(Array.isArray(pub.extras), 'extenders\' facts are shared');
+  assert.ok(Array.isArray(pub.extras), 'enrichment facts are shared');
   for (const secret of ['note', 'relevance', 'score', 'content', 'related_notes', 'share_token']) assert.ok(!(secret in pub), `${secret} must not be exposed`);
   // The transcript is shared for videos only, never the full text of an article, and never the "no transcript" marker.
   assert.equal(pub.transcript, null, 'an article: its full text is not shared');
