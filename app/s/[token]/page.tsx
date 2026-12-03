@@ -12,6 +12,7 @@ import { isHttp } from '@/app/_components/format.ts';
 import { SOURCE_URL } from '@/lib/config.ts';
 import { checklistOf, placesOf, recipeOf } from '@/lib/extras.ts';
 import { ChecklistSection, PlacesSection, RecipeSection } from '@/app/_components/Extras.tsx';
+import { AiContentNote } from '@/app/_components/AiContentNote.tsx';
 
 // The public page behind a share link. No sign-in: the random token in the address is the key.
 // It shows only the public parts of an item (see getShared).
@@ -111,6 +112,10 @@ export default async function SharedPage({ params }: Props) {
           {recipe && <RecipeSection recipe={recipe} t={t} />}
           {places.length > 0 && <PlacesSection places={places} t={t} />}
 
+          {(item.summary || item.takeaways.length > 0 || checklist || recipe || places.length > 0) && (
+            <AiContentNote url={item.url} />
+          )}
+
           {item.transcript && (
             <details className="more">
               <summary>Show transcript</summary>
@@ -130,7 +135,7 @@ export default async function SharedPage({ params }: Props) {
         </article>
 
         <footer className="foot" dir="ltr">
-          <p className="muted">Summarized with <a href={SOURCE_URL} target="_blank" rel="noopener">SiftLater</a>. The summary is AI-written and may contain mistakes.</p>
+          <p className="muted">Summarized with <a href={SOURCE_URL} target="_blank" rel="noopener">SiftLater</a>.</p>
           <Credit />
         </footer>
       </div>

@@ -23,6 +23,7 @@ import { sharing } from '@/lib/config.ts';
 import { displayTitle, isHttp, lower } from '@/app/_components/format.ts';
 import { checklistOf, factRows, placesOf, recipeOf } from '@/lib/extras.ts';
 import { ChecklistSection, PlacesSection, RecipeSection } from '@/app/_components/Extras.tsx';
+import { AiContentNote } from '@/app/_components/AiContentNote.tsx';
 
 export const maxDuration = 300;
 
@@ -209,6 +210,10 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
                   </div>
                 )}
               </section>
+            )}
+
+            {(item.summary || item.takeaways.length > 0 || checklist || recipe || places.length > 0 || relevance) && (
+              <AiContentNote url={item.url} />
             )}
 
             {transcript && (
