@@ -1227,3 +1227,16 @@ test('source Enrichments verify excerpts, preserve snippets and keep gift notes 
   assert.equal(noteWithoutGift('Take a look\nGift for Maya'), 'Take a look');
   assert.equal(giftRecipient('Gift for\nMaya'), null);
 });
+
+test('detailCard puts up to three short stats aside and keeps every other fact', async () => {
+  const { detail, detailCard } = await import('./enrichments/details.ts');
+  const d = detail('game', 'Field Notes', [
+    ['About', 'A quiet game about walking.'], ['Platform', 'Windows, macOS'], ['Price (US)', '19.99 USD'],
+    ['Rating', '4.7 / 5'], ['Metacritic', '84 / 100'], ['Year', '2025'], ['Website', 'Store page', 'https://example.com'],
+  ])!;
+  const { about, stats, rows } = detailCard(d);
+  assert.equal(about?.value, 'A quiet game about walking.');
+  assert.deepEqual(stats.map((s) => s.label), ['Price (US)', 'Rating', 'Metacritic']);
+  assert.deepEqual(rows.map((r) => r.label), ['Platform', 'Year', 'Website']);
+  assert.equal(detailCard(detail('company', 'Acme', [['Website', 'acme.example', 'https://acme.example']])!).stats.length, 0);
+});

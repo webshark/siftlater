@@ -26,7 +26,7 @@ The shared types and fact rows live in [`lib/extras.ts`](../lib/extras.ts). Cata
 | A type | The facts, as a TypeScript type with a `type` name, added to the `Extra` union | `RepoExtra` |
 | A builder | A pure function that turns an outside answer into that type, checking every field. Returns `null` when the answer is not usable | `repoExtra(info)` |
 | A detector | The place that decides an item is this kind of thing and calls the builder | `github()` in `lib/extract.ts` |
-| A display | Rows from `factRows()` for the Details panel, or a section of its own, plus a line in `badges()` for the Telegram card | the `'repo'` cases |
+| A display | Rows from `factRows()` for the Details panel, a catalog card, or a section of its own, plus a line in `badges()` for the Telegram card | the `'repo'` cases |
 
 There are three ways to detect one, cheapest first:
 
@@ -55,6 +55,12 @@ There are three ways to detect one, cheapest first:
    `app/item/[id]/page.tsx`. Headings that frame content go in `lib/labels.ts`, in each of its languages. Add a
    line to `badges()` when one short fact belongs on the card. Fact rows and section headings can name an icon
    from `app/_components/Icon.tsx`, which uses Lucide geometry.
+
+   A catalog fact sheet (a product, a film, a job) needs no type of its own: add its heading to
+   `detailHeadings` in `lib/enrichments/details.ts` and build it with `detail(type, name, facts)`. It shows as a
+   card in `app/_components/CatalogSection.tsx`; give the type an icon and colour in `detailLooks` there. An
+   `About` fact becomes the description, up to three short facts whose labels are in `STAT_LABELS` show large,
+   and the rest are rows, with icons by label from `rowIcons`.
 6. **Test it.** One test in `lib/sift.test.ts`, like "repoExtra keeps only checked facts from GitHub": a good
    answer, a hostile one (wrong types, a `javascript:` link), and an error answer. Pure, no network: stub
    `fetch` when a lookup is involved, as the place lookup test does.

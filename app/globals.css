@@ -2186,6 +2186,64 @@ button {
   flex: none;
 }
 
+/* Catalog cards (app/_components/CatalogSection.tsx): one tint per family, on the badge and the stat tiles. */
+.catalog-card { --tint: var(--coral); }
+.catalog-card--blue { --tint: var(--blue); }
+.catalog-card--pink { --tint: var(--pink); }
+.catalog-card--yellow { --tint: var(--yellow); }
+.catalog-card--lime { --tint: var(--lime); }
+
+.catalog-card .extra-badge {
+  color: color-mix(in srgb, var(--tint) 60%, var(--ink));
+  background: color-mix(in srgb, var(--tint) 18%, var(--card));
+}
+
+.catalog-card__title {
+  margin: 0;
+  font: 800 clamp(20px, 2.4vw, 26px)/1.2 var(--display);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.catalog-card__about {
+  color: var(--ink-2);
+  line-height: 1.55;
+}
+
+.catalog-card__about summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.catalog-card__stats {
+  display: grid;
+  /* auto-fill keeps a lone stat at tile width instead of stretching it across the card */
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+  margin: 4px 0;
+}
+
+.catalog-card__stats div {
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--tint) 12%, var(--card));
+}
+
+.catalog-card__stats dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.catalog-card__stats dd {
+  margin: 2px 0 0;
+  font: 700 19px/1.25 var(--display);
+  overflow-wrap: anywhere;
+}
+
+.catalog-card__checked {
+  font-size: 13px;
+}
+
 .recipe__head {
   display: flex;
   flex-wrap: wrap;

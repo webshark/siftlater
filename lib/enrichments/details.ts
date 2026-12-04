@@ -34,6 +34,23 @@ export function detail(type: DetailType, name: unknown, facts: Fact[], provider?
   };
 }
 
+// Short facts a reader compares at a glance; the card shows up to three of them large, in the source's order.
+const STAT_LABELS = new Set(['Price', 'Rating', 'TMDB rating', 'Metacritic', 'Year', 'Runtime', 'Length', 'Duration',
+  'Episode length', 'Salary', 'Latest version', 'Version', 'Downloads last week', 'Citations', 'Rooms', 'Floor area', 'Level']);
+const ABOUT_LABELS = new Set(['About', 'Abstract', 'Description']);
+/** A label without its region suffix: "Price (US)" is a price. */
+export const baseLabel = (label: string) => label.replace(/ \([A-Z]{2}\)$/, '');
+
+/** A detail split for its card: one text about it, up to three short stats, and every remaining fact as a row. */
+export function detailCard(extra: DetailExtra) {
+  const about = extra.facts.find((f) => ABOUT_LABELS.has(f.label)) ?? null;
+  const stats = extra.facts
+    .filter((f) => !f.href && f.value.length <= 28 && STAT_LABELS.has(baseLabel(f.label)))
+    .slice(0, 3);
+  const rows = extra.facts.filter((f) => f !== about && !stats.includes(f));
+  return { about, stats, rows };
+}
+
 export function detailRows(extra: DetailExtra): FactRow[] {
   return [
     { label: 'Name', value: extra.name }, ...extra.facts,
