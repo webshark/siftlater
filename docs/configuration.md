@@ -116,4 +116,10 @@ The private retry schedule checks for interrupted work every ten minutes. To rec
 
 Green-API's successful send response means queued. A scheduled item is counted as picked, warned or resurfaced only on a delivered/read receipt for that message and active recipient. A missing receipt leaves the archive clock untouched. If cards stop, check instance authorization, webhook settings, plan chat limits and the configured media host for audio. A shared number has one provider queue.
 
+Know what you are relying on:
+
+- **Green-API is not WhatsApp's own service.** It connects as a linked device, which WhatsApp's terms do not allow. WhatsApp can restrict or ban the number without warning, and a new number is most at risk in its first days. Use a number kept for the bot, never your own.
+- **The bot's phone must stay charged and online.** When it drops off, cards stop until it is back.
+- **Green-API sees the messages.** Every link, picture and question you send passes through it.
+
 The free Developer instance supports three chats. Business is listed at $12 per month per instance. [Plan limits](https://green-api.com/en/docs/about-tariffs/) · [Pricing](https://green-api.com/en/)
