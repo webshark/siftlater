@@ -1467,10 +1467,95 @@ button {
   font-size: 44px;
   font-weight: 800;
   letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+.nf h1 span {
+  color: var(--violet);
 }
 
 .nf p {
   color: var(--ink-2);
+}
+
+/* The error pages' picture (app/_components/Sieve.tsx). */
+.sieve {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 260px;
+  height: 110px;
+  margin-bottom: 8px;
+}
+
+.sieve__dots {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  height: 36px;
+}
+
+.sieve__dots span,
+.sieve__drop {
+  display: block;
+  border-radius: 50%;
+}
+
+.sieve__dots span:nth-child(1) { background: var(--violet); }
+.sieve__dots span:nth-child(2) { background: var(--yellow); }
+.sieve__dots span:nth-child(3) { background: var(--pink); }
+.sieve__dots span:nth-child(4) { background: var(--blue); }
+.sieve__dots span:nth-child(5) { background: var(--lime); }
+
+.sieve__mesh {
+  width: 100%;
+  border-top: 3px dashed var(--line);
+}
+
+.sieve__drop {
+  width: 14px;
+  height: 14px;
+  background: var(--coral);
+  animation: sieve-drop 2.6s cubic-bezier(0.5, 0, 0.8, 0.4) infinite;
+}
+
+.sieve--broke .sieve__dots {
+  animation: sieve-fall 3s cubic-bezier(0.5, 0, 0.8, 0.4) infinite;
+}
+
+@keyframes sieve-drop {
+  0%,
+  15% {
+    transform: translateY(-46px);
+  }
+  55%,
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes sieve-fall {
+  0%,
+  20% {
+    transform: translateY(0);
+  }
+  70%,
+  100% {
+    transform: translateY(58px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sieve__drop,
+  .sieve--broke .sieve__dots {
+    animation: none;
+  }
+
+  /* Without motion, show where the dots ended up. */
+  .sieve--broke .sieve__dots {
+    transform: translateY(58px);
+  }
 }
 
 /* Phone */
