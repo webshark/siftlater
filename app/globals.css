@@ -2342,3 +2342,30 @@ button {
   min-block-size: 44px;
   box-sizing: border-box;
 }
+
+/* NewVersion: the "refresh" tag once a newer version is live. */
+.new-version {
+  position: fixed;
+  z-index: 20;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  padding: 8px 14px;
+  font: 600 13px/1 var(--body);
+  color: #fff;
+  background: var(--violet);
+  border: 0;
+  border-radius: 999px;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+
+.new-version:hover {
+  background: var(--violet-dark);
+}
+
+/* Above the phone's tab dock where there is one. */
+@media (max-width: 719.98px) {
+  body:has(.tabs--dock) .new-version {
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 72px);
+  }
+}

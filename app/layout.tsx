@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Bricolage_Grotesque, Heebo, Inter, Noto_Sans_Arabic } from 'next/font/google';
 import './globals.css';
+import { NewVersion } from './_components/NewVersion.tsx';
 
 const display = Bricolage_Grotesque({
   subsets: ['latin'],
@@ -47,7 +48,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${display.variable} ${body.variable} ${hebrew.variable} ${arabic.variable}`}>
-      <body>{children}</body>
+      <body>
+        {children}
+        <NewVersion version={process.env.VERCEL_GIT_COMMIT_SHA} />
+      </body>
     </html>
   );
 }
