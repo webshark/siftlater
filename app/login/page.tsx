@@ -13,7 +13,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <Logo size={34} />
           <span className="brand__name">Sift<span>Later</span></span>
         </div>
-        <p className="login__hint">Your private reading list. Enter the password to continue.</p>
+        <p className="login__hint">Your private read and watch later list. Enter the password to continue.</p>
         <LoginForm next={next} />
       </div>
       <Credit />
