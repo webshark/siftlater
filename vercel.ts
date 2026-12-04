@@ -4,8 +4,9 @@ import type { VercelConfig } from '@vercel/config/v1';
 // (a shared object, a template string, a ternary) comes out empty and the deploy is refused. Literal
 // entries are what is known to work.
 //
-// Both jobs fire every hour, on the hour. Each one picks the users whose own clock shows 09:00 (their time
-// zone, else SIFT_TIMEZONE), and the digest also checks each user's digest day, so none of that needs a redeploy.
+// The daily run and the digest fire every hour, on the hour. Each one picks the users whose own clock shows 09:00
+// (their time zone, else SIFT_TIMEZONE), and the digest also checks each user's digest day, so none of that needs
+// a redeploy. The WhatsApp retry runs every 10 minutes and does nothing when WhatsApp is not set up.
 export const config: VercelConfig = {
   framework: 'nextjs',
   regions: ['fra1'],

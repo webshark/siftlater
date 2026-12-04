@@ -5,18 +5,19 @@ Guidance for coding agents working in this repository. Read it before changing a
 ## What this is
 
 SiftLater is a "read and watch later" app. Its user sends links, screenshots and questions to a
-Telegram bot. SiftLater reads each link (articles, YouTube, TikTok, Instagram, X posts, GitHub repos), has an
-AI model summarize it in the item's own language, files it under a topic, and lists it on a
-password-protected site. The bot also triages items with buttons, answers questions from what was saved,
+Telegram bot or a WhatsApp number (through Green-API). SiftLater reads each link (articles, YouTube, TikTok,
+Instagram, X posts, GitHub repos), has an AI model summarize it in the item's own language, files it under a
+topic, and lists it on a password-protected site. The bot also triages items with buttons, answers questions from what was saved,
 and sends a morning pick and a Sunday digest.
 
 The product is called SiftLater (siftlater.com). It was first called Sift, and internal names keep that: the `SIFT_...`
 settings, the `sift_test` database, file names, the package name, and the marker line in exported notes. Do not rename those.
 
 Every item, note and setting belongs to a user (`users`, `lib/users.ts`). A self-hosted SiftLater has exactly
-one user (id 1, `OWNER_ID`), who signs in with the password and links Telegram with `TELEGRAM_LINK_CODE`. A
-hosted version adds more users through its own sign-in (it issues the same session cookie for another user id)
-and gives each a `tg_link_code`. This repository has no sign-up, invites or roles; do not add them here.
+one user (id 1, `OWNER_ID`), who signs in with the password and links Telegram with `TELEGRAM_LINK_CODE` (WhatsApp
+with `WHATSAPP_LINK_CODE`). A hosted version adds more users through its own sign-in (it issues the same session
+cookie for another user id) and gives each a `tg_link_code` and a `wa_link_code`. This repository has no
+sign-up, invites or roles; do not add them here.
 
 ## Stack
 
@@ -27,8 +28,10 @@ and gives each a `tg_link_code`. This repository has no sign-up, invites or role
 - AI SDK 7 with a choice of provider (`SIFT_AI`: Vercel AI Gateway by default, OpenAI, Anthropic, OpenRouter,
   Ollama) for summaries and answers, embeddings and text to speech. Docs for the installed version are in
   `node_modules/ai/docs/`.
-- Vercel: Fluid Compute functions, Vercel Schedules (`vercel.ts`, hourly) for the morning run and the digest.
-- Telegram Bot API, called directly with `fetch` (no bot library).
+- Vercel: Fluid Compute functions, Vercel Schedules (`vercel.ts`): hourly for the morning run and the digest,
+  every 10 minutes for the WhatsApp retry.
+- Telegram Bot API and Green-API (WhatsApp), each called directly with `fetch` (no bot library). Both are
+  optional, but at least one must be set up.
 - Video transcripts (optional) from ScrapeCreators, directly or through treg (`https://treg.to`), which
   also provides the audio fallback. Everything works without either.
 
@@ -42,6 +45,9 @@ npm run test:db      # the SQL rules, on a separate "sift_test" database (never 
 npm run db:migrate   # create or update tables; safe to run repeatedly
 npm run export-notes -- "/path/to/vault/folder"   # favorite items as Markdown notes
 npm run import-notes -- "/path/to/notes"   # load Markdown notes for "connects to your work"
+npm run webhook -- https://your-site            # point the Telegram bot at the site
+npm run webhook:whatsapp -- https://your-site   # point the Green-API instance at the site
+npm run whatsapp:retry   # finish WhatsApp work that was interrupted
 ```
 
 Run `npm run typecheck && npm test` before you finish any change, and `npm run test:db` when you touch `lib/items.ts` or the schema. Scripts read `.env.local`.
@@ -52,6 +58,10 @@ Run `npm run typecheck && npm test` before you finish any change, and `npm run t
 |---|---|
 | `app/api/telegram/route.ts` | Webhook. Checks Telegram's secret header, de-duplicates updates, finds the user a chat is linked to (or links one with `/start <code>`), then hands off with `after()` |
 | `app/api/whatsapp/route.ts`, `lib/wa-handler.ts` | Green-API webhook, recoverable inbound work, account confirmation and scoped item actions |
+| `lib/chat.ts` | Picks a user's chat, Telegram or WhatsApp (`notificationChat`, `scheduledChat`), and sends replies and cards to either (`send`). Scheduled WhatsApp messages are queued in `lib/wa-schedule.ts` instead |
+| `lib/whatsapp.ts` | Green-API calls, buttons, and `waText` / `trustedUrl`, which keep outside text from becoming a link |
+| `lib/wa-storage.ts`, `lib/wa-events.ts` | WhatsApp linking requests and sent cards; the inbound event queue and its leases |
+| `app/api/whatsapp-retry/route.ts`, `scripts/whatsapp-retry.mjs` | Every 10 minutes (or by hand): reclaims WhatsApp work that was queued or interrupted |
 | `lib/wa-schedule.ts` | Scheduled WhatsApp sends, matched delivery receipts and state alerts. Queue acceptance never starts the archive clock. |
 | `lib/users.ts` | Users: lookup by id, chat and link code; linking a chat |
 | `lib/bot.ts` | Messages (save, question, commands) and button taps (`parseTap`, `handleTap`), cards, digest text |
@@ -69,24 +79,26 @@ Run `npm run typecheck && npm test` before you finish any change, and `npm run t
 | `lib/telegram.ts` | Telegram API calls, keyboards, HTML escaping (`esc`, `noLinks`, `safe`) |
 | `lib/cache.ts` | Next.js data cache wrapper: `cached`, `bust`; no-ops outside the Next runtime |
 | `lib/extras.ts` | Enrichments: facts about what an item is or names (a repository's stars, a recipe, places), stored in `items.extras` and shown on the item page (`app/_components/Extras.tsx`) and card. Adding a type: `docs/enrichments.md` |
+| `lib/enrichments/` | Catalog lookups (books, films, papers, packages and more), publisher metadata, events, and facts the model reads from the source (guides, deals, itineraries, quotes). The gift label comes from the owner's note and is never stored in `extras` |
 | `lib/embed.ts` | Which links get an on-page player, the allow-list of player hosts, and the page security policy |
 | `lib/image.ts` | Tells a picture's real type from its first bytes |
 | `lib/when.ts` | Snooze dates in the user's time zone (theirs, else `SIFT_TIMEZONE`) |
 | `lib/labels.ts` | Content headings in the item's language |
 | `lib/attempts.ts` | Sign-in attempt limit per address |
-| `vercel.ts` | Region and the hourly scheduled functions |
+| `vercel.ts` | Region and the scheduled functions (daily, digest, WhatsApp retry) |
 | `app/manifest.ts`, `public/icons/` | Home-screen install |
 | `scripts/export-notes.mjs` | Favorites to Markdown notes |
 | `scripts/set-webhook.mjs` | `npm run webhook`: points the Telegram bot at the site, with the secret and `callback_query` |
 | `SETUP-WITH-AN-AGENT.md` | Step-by-step Vercel setup written for a coding agent; keep it true when setup changes |
 | `docs/configuration.md` | Every optional setting, the AI provider table and switching providers; the README links to it |
+| `docs/email-plan.md`, `docs/mcp-plan.md` | Plans only. Neither is built, so do not take them for features |
 | `lib/auth.ts`, `lib/session.ts`, `proxy.ts` | Password gate and session cookie (signed for one user id); `requireUser()` loads the user |
 | `app/page.tsx`, `app/item/[id]/page.tsx` | Inbox and item page (server components) |
 | `app/save/page.tsx` | Save page for the phone's Share menu (`share_target` in `app/manifest.ts`) and the Settings bookmarklet; saving takes a tap (`saveLinks` in `app/actions.ts`) |
 | `app/s/[token]/` | Public share page and its image route; no sign-in, the random token is the key |
 | `app/actions.ts` | Server actions for the site |
 | `scripts/migrate.mjs` | Schema. Additive `alter table ... if not exists` statements only |
-| `lib/sift.test.ts` | Unit tests for the pure logic |
+| `lib/sift.test.ts`, `lib/whatsapp.test.ts` | Unit tests for the pure logic |
 | `lib/sift.dbtest.ts`, `scripts/test-db.mjs` | Tests of the SQL rules, run on `sift_test` |
 
 ## Rules that must hold
@@ -100,8 +112,9 @@ Security and privacy:
   items. The only lookups without a user are share links, by their random token. `lib/sift.dbtest.ts` has a
   two-user test: extend it when adding a query.
 - Cached data is keyed by user as well as by item (`itemPage`), so an entry is never served to another user.
-- Bot messages and button taps count only from a chat linked to an active user (`userByChat()`); taps must
-  come from that same chat (`from.id` equals `message.chat.id`). Anything else is ignored without a reply.
+- Bot messages and button taps count only from a chat linked to an active user (`userByChat()`, or
+  `whatsAppUser()` for WhatsApp); taps must come from that same chat (`from.id` equals `message.chat.id`; on
+  WhatsApp, the card must have been sent to that chat, `cardForTap`). Anything else is ignored without a reply.
   The one tap that counts from an unlinked chat is Connect: a user's link code never links a chat by itself,
   because a link can be passed on. The bot first asks, naming the account, and links on that chat's
   own tap (`startLink`, `confirmLink` in `lib/bot.ts`). Only the self-hosted owner's `TELEGRAM_LINK_CODE` links at once.
@@ -112,7 +125,11 @@ Security and privacy:
   whether a number is already linked. Either side can undo a link: the account on the Settings page, the chat
   with `/disconnect`.
 - Any text that came from outside (page content, model output, titles, topics, error messages) goes into
-  Telegram HTML through `safe()` (`esc` plus `noLinks`), so it can never become a clickable link.
+  Telegram HTML through `safe()` (`esc` plus `noLinks`), so it can never become a clickable link. On WhatsApp,
+  which turns any bare address into a link, outside text goes through `waText` instead: `send` in `lib/chat.ts`
+  does it and keeps only links that point at this site (`trustedUrl`). Scheduled messages (`queueSchedule` in
+  `lib/wa-schedule.ts`) are built by their callers, so wrap each title there. Any other direct call to `waSend`
+  wraps outside text the same way (`sendConnectPrompt` does it for the account's email).
 - Fetch user-supplied URLs only through `safeGet` / `follow` in `lib/extract.ts`, which refuse private
   addresses as the connection is made (`publicLookup`) and re-check every redirect hop. Never `fetch` a user URL directly.
 - SQL stays parameterized through the `sql` tagged template. `sql.unsafe` is only for constant column
@@ -143,7 +160,7 @@ Behavior:
 - "Drop" and auto-expiry archive; nothing deletes data except the explicit Delete control on the site.
 - Expiry archives only items that received a "last call" warning that was actually sent, at least
   `warnDays()` earlier and not more than two weeks ago (a stale warning is repeated first). Snoozing, keeping or reopening restarts the clock.
-- A failed Telegram send, embedding or optional step must never fail or undo a save. Mark something as
+- A failed Telegram or WhatsApp send, embedding or optional step must never fail or undo a save. Mark something as
   sent (picked, warned, resurfaced) only after the send succeeded.
 - Watching or listening to a video with no subtitles (about a cent) runs by default (`SIFT_TRANSCRIBE=auto`);
   `ask` makes it wait for a tap, and each user can choose `ask` or `auto` in Settings (`transcribeMode(user)`).
@@ -156,7 +173,7 @@ Behavior:
   `lib/topics.ts`. The specific subject ("cauliflower") goes in tags. Do not let topics become one per item.
 - Links are stored through `canonicalUrl()` so the same video shared twice is recognized. A message may
   carry several links (`linksOf`); each is saved on its own and one failure must not stop the others.
-- Keeping an item (site or Telegram) also takes it out of New. Keep the two paths identical.
+- Keeping an item (site, Telegram or WhatsApp) also takes it out of New. Keep the paths identical.
 - The item page's main data (`itemPage` in `lib/items.ts`) is cached for 24 hours, in production builds
   only. Only `ready` items are ever cached, and a new item is put in the cache at the end of processing.
   Every write to a column the page shows must drop the entry: go through `writing()` in `lib/items.ts`, or
@@ -186,7 +203,7 @@ Behavior:
 - Deliberate shortcuts carry a `ponytail:` comment that names the limit and the upgrade path.
 - Local imports use explicit `.ts` extensions (`import { sql } from './db.ts'`).
 - Comments explain why, in plain sentences. Keep user-facing copy plain and short.
-- Non-trivial logic gets one small test in `lib/sift.test.ts`; keep tests pure (no database, no network).
+- Non-trivial logic gets one small test in `lib/sift.test.ts` (WhatsApp logic: `lib/whatsapp.test.ts`); keep tests pure (no database, no network).
 - Schema changes go in `scripts/migrate.mjs` as additive statements, then `npm run db:migrate`. Local and
   production share one database here, so migrate BEFORE the deploy that needs the new columns. A change that
   would break the code still running (dropping a default, changing a key) goes in the `finish` list, which
@@ -219,5 +236,5 @@ Behavior:
   in its route). Try any change to this file on a branch first: a failed build leaves production untouched.
 - The Telegram webhook must be registered with `allowed_updates` including `callback_query`, or button
   taps never arrive.
-- Scheduled functions (`app/api/daily`, `app/api/digest`) are private Vercel Schedules targets. Do not
-  exempt them from `proxy.ts` or add routes to them.
+- Scheduled functions (`app/api/daily`, `app/api/digest`, `app/api/whatsapp-retry`) are private Vercel
+  Schedules targets. Do not exempt them from `proxy.ts` or add routes to them.
