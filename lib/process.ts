@@ -159,7 +159,7 @@ export async function processItem(id: number, opts: { notify: boolean; chat?: Ch
         kind = ${ex.kind}, source = ${clean(ex.source)}, title = ${title}, author = ${clean(ex.author) || null},
         thumbnail = ${ex.thumbnail ?? null}, length = ${ex.length ?? null},
         extras = ${JSON.stringify(stored)}::jsonb, content = ${clean(ex.content).slice(0, 400_000) || null},
-        summary = ${clean(s.summary)}, takeaways = ${JSON.stringify(s.takeaways.slice(0, 6).map(clean))}::jsonb,
+        summary = ${clean(s.summary)}, takeaways = ${JSON.stringify(s.takeaways.slice(0, 15).map(clean))}::jsonb,
         relevance = ${relevance}, score = ${relevance ? cleanScore(s.score) : null},
         lang = ${cleanLang(s.language, scriptLanguage(`${ex.title ?? ''}\n${ex.content}`))},
         related_notes = ${JSON.stringify(relatedNotes)}::jsonb,
