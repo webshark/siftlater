@@ -34,8 +34,9 @@ SETUP-WITH-AN-AGENT.md in it, step by step.
 ```
 
 It clones the code, creates the Vercel project and database, generates the private values, deploys, and
-connects your bot. You do the parts only a person can: signing in to Vercel, creating the bot in Telegram,
-pasting your AI key, and anything that costs money. It runs on Vercel's free plan. To do it by hand, see
+connects your chat. It asks whether you want Telegram, WhatsApp or both. You do the parts only a person can:
+signing in to Vercel, creating the Telegram bot or linking the WhatsApp number, pasting your AI key, and
+anything that costs money. It runs on Vercel's free plan. To do it by hand, see
 [Setup](#setup).
 
 ## What it does
