@@ -32,7 +32,7 @@ const things = (n: number) => (n === 1 ? '1 thing' : `${n} things`);
 
 // `days` is how long an unopened item waits before it is archived, for this user (0: never).
 const COPY: Record<Tab, (n: number, days: number) => { heading: string; sub: string }> = {
-  new: (n) => ({ heading: `${things(n)} waiting`, sub: 'Not opened yet, the ones that matter most to your work first.' }),
+  new: (n) => ({ heading: `${things(n)} waiting`, sub: '' }),
   viewed: (n) => ({ heading: `${things(n)} viewed`, sub: 'Already opened. Star the ones you want to come back to.' }),
   keep: (n) => ({ heading: `${n} ${n === 1 ? 'favorite' : 'favorites'}`, sub: 'The items you’ve starred.' }),
   archive: (n, days) => ({
@@ -116,7 +116,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<Re
 
         <section className="head">
           <h1 dir="auto">{copy.heading}</h1>
-          <p>{copy.sub}</p>
+          {copy.sub && <p>{copy.sub}</p>}
         </section>
 
         {(topicList.length > 0 || (sharing() && counts.shared > 0)) && (
