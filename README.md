@@ -68,20 +68,14 @@ pasting your AI key, and anything that costs money. It runs on Vercel's free pla
 
 ### Enrichments
 
-In both the self-hosted app and the hosted beta, SiftLater adds Enrichments automatically when it recognizes
-something you can use in a save.
+SiftLater adds 32 kinds of Enrichments in both the self-hosted and hosted apps. A recipe gets ingredients
+you can tick off. A city guide gets map links. A job post gets the location, salary and application deadline
+when listed. A tutorial can give you steps to follow and exact snippets to copy.
 
-- **Recipes** give you ingredients to tick off as you cook, plus the steps, servings and time when available.
-- **Places** let you open a recommended café, shop or sight in Google Maps.
-- **Checklists** turn a list of tips or instructions into steps you can tick off as you go.
-- **GitHub repositories** show stars, license and last push so you can size up a project before opening it.
+Most Enrichments work with public data and your existing AI setup. Add a TMDB token for movie ratings and
+where to watch. A Semantic Scholar key is optional for paper lookups.
 
-- **Hugging Face models:** a model card link gets its monthly downloads, license and parameter count when published.
-- **Tools in videos:** up to three software names from the source text are searched on GitHub. A second repository lookup confirms the description and website. Ambiguous names are skipped.
-- **Open Library books:** work, edition and ISBN links get the author, year and cover when available. Page counts come from specific editions.
-- **Events:** a page with one dated schema.org event gets its date, venue, ticket link and a calendar download. On the private item page, a week-before reminder appears when the date is inside the normal snooze window.
-
-The [Enrichments guide](docs/enrichments.md) lists the built and proposed types and explains how to add one.
+[All 32 Enrichments and supported links](docs/enrichments.md) · [Provider settings](docs/configuration.md)
 
 ## Why I built this
 

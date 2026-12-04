@@ -2,7 +2,8 @@
 // items.extras so the page can show them, instead of only burying them in the text handed to the model.
 // How to add one: docs/enrichments.md. In short: a type in the `Extra` union, a builder that checks every field,
 // and a way to show it: rows in `factRows`, or a section of its own on the item page; plus `badges` for the card.
-// ponytail: one file and a few switches, no registry. Split into a folder of per-type files at about six types.
+import { detailHeadings, detailRows, isDetail, type DetailExtra } from './enrichments/details.ts';
+import { sourceHeadings, type SourceExtra } from './enrichments/source.ts';
 import { catalogRows, type CatalogExtra } from './enrichments/catalog.ts';
 import { eventRows, type EventExtra } from './enrichments/event.ts';
 import { savedAgo } from './topics.ts';
@@ -59,7 +60,7 @@ export type ChecklistExtra = {
   checkedAt: string;
 };
 
-export type Extra = RepoExtra | RecipeExtra | PlaceExtra | ChecklistExtra | CatalogExtra | EventExtra;
+export type Extra = RepoExtra | RecipeExtra | PlaceExtra | ChecklistExtra | CatalogExtra | EventExtra | DetailExtra | SourceExtra;
 
 const count = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : null);
 const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
@@ -136,10 +137,13 @@ export function recipeExtra(raw: any, from: RecipeExtra['from'], now = new Date(
 }
 
 /** The steps of a schema.org recipe: plain text, a list of texts, HowToStep objects, or HowToSections of them. */
-function ldSteps(v: unknown): unknown[] {
+export function ldSteps(v: unknown, depth = 0): unknown[] {
+  if (depth > 8) return [];
   if (typeof v === 'string') return v.split(/\n+/);
-  if (!Array.isArray(v)) return v && typeof v === 'object' ? ldSteps([v]) : [];
-  return v.flatMap((s: any) => (typeof s === 'string' ? [s] : s?.itemListElement ? ldSteps(s.itemListElement) : [s?.text ?? s?.name]));
+  const steps = Array.isArray(v) ? v : v && typeof v === 'object' ? [v] : [];
+  return steps.slice(0, 60).flatMap((step: any) => typeof step === 'string'
+    ? [step]
+    : step?.itemListElement ? ldSteps(step.itemListElement, depth + 1) : [step?.text ?? step?.name]);
 }
 
 const types = (o: any): string[] => (Array.isArray(o?.['@type']) ? o['@type'] : [o?.['@type']]).filter((t: unknown) => typeof t === 'string');
@@ -247,6 +251,7 @@ const host = (url: string) => {
 
 /** What the item page shows for an extra, in order. Every type gets a branch here. */
 export function factRows(extra: Extra): FactRow[] {
+  if (isDetail(extra)) return detailRows(extra);
   switch (extra.type) {
     case 'book': case 'model': case 'tool': return catalogRows(extra);
     case 'event': return eventRows(extra);
@@ -281,5 +286,11 @@ export function badges(extras: Extra[] | null | undefined): string[] {
     ...(extras ?? []).flatMap(e => e.type === 'event' ? [e.start.slice(0, 10)] : e.type === 'book' ? ['Book'] : e.type === 'model' ? ['HF model'] : []),
     (extras ?? []).some(e => e.type === 'tool') && 'Featured tools',
     checklist && `✓ ${checklist.items.length} items`,
+    ...[...new Set(list.flatMap(e => {
+      if (isDetail(e)) return [detailHeadings[e.type]];
+      if (e.type === 'howto' || e.type === 'workout' || e.type === 'deal' || e.type === 'itinerary')
+        return [sourceHeadings[e.type]];
+      return [];
+    }))].slice(0, 2),
   ].filter((b): b is string => !!b);
 }

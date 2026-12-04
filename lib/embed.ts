@@ -77,7 +77,7 @@ export function embedFor(raw: string | null | undefined, site = ''): Embed | nul
     return v ? { src: `https://platform.twitter.com/embed/Tweet.html?id=${v}&dnt=true`, shape: 'post', action: 'Show post', provider: 'X' } : null;
   }
   if (host === 'open.spotify.com') {
-    const kind = id(parts.at(-2), /^(track|episode|show|album|playlist)$/);
+    const kind = id(parts.at(-2), /^(track|episode|show|album|artist|playlist)$/);
     const v = id(parts.at(-1), /^[A-Za-z0-9]{10,30}$/);
     return kind && v ? { src: `https://open.spotify.com/embed/${kind}/${v}`, shape: 'audio', action: 'Listen here', provider: 'Spotify' } : null;
   }

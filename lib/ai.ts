@@ -2,6 +2,7 @@ import { embed as embedOne, embedMany, generateSpeech, generateText, jsonSchema,
 import { z } from 'zod';
 import { CATEGORIES } from './topics.ts';
 import { PLACE_KINDS } from './extras.ts';
+import { sourceInstructions, sourceShape } from './enrichments/source.ts';
 import { aiModel, aiProvider, embedSetup, speechSetup } from './config.ts';
 import { embeddingModel, languageModel, speechModel } from './models.ts';
 import { priced, spent } from './usage.ts';
@@ -126,6 +127,7 @@ const Summary = z.object({
     .array(z.object({ name: z.string(), area: z.string().nullable(), kind: z.enum(PLACE_KINDS).nullable().catch(null) }))
     .catch([])
     .describe('Restaurants, cafes, bars, hotels, shops and sights the item recommends going to, each by its own name, with its city or neighborhood when given'),
+  sourceDetails: sourceShape,
   tools: z.array(z.string()).catch([]).describe('Software tools demonstrated or recommended by name in this video. Names only, from the source itself. Empty for other items.'),
   checklist: z
     .object({ items: z.array(z.string()) })
@@ -196,6 +198,7 @@ export async function summarize(input: SummarizeInput): Promise<Summary> {
       : 'Fill "recipe" only when the item teaches how to make one dish or drink and names its ingredients. Write the ingredients one per entry, with quantities exactly as given, and the steps in order, in the source\'s language. Never add an ingredient, quantity or step the material does not give. Otherwise return null.',
     'Fill "checklist" only when the item\'s main content is a list of things to do or check: a checklist, a set of tips or rules, or steps to follow (not a recipe, and not a list of products, tools, books or places to pick from). Give every item the material gives, in its order, one per entry, each short and worded so it can be acted on, in the source\'s language. Never add an item the material does not give. Otherwise return null.',
     'In "places", list each restaurant, cafe, bar, hotel, shop or sight the item recommends visiting, by its own name as written, with that category as "kind" or null if unclear. Its "area" is the neighborhood and city the material gives for it, or else the city or region the whole item is about ("Prague" for a video about bars in Prague); null only when the material names no place at all. Leave out cities, countries and companies named on their own, and places mentioned only in passing. Return an empty list when there are none.',
+    input.image ? 'Return null for "sourceDetails" on an image.' : sourceInstructions,
     '"topic" is a broad category that dozens of future items could share, such as "Recipes" for any recipe. The specific subject goes in "tags", not in the topic.',
     `Categories already in use: ${input.topics.join(', ') || 'none yet'}. Other common ones: ${CATEGORIES.filter((c) => !input.topics.some((t) => t.toLowerCase() === c.toLowerCase())).join(', ')}. ` +
       'Use one already in use when it fits, otherwise one of the common ones. Invent a new category only when none fits, and keep it just as broad.',

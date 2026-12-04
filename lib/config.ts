@@ -122,6 +122,11 @@ export const botUsername = () => env('TELEGRAM_BOT_USERNAME');
 /** A Google Maps Platform key with the Places API (New): place links open the exact place, not a search. */
 export const placesKey = () => env('GOOGLE_MAPS_API_KEY');
 
+export const tmdbToken = () => env('TMDB_READ_ACCESS_TOKEN');
+export const scholarKey = () => env('SEMANTIC_SCHOLAR_API_KEY');
+export const watchRegion = () => /^[A-Z]{2}$/.test(env('SIFT_WATCH_REGION').toUpperCase())
+  ? env('SIFT_WATCH_REGION').toUpperCase() : 'US';
+
 export const dayName = (d: number) => DAYS[d][0].toUpperCase() + DAYS[d].slice(1);
 
 /**

@@ -10,6 +10,7 @@ import { cardButtons } from './bot.ts';
 import { PALETTE } from './topics.ts';
 import { transcribeMode } from './config.ts';
 import { verifiedTools } from './enrichments/catalog.ts';
+import { noteWithoutGift, sourceExtras } from './enrichments/source.ts';
 import { checklistExtra, placeList, recipeExtra, type Extra, type PlaceExtra } from './extras.ts';
 import { googlePlaceId } from './extract.ts';
 import { getUser } from './users.ts';
@@ -102,16 +103,17 @@ export async function processItem(id: number, opts: { notify: boolean; chat?: Ch
     const readable = ex.content.replace(NO_TRANSCRIPT, '').replace(THIN, '').trim();
     if (!image && !ex.title && readable.length < 80) throw new Error('No text could be read from this link.');
 
+    const sourceNote = noteWithoutGift(row.note);
     const topicRows = await topics(uid);
     const profile = await readerProfile(uid, deadline);
-    const notes = profile ? await matchingNotes(uid, `${ex.title ?? ''} ${row.note ?? ''} ${ex.content.slice(0, 3000)}`).catch(() => []) : [];
+    const notes = profile ? await matchingNotes(uid, `${ex.title ?? ''} ${sourceNote ?? ''} ${ex.content.slice(0, 3000)}`).catch(() => []) : [];
     const s = await summarize({
       kind: ex.kind,
       source: ex.source,
       title: ex.title,
       author: ex.author,
       content: ex.content,
-      note: row.note,
+      note: sourceNote,
       topics: topicRows.map((t) => t.topic),
       profile,
       notes,
@@ -132,13 +134,17 @@ export async function processItem(id: number, opts: { notify: boolean; chat?: Ch
     const allowedNotes = new Set(notes.map((n) => n.title));
     const picked = s.relatedNotes.filter((t) => allowedNotes.has(t));
     const relatedNotes = !relevance ? [] : picked.length ? picked.slice(0, 3) : notes.slice(0, 2).map((n) => n.title);
-    // Enrichments: the page's own (a repository, a recipe), then what the model read (a recipe from a caption, places).
-    // A re-read that got none (GitHub's rate limit falls back to the plain page) keeps the ones stored.
-    // A recipe already has its own list, so it wins over a checklist of the same steps.
+    // Publisher facts take priority over a model's reading. Dedicated guides already have their own
+    // list of steps, so they take the place of the generic checklist.
     const recipe = ex.extras?.find((e) => e.type === 'recipe') ?? recipeExtra(s.recipe, 'model');
+    const reported = sourceExtras(s.sourceDetails, [ex.title, ex.content].filter(Boolean).join('\n'))
+      .filter(e => !ex.extras?.some(existing => existing.type === e.type) && (e.type !== 'howto' || !recipe));
+    const published = (ex.extras ?? []).filter(e => e !== recipe && (e.type !== 'howto' || !recipe));
+    const hasSteps = [...published, ...reported].some(e => e.type === 'howto' || e.type === 'workout');
     const extras: Extra[] = [
-      ...(ex.extras ?? []).filter((e) => e !== recipe),
-      ...[recipe, recipe ? null : checklistExtra(s.checklist)].filter((e) => e !== null),
+      ...published,
+      ...reported,
+      ...[recipe, recipe || hasSteps ? null : checklistExtra(s.checklist)].filter((e) => e !== null),
       ...(await withPlaceIds(placeList(s.places))),
       ...(ex.kind === 'video' || ex.kind === 'short' ? await verifiedTools(s.tools, [ex.title, ex.content].filter(Boolean).join('\n'), readCatalogJson, previous) : []),
     ];

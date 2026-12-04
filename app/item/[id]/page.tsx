@@ -23,6 +23,7 @@ import { sharing } from '@/lib/config.ts';
 import { displayTitle, isHttp, lower } from '@/app/_components/format.ts';
 import { checklistOf, factRows, placesOf, recipeOf } from '@/lib/extras.ts';
 import { eventOf, eventReminder } from '@/lib/enrichments/event.ts';
+import { dealReminder, giftRecipient } from '@/lib/enrichments/source.ts';
 import { CatalogSection } from '@/app/_components/CatalogSection.tsx';
 import { ChecklistSection, PlacesSection, RecipeSection } from '@/app/_components/Extras.tsx';
 import { AiContentNote } from '@/app/_components/AiContentNote.tsx';
@@ -73,6 +74,9 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   const tz = timeZone(user.timezone);
   const event = eventOf(item.extras);
   const reminder = event && eventReminder(event, tz);
+  const deal = item.extras?.find(e => e.type === 'deal');
+  const discountReminder = deal && dealReminder(deal);
+  const recipient = item.url && giftRecipient(item.note);
   const day = (n: number) => localDate(new Date(Date.now() + n * 86_400_000), tz);
 
   return (
@@ -198,6 +202,12 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
             {recipe && <RecipeSection recipe={recipe} t={t} />}
             {places.length > 0 && <PlacesSection places={places} t={t} />}
             <CatalogSection extras={item.extras} />
+            {recipient && (
+              <section className="panel">
+                <h2 className="eyebrow">Gift idea</h2>
+                <p dir="auto">For {recipient}</p>
+              </section>
+            )}
 
             {/* Only with goals or imported notes, and only when the item connects to them. */}
             {relevance && (
@@ -349,6 +359,13 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
                   <input type="hidden" name="id" value={item.id} />
                   <input type="hidden" name="until" value={reminder} />
                   <button type="submit" className="btn btn--soft">Remind me a week before the event</button>
+                </form>
+              )}
+              {discountReminder && discountReminder >= day(1) && discountReminder <= day(365) && (
+                <form action={snoozeItem}>
+                  <input type="hidden" name="id" value={item.id} />
+                  <input type="hidden" name="until" value={discountReminder} />
+                  <button type="submit" className="btn btn--soft">Remind me the day before the deal expires</button>
                 </form>
               )}
               <form action={snoozeItem} className="later">

@@ -15,7 +15,7 @@ import {
   speechSetup,
   transcribeMode,
   transcriptProvider,
-  placesKey, whatsAppSetup, whatsAppOwnerOnly, whatsAppSchedules,
+  placesKey, whatsAppSetup, whatsAppOwnerOnly, whatsAppSchedules, tmdbToken, scholarKey, watchRegion,
 } from '@/lib/config.ts';
 import { ChatConnection } from '@/app/_components/ChatConnection.tsx';
 import { missingKeys } from '@/lib/models.ts';
@@ -93,6 +93,8 @@ export default async function SettingsPage() {
           'SIFT_TRANSCRIBE, SIFT_TRANSCRIPT_PROVIDER',
         ],
         ['Places', placesKey() ? 'Map links open the exact place (Google id lookups, free)' : 'Map links search Google Maps by name and area', 'GOOGLE_MAPS_API_KEY'],
+        ['Movies', tmdbToken() ? `TMDB movie details and watch availability for ${watchRegion()}` : 'Public movie page metadata', 'TMDB_READ_ACCESS_TOKEN, SIFT_WATCH_REGION'],
+        ['Papers', scholarKey() ? 'Semantic Scholar with a configured key' : 'Public Semantic Scholar and arXiv lookups', 'SEMANTIC_SCHOLAR_API_KEY'],
         ['Your notes', stats.notes ? `${stats.notes} notes imported${profile ? ', work profile built' : ', profile builds on the next save'}` : 'None imported (optional: your goals above are enough)', 'npm run import-notes'],
       ],
     },

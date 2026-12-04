@@ -37,6 +37,15 @@ Ollama runs on your own machine. A SiftLater hosted on Vercel can reach it only 
 
 ## Optional features
 
+Catalog Enrichments use public lookups by default. Movie details and watch availability from TMDB need an
+API Read Access Token. Semantic Scholar accepts an optional key for authenticated paper lookups.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `TMDB_READ_ACCESS_TOKEN` | unset | Paste the API Read Access Token from [TMDB API settings](https://www.themoviedb.org/settings/api). Adds ratings, runtimes and watch providers for IMDb and TMDB film links. Public movie metadata works without it when the publisher supplies it. Obtain a TMDB commercial license if your deployment requires one. |
+| `SIFT_WATCH_REGION` | `US` | Two-letter country code for TMDB watch providers and Steam prices. For example, use `IL` for Israel. |
+| `SEMANTIC_SCHOLAR_API_KEY` | unset | Request a key from [Semantic Scholar](https://www.semanticscholar.org/product/api) to authenticate paper lookups. The public endpoint and arXiv fallback work without it, subject to rate limits. |
+
 | Setting | Values | Default | Notes |
 |---|---|---|---|
 | `SIFT_TRANSCRIBE` | `off`, `ask`, `auto` | `auto` | Video transcripts. Subtitles are always fetched. A video that has none is watched (its speech and on-screen text, about 1 cent, through treg): `auto` does it straight away, `ask` asks in the initiating chat first. Each user can choose `auto` or `ask` for themselves in Settings; `off` turns transcripts off for everyone |

@@ -12,7 +12,10 @@ import { parseHTML } from 'linkedom';
 import { catalogFromLink, catalogRows, coverUrl } from './enrichments/catalog.ts';
 import { eventFromLd } from './enrichments/event.ts';
 import { ldObjects, recipeFromLd, repoExtra, type Extra } from './extras.ts';
-import { placesKey } from './config.ts';
+import { placesKey, scholarKey, tmdbToken, watchRegion } from './config.ts';
+import { detailRows, isDetail } from './enrichments/details.ts';
+import { arxivPage, lookupDetail, podcastFromFeed } from './enrichments/link-catalog.ts';
+import { publisherExtras } from './enrichments/publisher.ts';
 import { Readability } from '@mozilla/readability';
 
 export type Kind = 'video' | 'short' | 'article' | 'post' | 'repo' | 'image';
@@ -272,11 +275,27 @@ function api(url: string, headers: Record<string, string> = {}): Promise<Respons
 }
 
 /** Fixed catalog endpoints assembled by lib/enrichments/catalog.ts. Optional lookups have a short budget. */
-export async function readCatalogJson(endpoint: string): Promise<any> {
-  const res = await fetch(endpoint, { headers: { 'user-agent': UA }, redirect: 'error', signal: AbortSignal.timeout(4000) });
-  if (res.status === 403 || res.status === 429 || res.status >= 500) throw new Error('Catalog unavailable');
-  if (!res.ok) return null;
-  return JSON.parse(await readCapped(res, 500_000));
+async function catalogResponse(endpoint: string, headers?: Record<string, string>): Promise<Response | null> {
+  const res = await fetch(endpoint, {
+    headers: { 'user-agent': UA, ...headers }, redirect: 'error', signal: AbortSignal.timeout(4000),
+  });
+  if (!res.ok) await res.body?.cancel();
+  if (res.status === 401 || res.status === 403 || res.status === 429 || res.status >= 500)
+    throw new Error('Catalog unavailable');
+  return res.ok ? res : null;
+}
+
+export async function readCatalogJson(endpoint: string, headers?: Record<string, string>, limit = 500_000): Promise<any> {
+  const res = await catalogResponse(endpoint, headers);
+  if (!res) return null;
+  const { data, more } = await readBytes(res, limit);
+  if (more) throw new Error('Catalog response exceeded its limit');
+  return JSON.parse(data.toString('utf8'));
+}
+
+async function readCatalogXml(endpoint: string): Promise<string | null> {
+  const res = await catalogResponse(endpoint);
+  return res && readCapped(res, 750_000);
 }
 
 const isDomain = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
@@ -648,13 +667,19 @@ async function xPost(url: URL): Promise<Extracted> {
   };
 }
 
-async function github(url: URL): Promise<Extracted> {
+async function github(url: URL, previous?: Extra[]): Promise<Extracted> {
   const [owner, repo] = url.pathname.split('/').filter(Boolean);
   const headers: Record<string, string> = { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' };
   if (process.env.GITHUB_TOKEN) headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
   const infoRes = await api(`https://api.github.com/repos/${owner}/${repo}`, headers);
   // Unsigned GitHub API calls are rate-limited per IP, and cloud IPs are shared. Fall back to the web page.
-  if (!infoRes.ok) return article(url, { kind: 'repo', source: 'GitHub' });
+  if (!infoRes.ok) {
+    const page = await article(url, { kind: 'repo', source: 'GitHub' });
+    const snapshot = previous?.find(e => e.type === 'repo');
+    if (snapshot && (infoRes.status === 403 || infoRes.status === 429 || infoRes.status >= 500))
+      page.extras = [...(page.extras ?? []), snapshot];
+    return page;
+  }
   const info: any = await infoRes.json();
   const readme = await api(`https://api.github.com/repos/${owner}/${repo}/readme`, {
     ...headers,
@@ -685,8 +710,13 @@ async function article(url: URL, base?: { kind: Kind; source: string }): Promise
   const { kind, source } = base ?? classify(url);
   if (type.includes('pdf')) throw new Error('That link is a PDF, which SiftLater cannot read yet.');
   if (type.startsWith('image/')) throw new Error('That link is an image file. Send the image itself to the bot instead.');
-  if (!type.includes('html') && !type.includes('text')) throw new Error(`That link is not a readable page (${type || 'unknown type'}).`);
+  if (!/html|text|xml|rss/.test(type)) throw new Error(`That link is not a readable page (${type || 'unknown type'}).`);
   const body = await readCapped(res);
+  if (/xml|rss/.test(type) || /^\s*(?:<\?xml[^>]*>\s*)?<rss[\s>]/i.test(body.slice(0, 500))) {
+    const podcast = podcastFromFeed(body, finalUrl);
+    if (podcast) return { kind, source: 'RSS', title: podcast.name, content: factText(podcast), extras: [podcast] };
+    if (!type.includes('text') && !type.includes('html')) throw new Error('The feed did not contain a podcast.');
+  }
   if (!type.includes('html')) {
     // Plain text or markdown: the body is the content.
     const words = body.split(/\s+/).filter(Boolean).length;
@@ -707,6 +737,13 @@ async function article(url: URL, base?: { kind: Kind; source: string }): Promise
   const ld = ldObjects([...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => s.textContent ?? ''));
   const recipe = recipeFromLd(ld);
   const event = eventFromLd(ld, finalUrl);
+  const published = publisherExtras(ld, finalUrl);
+  const citation = (name: string) => [...document.querySelectorAll('meta[name="' + name + '"]')]
+    .map(tag => tag.getAttribute('content') ?? '');
+  const paper = arxivPage(finalUrl, citation, document.querySelector('.comments')?.textContent ?? '');
+  if (paper) published.push(paper);
+  const snippets = [...document.querySelectorAll('pre')].slice(0, 12).map(block => block.textContent ?? '')
+    .filter(value => value.trim() && value.length <= 2600);
   let text = '';
   try {
     text = new Readability(document as unknown as Document).parse()?.textContent?.replace(/\n{3,}/g, '\n\n').trim() ?? '';
@@ -721,8 +758,8 @@ async function article(url: URL, base?: { kind: Kind; source: string }): Promise
     author,
     thumbnail: httpsImage(ogImage, url),
     length: kind === 'article' && words > 150 ? `${Math.max(1, Math.round(words / 230))} min read` : undefined,
-    content: [description, text, text.length < 200 ? THIN : ''].filter(Boolean).join('\n\n'),
-    extras: [recipe, event].filter(e => e !== null),
+    content: [description, text, ...snippets, ...published.filter(isDetail).map(factText), text.length < 200 ? THIN : ''].filter(Boolean).join('\n\n'),
+    extras: [...[recipe, event].filter(e => e !== null), ...published],
   };
 }
 
@@ -747,6 +784,10 @@ export async function googlePlaceId(name: string, area: string | null): Promise<
   return typeof id === 'string' ? id : null;
 }
 
+function factText(entry: Parameters<typeof detailRows>[0]): string {
+  return [entry.name, ...entry.facts.map(row => row.label + ': ' + row.value)].join('\n');
+}
+
 /** `audio`: the user agreed (by their setting or a tap) to pay to watch or listen to a video with no subtitles. */
 export async function extract(rawUrl: string, opts: { audio?: boolean; previous?: Extra[] } = {}): Promise<Extracted> {
   const url = assertPublicUrl(rawUrl);
@@ -755,14 +796,31 @@ export async function extract(rawUrl: string, opts: { audio?: boolean; previous?
   if (c.source === 'TikTok') return tiktok(url, opts);
   if (c.source === 'Instagram') return instagram(url, c.kind);
   if (c.source === 'Facebook') return facebook(url, c.kind);
-  if (c.source === 'GitHub') return github(url);
+  if (c.source === 'GitHub') return github(url, opts.previous);
   if (c.source === 'X') return xPost(url);
   const catalog = await catalogFromLink(url, readCatalogJson).catch(() =>
     opts.previous?.find(e => e.type === 'model' || e.type === 'book') ?? null,
   );
-  if (!catalog) return article(url, c);
-  const facts = catalogRows(catalog).map(r => r.label + ': ' + r.value).join('\n');
-  const source = catalog.type === 'model' ? 'Hugging Face' : 'Open Library';
+  if (catalog) {
+    const facts = catalogRows(catalog).map(r => r.label + ': ' + r.value).join('\n');
+    const source = catalog.type === 'model' ? 'Hugging Face' : 'Open Library';
+    const page = await article(url, c).catch((): Extracted => ({ ...c, content: '' }));
+    return { ...page, source, title: page.title || catalog.name, thumbnail: (catalog.type === 'book' && coverUrl(catalog)) || page.thumbnail, content: [page.content, facts].filter(Boolean).join('\n\n'), extras: [...(page.extras ?? []), catalog] };
+  }
+  const found = await lookupDetail(url, {
+    json: readCatalogJson, xml: readCatalogXml,
+    tmdbToken: tmdbToken(), watchRegion: watchRegion(), scholarKey: scholarKey(),
+  }).catch(() => opts.previous?.find(e => isDetail(e) && e.provider));
+  if (!found || !isDetail(found)) return article(url, c);
   const page = await article(url, c).catch((): Extracted => ({ ...c, content: '' }));
-  return { ...page, source, title: page.title || catalog.name, thumbnail: (catalog.type === 'book' && coverUrl(catalog)) || page.thumbnail, content: [page.content, facts].filter(Boolean).join('\n\n'), extras: [...(page.extras ?? []), catalog] };
+  const matching = page.extras?.find(e => isDetail(e) && e.type === found.type && e.name.toLowerCase() === found.name.toLowerCase());
+  if (matching && isDetail(matching)) {
+    const labels = new Set(found.facts.map(f => f.label));
+    found.facts = [...found.facts, ...matching.facts.filter(f => !labels.has(f.label))];
+  }
+  return {
+    ...page, source: found.provider ?? page.source, title: found.name,
+    content: [page.content, factText(found)].filter(Boolean).join('\n\n'),
+    extras: [...(page.extras ?? []).filter(e => e.type !== found.type), found],
+  };
 }

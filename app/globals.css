@@ -2308,3 +2308,37 @@ button {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+
+.source-extra__list {
+  padding-inline-start: 1.35em;
+  margin-block: 0;
+}
+.source-extra__list > li + li {
+  margin-block-start: 12px;
+}
+.source-extra__list figure,
+.source-extra__list blockquote {
+  margin: 0;
+}
+.source-extra__list figcaption {
+  color: var(--muted);
+}
+.source-extra__list pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.excerpt-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tmdb-credit img {
+  display: block;
+  margin-block-end: 6px;
+}
+.source-extra .ticks label {
+  min-block-size: 44px;
+  box-sizing: border-box;
+}

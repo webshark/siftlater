@@ -20,7 +20,7 @@ function SectionHeading({ icon, children }: { icon: IconName; children: string }
 }
 
 /** Items to tick off as you go, shared by recipes and checklists. Nothing is saved: a reload starts again. */
-function TickList({ items }: { items: string[] }) {
+export function TickList({ items }: { items: string[] }) {
   return (
     <ul className="ticks">
       {items.map((x, i) => (

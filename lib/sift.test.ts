@@ -1041,3 +1041,189 @@ test('event dates, tickets, calendar downloads and week-before snoozes use the s
   assert.equal(eventFromLd([{...raw,startDate:'2027-02-30'}],page),null);
   assert.equal(eventFromLd([{...raw,eventStatus:'https://schema.org/EventCancelled'}],page),null);
 });
+
+test('publisher Enrichments use one structured subject per type and validate its facts', async () => {
+  const { publisherExtras } = await import('./enrichments/publisher.ts');
+  const page = new URL('https://publisher.example/item');
+  const schema = [
+    { '@type': 'Movie', name: 'The Film', datePublished: '2026-06-12', duration: 'PT96M', aggregateRating: { ratingValue: 4.5 } },
+    { '@type': 'MusicRecording', name: 'A track', byArtist: { name: 'The Artist' } },
+    { '@type': 'PodcastEpisode', name: 'City trees', partOfSeries: { name: 'Open city' }, duration: 'PT42M', guest: { name: 'Leila' } },
+    { '@type': 'SoftwareApplication', name: 'Notebook', operatingSystem: 'Android', offers: { price: 0, priceCurrency: 'EUR' } },
+    { '@type': ['SoftwareApplication', 'VideoGame'], name: 'The game', gamePlatform: 'Linux', publisher: { name: 'Studio' } },
+    { '@type': 'Corporation', name: 'Company', description: '<b>Makes bikes</b>', url: page.href },
+    { '@type': 'Person', name: 'Sam Chen', jobTitle: 'Designer', url: page.href },
+    { '@type': 'Product', name: 'Backpack', offers: { price: 79, priceCurrency: 'EUR', availability: 'https://schema.org/InStock' } },
+    { '@type': 'JobPosting', title: 'Engineer', hiringOrganization: { name: 'Company' },
+      baseSalary: { currency: 'EUR', value: { minValue: 50000, maxValue: 60000, unitText: 'YEAR' } }, validThrough: '2026-12-31' },
+    { '@type': 'Course', name: 'Operations', provider: { name: 'Academy' }, timeRequired: 'PT4H', educationalLevel: 'Beginner' },
+    { '@type': 'RealEstateListing', name: 'Flat', offers: { price: 250000, priceCurrency: 'EUR',
+      itemOffered: { numberOfRooms: 3, floorSize: { value: 86, unitText: 'm²' } } } },
+    { '@type': 'HowTo', name: 'Hang a picture', tool: [{ name: 'Hammer' }],
+      step: [{ text: 'Mark the spot' }, { itemListElement: [{ text: 'Hang the frame' }] }] },
+  ];
+  for (const [node, type, value] of schema.map((n, i) => [n,
+    ['movie','music','podcast','app','game','company','person','product','job','course','listing','howto'][i],
+    ['1 h 36 min','The Artist','Leila','0 EUR','Linux','Makes bikes','Designer','In Stock','50000 EUR – 60000 EUR / YEAR','4 h','86 m²','Hang the frame'][i],
+  ] as const)) {
+    const result = publisherExtras([node], page);
+    assert.equal(result.length, 1, type);
+    assert.equal(result[0].type, type);
+    assert.ok('facts' in result[0] ? result[0].facts.some(r => r.value === value) : result[0].steps.includes(value), type);
+  }
+  assert.deepEqual(publisherExtras([schema[7], { ...schema[7], name: 'Another product' }], page), []);
+  assert.deepEqual(publisherExtras([{ ...schema[6], url: 'https://someone.example' }], page), []);
+  const main = { '@type': 'WebPage', mainEntity: { '@id': '#subject' } };
+  assert.equal(publisherExtras([main, { ...schema[6], '@id': '#subject', url: 'javascript:alert(1)' }], page)[0].type, 'person');
+  assert.ok(publisherExtras([main, { ...schema[6], '@id': '#subject', url: 'javascript:alert(1)' }], page)
+    .every(e => !('facts' in e) || e.facts.every(f => !f.href)));
+  assert.deepEqual(publisherExtras([{ ...schema[11], '@type': ['HowTo', 'Recipe'] }], page), []);
+});
+
+test('catalog Enrichments confirm registry identities and tolerate missing download counts', async () => {
+  const { lookupDetail } = await import('./enrichments/link-catalog.ts');
+  const readers = {
+    watchRegion: 'US',
+    xml: async () => null,
+    json: async (url: string) => {
+      if (url === 'https://registry.npmjs.org/%40example%2Fdemo') return {
+        name: '@example/demo', 'dist-tags': { latest: '1.2.3' }, time: { '1.2.3': '2026-12-01T12:00:00Z' },
+      };
+      if (url.startsWith('https://api.npmjs.org/')) throw new Error('Rate limit');
+      if (url.startsWith('https://pypi.org/')) return { info: { name: 'Demo-client', version: '1.2.3' }, urls: [{ upload_time_iso_8601: '2026-12-01T12:00:00Z' }] };
+      if (url.startsWith('https://pypistats.org/')) return { data: { last_week: 7000 } };
+      if (url.startsWith('https://crates.io/')) return { crate: { id: 'demo', max_stable_version: '1.2.3', recent_downloads: 1200 }, versions: [{ num: '1.2.3', created_at: '2026-12-01T12:00:00Z' }] };
+      assert.fail(url);
+    },
+  };
+  for (const url of ['https://www.npmjs.com/package/@example/demo', 'https://pypi.org/project/demo_client/', 'https://crates.io/crates/demo']) {
+    const result = await lookupDetail(new URL(url), readers);
+    assert.equal(result?.type, 'package');
+    assert.ok(result?.facts.some(f => f.value === '1.2.3'));
+    assert.ok(result?.facts.some(f => f.value === '2026-12-01'));
+  }
+  assert.equal(await lookupDetail(new URL('https://lookalike.example/package/demo'), { ...readers, json: async () => assert.fail('unrecognized domain') }), null);
+  assert.equal(await lookupDetail(new URL('https://crates.io/crates/demo'), { ...readers, json: async () => ({ crate: { id: 'different' } }) }), null);
+});
+
+test('paper lookups match the exact identifier and arXiv provides a fallback on rate limits', async () => {
+  const { lookupDetail } = await import('./enrichments/link-catalog.ts');
+  const url = new URL('https://arxiv.org/pdf/1706.03762v7');
+  const readers = { watchRegion: 'US', scholarKey: 'test', xml: async () => null, json: async (target: string, headers?: Record<string, string>) => {
+    assert.equal(new URL(target).hostname, 'api.semanticscholar.org');
+    assert.ok(target.includes('ARXIV%3A1706.03762'));
+    assert.equal(headers?.['x-api-key'], 'test');
+    return { title: 'A paper', externalIds: { ArXiv: '1706.03762' }, authors: [{ name: 'Author' }], citationCount: 25,
+      abstract: 'See https://github.com/example/demo.' };
+  } };
+  const result = await lookupDetail(url, readers);
+  assert.equal(result?.type, 'paper');
+  assert.ok(result?.facts.some(f => f.label === 'Citations' && f.value === '25'));
+  assert.equal(result?.facts.find(f => f.label === 'Code')?.href, 'https://github.com/example/demo');
+  const fallback = await lookupDetail(url, {
+    ...readers,
+    json: async () => { throw new Error('rate limit'); },
+    xml: async target => {
+      assert.equal(new URL(target).searchParams.get('id_list'), '1706.03762');
+      return '<feed><entry><id>https://arxiv.org/abs/1706.03762v7</id><title>A paper</title><author><name>Author</name></author><summary>Abstract text</summary></entry></feed>';
+    },
+  });
+  assert.equal(fallback?.facts.find(f => f.label === 'Authors')?.value, 'Author');
+});
+
+test('TMDB credentials only go to TMDB and watch providers match the configured country', async () => {
+  const { lookupDetail } = await import('./enrichments/link-catalog.ts');
+  const url = new URL('https://www.imdb.com/title/tt0133093/');
+  assert.equal(await lookupDetail(url, { watchRegion: 'GB', xml: async () => null, json: async () => assert.fail('no token') }), null);
+  const entry = await lookupDetail(url, {
+    watchRegion: 'GB', tmdbToken: 'fixture', xml: async () => null,
+    json: async (target, headers) => {
+      assert.equal(new URL(target).hostname, 'api.themoviedb.org');
+      assert.equal(headers?.Authorization, 'Bearer fixture');
+      if (target.includes('/find/')) return { movie_results: [{ id: 603 }] };
+      return {
+        id: 603, imdb_id: 'tt0133093', title: 'The Matrix', runtime: 136, vote_average: 8.2, vote_count: 20, release_date: '1999-03-30',
+        'watch/providers': { results: {
+          US: { flatrate: [{ provider_name: 'US provider' }] },
+          GB: { link: 'https://www.themoviedb.org/movie/603/watch', flatrate: [{ provider_name: 'UK provider' }] },
+        } },
+      };
+    },
+  });
+  assert.equal(entry?.type, 'movie');
+  assert.equal(entry?.facts.find(f => f.label === 'Runtime')?.value, '2 h 16 min');
+  assert.equal(entry?.facts.find(f => f.label === 'Streaming (GB)')?.value, 'UK provider');
+  assert.ok(entry?.facts.every(f => f.value !== 'US provider'));
+});
+
+test('public catalog reads enrich Spotify, Apple, Steam and Wikidata, and RSS adds credited guests', async () => {
+  const { lookupDetail, podcastFromFeed } = await import('./enrichments/link-catalog.ts');
+  const result = async (url: string, json: (url: string) => Promise<unknown>) =>
+    lookupDetail(new URL(url), { watchRegion: 'US', xml: async () => null, json });
+  assert.equal((await result('https://open.spotify.com/track/11dFghVXANMlKmJXsNCbNl', async () => ({
+    title: 'The track', html: '<iframe src="https://untrusted.example"></iframe>',
+  })))?.type, 'music');
+  assert.equal((await result('https://apps.apple.com/us/app/garageband/id408709785', async () => ({
+    results: [{ trackId: 408709785, trackName: 'GarageBand', kind: 'software', formattedPrice: 'Free' }],
+  })))?.type, 'app');
+  assert.equal((await result('https://podcasts.apple.com/us/podcast/test/id765', async () => ({
+    results: [{ collectionId: 765, collectionName: 'Test show', kind: 'podcast' }],
+  })))?.type, 'podcast');
+  assert.equal((await result('https://store.steampowered.com/app/620/', async () => ({
+    620: { success: true, data: { steam_appid: 620, type: 'game', name: 'Portal 2', platforms: { windows: true } } },
+  })))?.type, 'game');
+  for (const [id, expected] of [['Q5', 'person'], ['Q4830453', 'company'], ['Q123', null]]) {
+    const item = await result('https://en.wikipedia.org/wiki/Example', async u => {
+      assert.equal(new URL(u).searchParams.get('titles'), 'Example');
+      return { entities: { Q42: { id: 'Q42', labels: { en: { value: 'Example' } },
+        claims: { P31: [{ mainsnak: { datavalue: { value: { id } } } }] } } } };
+    });
+    assert.equal(item?.type ?? null, expected);
+  }
+  const rss = new URL('https://example.com/feed.xml');
+  assert.equal(podcastFromFeed('<rss><channel><title>News feed</title></channel></rss>', rss), null);
+  const feed = podcastFromFeed('<rss><channel><title>Podcast</title><item><title>Interview</title><enclosure type="audio/mpeg"/><itunes:duration>2520</itunes:duration><podcast:person role="guest">Sam Chen</podcast:person></item></channel></rss>', rss);
+  assert.equal(feed?.facts.find(f => f.label === 'Guests')?.value, 'Sam Chen');
+  assert.equal(feed?.facts.find(f => f.label === 'Episode length')?.value, '42 min');
+});
+
+test('source Enrichments verify excerpts, preserve snippets and keep gift notes private', async () => {
+  const { sourceShape, sourceExtras, confirmedExpiry, dealReminder, giftRecipient, noteWithoutGift } = await import('./enrichments/source.ts');
+  const snippet = '  python -m venv .venv\n  python -m pip list';
+  const material = [
+    'Mark the wall. Hang the picture. Hammer and nail.',
+    'Goblet squat 3 × 10. Dumbbell.', '20% off through December 31, 2026. Use DEC20.',
+    'Day 1: Alfama, Belém Tower.', 'Sam Chen: Start with the route people walk every day.',
+    'Compare these proposals.\nGive a table.', snippet,
+    'The municipal heat survey says shaded streets were 4°C cooler at noon.',
+    'Example Coffee, light roast from Yirgacheffe.', 'Microsoft (NASDAQ: MSFT)',
+  ].join('\n');
+  const data = sourceShape.parse({
+    howto: { steps: ['Mark the wall', 'Hang the picture', 'Invented step'], tools: ['Hammer'], materials: ['nail'] },
+    workout: { exercises: ['Goblet squat 3 × 10'], equipment: ['Dumbbell'] },
+    deal: { text: '20% off', code: 'DEC20', expiry: '2026-12-31', evidence: 'December 31, 2026' },
+    itinerary: [{ day: 'Day 1', stops: ['Alfama', 'Belém Tower', 'Fake place'] }],
+    quotes: [{ text: 'Start with the route people walk every day.', attribution: 'Sam Chen' }],
+    prompts: ['Compare these proposals. Give a table.'],
+    snippets: [snippet.trim(), 'python -m ven'],
+    claims: [{ text: 'shaded streets were 4°C cooler at noon.', attribution: 'municipal heat survey' }],
+    drink: { name: 'Example Coffee', maker: null, style: 'light roast', region: 'Yirgacheffe' },
+    ticker: { name: 'Microsoft', symbol: 'MSFT', exchange: 'NASDAQ' },
+  });
+  const extras = sourceExtras(data, material);
+  assert.deepEqual(extras.map(e => e.type), ['howto', 'workout', 'deal', 'itinerary', 'quotes', 'claims', 'prompts', 'snippets', 'drink', 'ticker']);
+  const howto = extras.find(e => e.type === 'howto');
+  assert.deepEqual(howto && 'steps' in howto && howto.steps, ['Mark the wall', 'Hang the picture']);
+  assert.deepEqual(extras.find(e => e.type === 'itinerary')?.days[0].stops, ['Alfama', 'Belém Tower']);
+  assert.equal(dealReminder(extras.find(e => e.type === 'deal')!), '2026-12-30');
+  const code = extras.find(e => e.type === 'snippets');
+  assert.deepEqual(code && 'entries' in code && code.entries.map(e => e.text), [snippet]);
+  const prompt = extras.find(e => e.type === 'prompts');
+  assert.equal(prompt && 'entries' in prompt && prompt.entries[0].text, 'Compare these proposals.\nGive a table.');
+  assert.equal(confirmedExpiry('2026-02-30', 'February 30, 2026'), null);
+  assert.equal(confirmedExpiry('2026-12-31', 'December 31'), null);
+  assert.equal(sourceExtras(data, 'Microsoft MSFT unrelated').length, 0);
+  assert.equal(giftRecipient('Take a look\nGift for Maya'), 'Maya');
+  assert.equal(noteWithoutGift('Take a look\nGift for Maya'), 'Take a look');
+  assert.equal(giftRecipient('Gift for\nMaya'), null);
+});

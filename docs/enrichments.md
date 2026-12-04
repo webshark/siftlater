@@ -1,25 +1,20 @@
 # Enrichments
 
 An enrichment adds structured details to a saved item. A recipe gets ingredients and steps, a repository gets
-stars and a license, and a place mentioned in a guide gets a map link. SiftLater stores these details in
+stars and a license, and a place mentioned in a guide gets a map link. SiftLater stores public source details in
 `items.extras` and uses them on item pages, share pages and Telegram cards.
 
-Eight enrichments are implemented:
+SiftLater supports 32 Enrichments. The catalog below lists the facts each can show and where they come from.
+Details depend on the saved link and the information its publisher or catalog provides. Re-read an older
+item to check it for Enrichments.
 
-- **GitHub repositories:** stars, forks, language, license, last push and website, in the Details panel.
-- **Recipes:** ingredients to tick off, the steps, servings and time, and a button that keeps the screen on.
-  Taken exactly from the page's schema.org data when it has one recipe, otherwise read by the model from a
-  caption or transcript (the page then says to check the quantities).
-- **Places:** each restaurant, cafe, bar, hotel, shop or sight the item recommends, with a Google Maps link.
-  With `GOOGLE_MAPS_API_KEY` set, the link opens the exact place; without it, it is a search.
-- **Checklists:** when an item's main content is things to do or check (a checklist, tips, rules, steps), the
-  full list to tick off, shown in place of the takeaways. A recipe wins over a checklist of the same steps.
-- **Hugging Face models:** a model card link gets its monthly downloads, license and parameter count when published.
-- **Tools in videos:** up to three software names from the source text are searched on GitHub. A second repository lookup confirms the description and website. Ambiguous names are skipped.
-- **Open Library books:** work, edition and ISBN links get the author, year and cover when available. Page counts come from specific editions.
-- **Events:** a page with one dated schema.org event gets its date, venue, ticket link and a calendar download. On the private item page, a week-before reminder appears when the date is inside the normal snooze window.
+Most types use public lookups, publisher metadata or the existing AI summary call. Add
+`TMDB_READ_ACCESS_TOKEN` for movie metadata and watch providers from TMDB. Set `SIFT_WATCH_REGION` to
+choose the country for streaming availability and Steam prices. `SEMANTIC_SCHOLAR_API_KEY` is optional
+for paper lookups. The [configuration guide](configuration.md#optional-features) explains how to get the keys.
 
-This page explains how to add another, and lists the ones worth building.
+Write `Gift for Maya` on a line in a saved link's note to make it a gift idea. Change or remove that line to
+update the recipient. The label appears on the private item page.
 
 ## How an enrichment works
 
@@ -84,7 +79,7 @@ These come from `AGENTS.md`; an enrichment that breaks one will not be merged.
 - **Paid calls are recorded** with `spent()`, and one costing more than a fraction of a cent waits for the
   user's tap.
 - **Facts are shared.** The public share page shows the same sections as the item page, so an enrichment's facts
-  must describe the item, never its owner (nothing from their notes or goals).
+  must describe the item, never its owner. Gift recipients are read from the note only on the private page.
 - **Mind the service's terms.** Some limit what may be stored and for how long. Google Places allows keeping
   a place's id, not its name, address or rating, so a place keeps only what the item said plus Google's id,
   and asks Google for the id alone (a field mask of `places.id`, which is free; a test pins it). Say in the
@@ -94,10 +89,6 @@ These come from `AGENTS.md`; an enrichment that breaks one will not be merged.
 
 Useful work for a first contribution to the framework itself, not only a type:
 
-- **Sharing shapes.** `TickList` in `app/_components/Extras.tsx` is shared by recipes and checklists; the
-  places section is a list with map links. `howto` and `workout` should reuse the first, `itinerary` the second,
-  rather than each adding its own.
-- **Deals:** reuse the event date and reminder controls for expiry dates.
 - **Across items.** A view of every saved place by city, and the bot answering "where was that ramen place?"
   from places rather than summaries.
 - **A shopping list** button on the Telegram card of a recipe.
@@ -107,64 +98,62 @@ Open an issue before starting one of these, so two people do not build it twice.
 
 ## Types
 
-Status: **built**, **planned** (wanted, design agreed above) or **idea** (open for discussion).
-
 ### Facts from a link or a lookup
 
-| Type | Facts | Source | Status |
-|---|---|---|---|
-| `repo` | Stars, forks, language, license, last push, website | GitHub API | built |
-| `package` | Version, weekly downloads, last release | npm, PyPI, crates.io | idea |
-| `model` | Downloads, license, size | Hugging Face API | built |
-| `tool` | What it is, site, repository (AI tools and apps named in a video) | GitHub search, checked by lookup | built |
-| `paper` | Authors, abstract, citations, link to code | arXiv, Semantic Scholar | idea |
-| `book` | Author, year, pages, cover | Open Library (no key) | built |
-| `movie` | Year, rating, runtime, where to stream | TMDB | idea |
-| `music` | Album, track or artist, with a player | oEmbed | idea |
-| `podcast` | Show, length, guests | schema.org, RSS | idea |
-| `app` | Platform, price, rating | App Store and Play pages (schema.org) | idea |
-| `game` | Platform, price, rating | Steam store data | idea |
-| `company` | What it does, site | lookup | idea |
-| `person` | Who the speaker or author is, site | lookup, checked | idea |
-| `product` | Price, availability, rating | schema.org | idea |
-| `job` | Company, location, salary range, closing date | schema.org | idea |
-| `course` | Provider, length, price, level | schema.org | idea |
-| `listing` | Price, rooms, area (real estate) | schema.org | idea |
-| `drink` | Wine, beer or coffee: maker, style, region | model only | idea |
-| `ticker` | Name and symbol only. No prices and no signals | lookup | idea |
+| Type | Facts | Source |
+|---|---|---|
+| `repo` | Stars, forks, language, license, last push, website | GitHub API |
+| `package` | Latest version, recent downloads and release date when available | npm, PyPI with PyPI Stats, crates.io |
+| `model` | Downloads, license, size | Hugging Face API |
+| `tool` | What it is, site, repository (AI tools and apps named in a video) | GitHub search, checked by lookup |
+| `paper` | Authors, abstract, citations and linked code when available | arXiv, DOI or Semantic Scholar links |
+| `book` | Author, year, pages, cover | Open Library (no key) |
+| `movie` | Year, rating, runtime and regional watch providers when available | Movie metadata or IMDb/TMDB link with TMDB token |
+| `music` | Track, album or artist with a click-to-load player on Spotify and a listen link | Spotify oEmbed, Apple Music lookup, schema.org |
+| `podcast` | Show, length and credited guests when published | Spotify, Apple Podcasts, audio RSS and schema.org |
+| `app` | Platform, price, rating | Apple App Store lookup and Google Play/schema.org |
+| `game` | Platform, store price and Metacritic score when available | Steam store data or schema.org |
+| `company` | Description and official site when known | Main entity from a publisher, Wikipedia or Wikidata |
+| `person` | Name, public role or description, and official site when known | Person profile metadata, Wikipedia or Wikidata |
+| `product` | Price, availability, rating | schema.org |
+| `job` | Company, location, salary range, closing date | schema.org |
+| `course` | Provider, length, price, level | schema.org |
+| `listing` | Price, rooms, area (real estate) | schema.org |
+| `drink` | Wine, beer or coffee with named maker, style or region | Exact details from the saved material |
+| `ticker` | Issuer name, explicitly printed stock symbol and exchange when given | Saved material |
 
 ### Checklists
 
-| Type | Facts | Source | Status |
-|---|---|---|---|
-| `recipe` | Ingredients, steps, time, servings; keep the screen on. Shopping list still to come | schema.org, or the model | built |
-| `howto` | Steps, tools, materials | schema.org, or the transcript | idea |
-| `workout` | Exercises, sets, reps, equipment | transcript | idea |
-| `checklist` | Things to do or check, to tick off: checklists, tips, rules, steps. Replaces the takeaways on the page | the model | built |
+| Type | Facts | Source |
+|---|---|---|
+| `recipe` | Ingredients, steps, time, servings; keep the screen on. Shopping list still to come | schema.org, or the model |
+| `howto` | Steps, tools, materials | schema.org, or the transcript |
+| `workout` | Exercises, sets, reps, equipment | transcript |
+| `checklist` | Things to do or check, to tick off: checklists, tips, rules, steps. Replaces the takeaways on the page | the model |
 
 ### Dated things
 
-| Type | Facts | Source | Status |
-|---|---|---|---|
-| `event` | Date, venue, tickets; calendar file, snooze until a week before | schema.org | built |
-| `deal` | Code, discount, expiry | text | idea |
+| Type | Facts | Source |
+|---|---|---|
+| `event` | Date, venue, tickets; calendar file, snooze until a week before | schema.org |
+| `deal` | Code, discount and a day-before snooze for a verified expiry date | Saved material. Full ISO or written English dates with a year. |
 
 ### Located things
 
-| Type | Facts | Source | Status |
-|---|---|---|---|
-| `place` | Restaurants, cafes, bars, hotels, shops, sights: name, area, map link (exact with a Google key) | the model, Google Places ids | built |
-| `itinerary` | Day-by-day stops, each one a place | transcript, then `place` | idea |
+| Type | Facts | Source |
+|---|---|---|
+| `place` | Restaurants, cafes, bars, hotels, shops, sights: name, area, map link (exact with a Google key) | the model, Google Places ids |
+| `itinerary` | Day-by-day stops with map links | Saved material, with matching Places when known |
 
 ### Pulled from the text
 
-| Type | Facts | Source | Status |
-|---|---|---|---|
-| `quotes` | The memorable lines and who said them | text | idea |
-| `prompts` | The exact AI prompts shown, with a copy button | text | idea |
-| `snippets` | Install lines, commands and config from tutorials | text | idea |
-| `claims` | The numbers a piece rests on, with its stated source | text | idea |
-| `gift` | A product tagged with who it is for, from the owner's note | text and note | idea |
+| Type | Facts | Source |
+|---|---|---|
+| `quotes` | Direct quotes and nearby speaker attribution when supplied | Saved material |
+| `prompts` | Exact AI prompts with a copy button | Saved material |
+| `snippets` | Copyable commands and configuration, with line breaks preserved | Complete source lines and article code blocks |
+| `claims` | Numerical claims quoted from the item and the source it cites | Saved material |
+| `gift` | A private gift recipient | A `Gift for …` line in the owner's note |
 
 ## Projects worth reading first
 
