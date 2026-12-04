@@ -42,7 +42,7 @@ pasting your AI key, and anything that costs money. It runs on Vercel's free pla
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/media/telegram.jpg" alt="A link sent to the bot, and the card it sends back with Favorite, Later, Done and Drop buttons."><br><b>Save from Telegram.</b> Send a link or a screenshot. Words next to the link become your note.</td>
+    <td width="50%"><img src="docs/media/telegram.jpg" alt="A link sent to the bot, and the card it sends back with Favorite, Later, Done and Drop buttons."><br><b>Save from your chat.</b> Send a link or a screenshot. Words next to the link become your note.</td>
     <td width="50%"><img src="docs/media/inbox.jpg" alt="The inbox page with topic chips and item cards."><br><b>Sorted by topic.</b> A private site, searchable by words and by meaning.</td>
   </tr>
   <tr>
@@ -91,7 +91,7 @@ piling up. It had to run on my own server with the AI model I picked, so it is o
 Three things are required; everything else is optional and can be turned on later.
 
 1. **A database.** Neon Postgres (free plan is enough). On Vercel, add it from the Marketplace and `DATABASE_URL` is set for you. Then run `npm run db:migrate`. When updating SiftLater, run it again **before** deploying the new version: new code can need new columns. Updating from a version without users (before every item had a `user_id`): run `npm run db:migrate -- --before-deploy`, deploy, then `npm run db:migrate` once more, and sign in again (older sign-in cookies stop working).
-2. **A chat.** For WhatsApp, follow [Green-API setup](docs/configuration.md#whatsapp). For Telegram, Create one with @BotFather, then set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, a random `TELEGRAM_WEBHOOK_SECRET` and a random `TELEGRAM_LINK_CODE` (24+ characters). Point the bot at the site with `npm run webhook -- https://your-site` (it registers the webhook with the secret and the updates the bot needs), sign in to the site, and press **Connect Telegram**.
+2. **A chat.** For WhatsApp, follow [Green-API setup](docs/configuration.md#whatsapp). For Telegram, create a bot with @BotFather, then set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, a random `TELEGRAM_WEBHOOK_SECRET` and a random `TELEGRAM_LINK_CODE` (24+ characters). Point the bot at the site with `npm run webhook -- https://your-site` (it registers the webhook with the secret and the updates the bot needs), sign in to the site, and press **Connect Telegram**.
 3. **An AI model.** Pick one provider with `SIFT_AI` and give it its key: the gateway (the default, no key needed on Vercel), OpenAI, Anthropic, OpenRouter or Ollama.
 
 Plus `SIFT_PASSWORD` (12+ random characters) and `SESSION_SECRET` (32+). `.env.example` lists every setting. The site's **Settings** page (link at the bottom of the inbox) shows what is on, what is off, and which key is missing.
@@ -112,14 +112,17 @@ npm run test:db        # tests of the database rules, on a separate "sift_test" 
 npm run import-notes -- "/path/to/notes"          # load a Markdown notes folder for "connects to your work"
 npm run export-notes -- "/path/to/folder"         # write every favorite item as a Markdown note
 npm run webhook -- https://your-site.vercel.app    # point your Telegram bot at the site
+npm run webhook:whatsapp -- https://your-site.vercel.app    # point your Green-API instance at the site
+npm run whatsapp:retry                            # finish WhatsApp work that was interrupted
 ```
 
 ## Security
 
-SiftLater is for one person, but it runs on the public internet: the site has a public address and Telegram must be able to reach the webhook. So the sign-in protections matter even with a single user.
+SiftLater is for one person, but it runs on the public internet: the site has a public address and Telegram and WhatsApp (through Green-API) must be able to reach their webhooks. So the sign-in protections matter even with a single user.
 
 - **Use long random values.** `SIFT_PASSWORD` (12+ characters), `SESSION_SECRET` (32+), `TELEGRAM_WEBHOOK_SECRET` and `TELEGRAM_LINK_CODE` (24+). Shorter passwords and session secrets are refused. Five wrong passwords lock that address out for 15 minutes; the password's length is what stops slower guessing.
 - **Set the webhook secret.** Without `TELEGRAM_WEBHOOK_SECRET` the bot answers nothing. With it, only Telegram's calls for your bot are accepted, and only messages from the chat you connected are acted on.
+- **WhatsApp checks its own secret.** The webhook accepts only calls carrying `GREEN_API_WEBHOOK_TOKEN`, and messages count only from a linked chat. A link code alone never links a chat: SiftLater first sends a **Connect** button to that chat and links it only when that chat taps it within ten minutes.
 - **Share links are public.** Anyone who has a link can open it, without signing in. It shows the summary, takeaways or checklist, Enrichments such as ingredients and places, and a video's transcript when available. Your note stays private. Screenshots stay private unless you check **Include screenshot** when creating a link on the item page. Stop sharing an item to end its link, or set `SIFT_SHARING=off` to end all of them.
 - **Saved content is treated as untrusted.** Pages and transcripts are material for the AI, not instructions to it, and nothing they say becomes a clickable link in the bot. Links are fetched only from public addresses, so a saved link cannot reach your private network.
 - **Keep it updated.** Pull new versions and run `npm run db:migrate` before deploying. `.github/dependabot.yml` asks GitHub to propose dependency updates each week.
@@ -129,7 +132,7 @@ Found a security problem? [SECURITY.md](SECURITY.md) says how to report it priva
 
 ## How it fits together
 
-- `app/api/telegram/route.ts` receives bot messages; `lib/bot.ts` decides what to do with them.
+- `app/api/telegram/route.ts` and `app/api/whatsapp/route.ts` (with `lib/wa-handler.ts`) receive chat messages; `lib/bot.ts` decides what to do with them.
 - `lib/extract.ts` reads a link; `lib/ai.ts` summarizes; `lib/process.ts` ties the two together.
 - `lib/items.ts` holds every database query. Search uses Postgres full-text search.
 - `proxy.ts` and `lib/auth.ts` are the password gate.
@@ -144,7 +147,6 @@ Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says ho
 ## What's next
 
 Ideas written up but not built yet:
-
 
 - **Email**: forward a link from your own address. [The plan](docs/email-plan.md); not decided yet.
 
