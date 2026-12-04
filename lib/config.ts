@@ -154,15 +154,19 @@ function greenOrigin(key: string): string | null {
   return null;
 }
 
+export const WEBHOOK_SECRET_MIN = 24;
 export function whatsAppSetup() {
   const api = greenOrigin('GREEN_API_URL');
   const media = greenOrigin('GREEN_API_MEDIA_URL');
   const instance = env('GREEN_API_INSTANCE');
   const token = env('GREEN_API_TOKEN');
   const secret = env('GREEN_API_WEBHOOK_TOKEN');
-  if (!api || !/^\d+$/.test(instance) || !/^[a-zA-Z0-9_-]+$/.test(token) || !secret) return null;
+  // The secret is all that stands between the public webhook address and a forged message.
+  if (!api || !/^\d+$/.test(instance) || !/^[a-zA-Z0-9_-]+$/.test(token) || secret.length < WEBHOOK_SECRET_MIN) return null;
   return { api, media, instance, token, secret };
 }
+/** True when WhatsApp is off only because its webhook secret is too short, so Settings can say so. */
+export const whatsAppSecretShort = () => { const n = env('GREEN_API_WEBHOOK_TOKEN').length; return n > 0 && n < WEBHOOK_SECRET_MIN; };
 
 export const whatsAppNumber = () => /^\+?[1-9]\d{6,14}$/.test(env('WHATSAPP_NUMBER')) ? env('WHATSAPP_NUMBER').replace(/^\+/, '') : '';
 export const whatsAppOwnerCode = () => env('WHATSAPP_LINK_CODE');

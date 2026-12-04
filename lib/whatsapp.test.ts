@@ -46,6 +46,10 @@ test('WhatsApp accepts the observed button envelope only for its own instance an
 
 test('only an application-created link survives WhatsApp formatting', () => {
   assert.equal(waText('<b>x.yes</b> &lt;b&gt; https://evil.test/a 127.0.0.1'), 'x[.]yes <b> [link] 127[.]0[.]0[.]1');
+  // An accent, an invisible joiner, an underscore or a look-alike dot must not carry a host name through.
+  assert.equal(waText('cafe\u0301.com e\u200d.com x\ufe0f.com a\u2024com b\ufe52com evil_.com'),
+    'cafe\u0301[.]com e\u200d[.]com x\ufe0f[.]com a[.]com b[.]com evil_[.]com');
+  assert.equal(waText('3.5 hours for $4.50. Version 1.2.3'), '3.5 hours for $4.50. Version 1[.]2[.]3');
   for (const url of ['https://site.example.evil.test/item/1', 'https://evil.test', 'https://site.example/login?next=https://evil.test'])
     assert.equal(trustedUrl(url, 'https://site.example'), null);
   assert.equal(trustedUrl('https://site.example/item/42', 'https://site.example'), 'https://site.example/item/42');
@@ -65,7 +69,7 @@ test('Green client sends native IDs and a multipart MP3, and hides token-bearing
     GREEN_API_MEDIA_URL: 'https://123.media.greenapi.com',
     GREEN_API_TOKEN: 'secret-token',
     GREEN_API_INSTANCE: '123',
-    GREEN_API_WEBHOOK_TOKEN: 'test-secret',
+    GREEN_API_WEBHOOK_TOKEN: 'test-secret-'.repeat(2),
   };
   for (const [k, v] of Object.entries(values)) {
     const old = process.env[k];
@@ -99,6 +103,9 @@ test('Green client sends native IDs and a multipart MP3, and hides token-bearing
   await assert.rejects(green('sendMessage', {}), (e) => e instanceof Error && !e.message.includes(values.GREEN_API_TOKEN));
   process.env.GREEN_API_URL = 'https://greenapi.com.evil.test';
   assert.equal(whatsAppSetup(), null);
+  process.env.GREEN_API_URL = values.GREEN_API_URL;
+  process.env.GREEN_API_WEBHOOK_TOKEN = 'short-secret';
+  assert.equal(whatsAppSetup(), null, 'a guessable webhook secret turns WhatsApp off');
 });
 
 test('WhatsApp still accepts pairing drafts opened before the number form was introduced', async () => {
@@ -115,6 +122,7 @@ test('WhatsApp pairing requires an international phone number', async () => {
   const { internationalNumber } = await import('./wa-storage.ts');
   assert.equal(internationalNumber('+1 (415) 555-0123'), '14155550123');
   assert.equal(internationalNumber('00 972 52-555-0123'), '972525550123');
+  assert.equal(internationalNumber('+44 (0)20 7946 0958'), '442079460958');
   for (const bad of [null, '', '0525550123', '+01234567890', '+14155550123 ext 9', '+1234567890123456'])
     assert.equal(internationalNumber(bad), null);
 });

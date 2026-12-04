@@ -13,7 +13,8 @@ before(async () => {
 
 // These tests must not depend on what .env.local happens to say: every optional setting starts from its
 // default before each test, and the originals are put back at the end.
-const SETTINGS = ['SIFT_AI', 'SIFT_MODEL', 'SIFT_EMBED_AI', 'SIFT_EMBED_MODEL', 'SIFT_SEARCH_MEANING', 'SIFT_SEARCH_CUTOFF', 'SIFT_SHARING', 'SIFT_EXPIRE_DAYS'];
+const SETTINGS = ['SIFT_AI', 'SIFT_MODEL', 'SIFT_EMBED_AI', 'SIFT_EMBED_MODEL', 'SIFT_SEARCH_MEANING', 'SIFT_SEARCH_CUTOFF', 'SIFT_SHARING', 'SIFT_EXPIRE_DAYS',
+  'SIFT_WHATSAPP_ACCESS', 'SIFT_WHATSAPP_SCHEDULES', 'SIFT_CHANNEL'];
 const original = Object.fromEntries(SETTINGS.map((k) => [k, process.env[k]]));
 after(() => {
   for (const k of SETTINGS) original[k] === undefined ? delete process.env[k] : (process.env[k] = original[k]);
@@ -648,7 +649,7 @@ test('WhatsApp event leases recover remaining work and suppress duplicate effect
 
 test('WhatsApp save, paid approval, spend and triage through the chat handler', async (t) => {
   const { acceptWaEvent, runWaJob } = await import('./wa-handler.ts');
-  const { findCard } = await import('./wa-storage.ts');
+  const { findCard, recordCard } = await import('./wa-storage.ts');
   const instance = '700001',
     chat = '123456789@c.us';
   const [r] = await sql`insert into users(wa_chat_id,wa_instance,transcribe) values(${chat},${instance},'ask') returning id`;
@@ -659,7 +660,7 @@ test('WhatsApp save, paid approval, spend and triage through the chat handler', 
     GREEN_API_MEDIA_URL: 'https://test.media.greenapi.com',
     GREEN_API_INSTANCE: instance,
     GREEN_API_TOKEN: 'fixture',
-    GREEN_API_WEBHOOK_TOKEN: 'fixture',
+    GREEN_API_WEBHOOK_TOKEN: 'fixture-'.repeat(4),
     SIFT_AI: 'anthropic',
     ANTHROPIC_API_KEY: 'fixture',
     SIFT_SPEECH_AI: 'openai',
@@ -809,6 +810,39 @@ test('WhatsApp save, paid approval, spend and triage through the chat handler', 
   assert.equal(audioUploads, 1);
   await receive('image', '');
   assert.match(sent.at(-1)?.body?.message, /Could not read that image/);
+  // A reply to something that is not an item card is an ordinary message, run once behind its checkpoint.
+  const plain = sent.length;
+  await receive('text', '/next', 'not-a-card');
+  assert.match(sent.at(-1)?.body.message, /Nothing left in New/);
+  const quoted = crypto.randomUUID();
+  await receive('text', 'Which video did I save?', sent.at(-1)!.id, quoted);
+  assert.match(sent.at(-1)?.body.message, /Your saved video covers this/);
+  assert.equal(sent.length, plain + 2);
+  assert.ok(Number((await sql`select count(*) as n from wa_effects where instance=${instance} and event_id=${quoted} and finished`)[0].n) >= 1);
+  // A thumbs-up with a skin tone is still a thumbs-up.
+  await receive('reaction', '⏰', card);
+  assert.ok((await row(item.id)).snooze_until);
+  await receive('reaction', '👍🏽', card);
+  assert.equal((await row(item.id)).snooze_until, null);
+  // A note on a deleted item is answered, and a repeated delivery of it stays silent.
+  const gone = await I.createItem(uid, { url: 'https://t.invalid/gone' });
+  await recordCard(c, 'gone-card', { kind: 'item', id: gone, actions: ['keep', 'later', 'done'] });
+  await I.deleteItem(uid, gone);
+  const late = { kind: 'text' as const, text: 'A late note', id: crypto.randomUUID(), chat, target: 'gone-card' };
+  await receive(late.kind, late.text, late.target, late.id);
+  assert.match(sent.at(-1)?.body.message, /no longer in SiftLater/);
+  const said = sent.length;
+  await sql`update wa_seen set payload=${JSON.stringify(late)}::jsonb, lease_until=null where instance=${instance} and event_id=${late.id}`;
+  assert.equal(await runWaJob(instance, late.id), true);
+  assert.equal(sent.length, said);
+  // An event that was started five times and never finished is dropped with a notice, and does no work.
+  const stuck = crypto.randomUUID(), never = link.replace(/1$/, '9');
+  assert.equal(await acceptWaEvent(instance, { kind: 'text', text: never, id: stuck, chat }), true);
+  await sql`update wa_seen set attempts=5 where instance=${instance} and event_id=${stuck}`;
+  assert.equal(await runWaJob(instance, stuck), true);
+  assert.match(sent.at(-1)?.body.message, /Processing was interrupted/);
+  assert.ok(!(await I.findByUrl(uid, never)));
+  assert.equal((await sql`select payload from wa_seen where instance=${instance} and event_id=${stuck}`)[0].payload, null);
   // A different link in auto mode pays once; failure to deliver its card leaves it ready.
   await sql`update users set transcribe='auto' where id=${uid}`;
   failSend = true;
@@ -816,6 +850,11 @@ test('WhatsApp save, paid approval, spend and triage through the chat handler', 
   await receive('text', second);
   assert.equal((await I.findByUrl(uid, second))?.status, 'ready');
   assert.equal(await charges(), 2);
+  // The chat itself can leave, and is then a stranger again.
+  await receive('text', '/disconnect', card);
+  assert.match(sent.at(-1)?.body.message, /^Disconnected/);
+  assert.equal((await row(item.id)).note, 'My Mixed Case note');
+  assert.equal(await acceptWaEvent(instance, { kind: 'text', text: 'hello', id: crypto.randomUUID(), chat }), false);
 });
 
 test('Telegram captions, card notes, commands and failed-item retries still answer in the initiating chat', async t => {
@@ -865,7 +904,7 @@ test('WhatsApp sends one welcome after the current recipient connects', async (t
   const { getUser } = await import('./users.ts');
   const instance = '1234';
   for (const [key, value] of Object.entries({ GREEN_API_URL: 'https://test.greenapi.com', GREEN_API_INSTANCE: instance,
-    GREEN_API_TOKEN: 'test', GREEN_API_WEBHOOK_TOKEN: 'test', WHATSAPP_NUMBER: '14155550100' })) {
+    GREEN_API_TOKEN: 'test', GREEN_API_WEBHOOK_TOKEN: 'test-'.repeat(6), WHATSAPP_NUMBER: '14155550100' })) {
     const before = process.env[key];
     process.env[key] = value;
     t.after(() => { if (before === undefined) delete process.env[key]; else process.env[key] = before; });
@@ -877,14 +916,14 @@ test('WhatsApp sends one welcome after the current recipient connects', async (t
     if (url.pathname === '/sql' && url.hostname.endsWith('.neon.tech')) return realFetch(input, init);
     const body = JSON.parse(String(init?.body));
     if (url.href === 'https://test.greenapi.com/waInstance1234/sendMessage/test') {
-      assert.equal(body.message, 'You’re connected to SiftLater! Send your first link here.');
+      assert.equal(body.message, 'You’re connected to SiftLater! Send your first link here.\n\nConnected by mistake? Send /disconnect.');
       sent.push(body.chatId);
       return Response.json({ idMessage: 'welcome' });
     }
     assert.equal(url.href, 'https://test.greenapi.com/waInstance1234/sendInteractiveButtonsReply/test');
     assert.deepEqual(body.buttons, [{ buttonId: 'connect', buttonText: 'Connect' }]);
     assert.match(body.body, /^Connect WhatsApp to SiftLater\?/);
-    assert.match(body.body, /Tap Connect to link this chat to pilot@example/);
+    assert.match(body.body, /Tap Connect to link this chat to (pilot|other)@example/);
     assert.match(body.body, /This request expires in 10 minutes\./);
     sent.push(body.chatId);
     return Response.json({ idMessage: 'request-' + sent.length });
@@ -898,7 +937,6 @@ test('WhatsApp sends one welcome after the current recipient connects', async (t
   const submit = () => requestWaConnection(user, '+1 415 555 0101');
   assert.deepEqual((await Promise.all([submit(), submit()])).sort(), ['sent', 'wait']);
   assert.equal((await getUser(user.id))?.wa_chat_id, null);
-  assert.equal(await requestWaConnection(other, '+14155550101'), 'unavailable');
   await sql`update users set wa_request_at=now()-interval '2 minutes' where id=${user.id}`;
   assert.equal(await requestWaConnection(user, '+14155550102'), 'sent');
   assert.deepEqual(sent, [one.chat, two.chat]);
@@ -918,6 +956,60 @@ test('WhatsApp sends one welcome after the current recipient connects', async (t
   await runWaJob(instance, secondTap.id);
   assert.deepEqual(sent, [one.chat, two.chat, two.chat]);
   assert.equal(await acceptChallenge(two, 'request-2'), false);
+});
+
+test('one account cannot hold a WhatsApp number against another, look numbers up, or message without limit', async (t) => {
+  const { requestWaConnection, acceptChallenge, disconnectWhatsApp, DAILY_REQUESTS } = await import('./wa-storage.ts');
+  const { getUser, whatsAppUser } = await import('./users.ts');
+  const instance = '1235', number = '14155550111', chat = number + '@c.us';
+  for (const [key, value] of Object.entries({ GREEN_API_URL: 'https://test.greenapi.com', GREEN_API_INSTANCE: instance,
+    GREEN_API_TOKEN: 'test', GREEN_API_WEBHOOK_TOKEN: 'test-'.repeat(6), WHATSAPP_NUMBER: '14155550100' })) {
+    const before = process.env[key];
+    process.env[key] = value;
+    t.after(() => { if (before === undefined) delete process.env[key]; else process.env[key] = before; });
+  }
+  const realFetch = globalThis.fetch;
+  const sent: { to: string; text: string }[] = [];
+  t.mock.method(globalThis, 'fetch', async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input.toString());
+    if (url.pathname === '/sql' && url.hostname.endsWith('.neon.tech')) return realFetch(input, init);
+    const body = JSON.parse(String(init?.body));
+    sent.push({ to: body.chatId, text: body.body ?? body.message });
+    return Response.json({ idMessage: 'm' + sent.length });
+  });
+  const [a, b] = await sql`insert into users(email) values('taker@example.test'),('owner@example.test') returning id`;
+  const taker = (await getUser(Number(a.id)))!, owner = (await getUser(Number(b.id)))!;
+  const again = (id: number) => sql`update users set wa_request_at=now()-interval '2 minutes' where id=${id}`;
+  // The taker asks first and keeps asking. The number's owner still gets a prompt of their own, and it stays good.
+  assert.equal(await requestWaConnection(taker, '+' + number), 'sent'); // m1
+  assert.equal(await requestWaConnection(owner, '+' + number), 'sent'); // m2
+  await again(taker.id);
+  assert.equal(await requestWaConnection(taker, '+' + number), 'sent'); // m3
+  assert.match(sent[1].text, /link this chat to owner@example/);
+  assert.equal(await acceptChallenge({ uid: taker.id, instance, chat }, 'm2'), false, 'a prompt links only its own account');
+  assert.equal(await acceptChallenge({ uid: owner.id, instance, chat }, 'm2'), true);
+  assert.equal((await whatsAppUser(instance, chat))?.id, owner.id);
+  assert.equal(await acceptChallenge({ uid: taker.id, instance, chat }, 'm3'), false);
+  // A taken number answers like any other; its chat is told, and no Connect prompt goes out.
+  await again(taker.id);
+  assert.equal(await requestWaConnection(taker, '+' + number), 'sent');
+  assert.equal(sent.length, 4);
+  assert.match(sent[3].text, /^Someone asked to connect this number/);
+  assert.equal((await whatsAppUser(instance, chat))?.id, owner.id);
+  // The daily limit counts per account, so one account at its limit cannot stop another.
+  await sql`update users set wa_request_count=${DAILY_REQUESTS} where id=${taker.id}`;
+  await again(taker.id);
+  assert.equal(await requestWaConnection(taker, '+14155550112'), 'limit');
+  assert.equal(sent.length, 4);
+  await sql`update users set wa_request_day=current_date-1 where id=${taker.id}`;
+  assert.equal(await requestWaConnection(taker, '+14155550112'), 'sent');
+  assert.equal(Number((await sql`select wa_request_count as n from users where id=${taker.id}`)[0].n), 1);
+  // Disconnecting frees the number, and only for the account that holds it.
+  assert.equal(await disconnectWhatsApp(taker.id), false);
+  assert.equal(await disconnectWhatsApp(owner.id, 'someone-else@c.us'), false);
+  assert.equal((await whatsAppUser(instance, chat))?.id, owner.id);
+  assert.equal(await disconnectWhatsApp(owner.id, chat), true);
+  assert.equal(await whatsAppUser(instance, chat), null);
 });
 
 test('scheduled WhatsApp warnings advance only named, still-waiting items on matching delivery', async () => {
@@ -962,7 +1054,7 @@ test('a shared WhatsApp queue pauses on disconnect, alerts once and records pick
   const { queueSchedule, runScheduleQueue, scheduleWebhook } = await import('./wa-schedule.ts');
   const instance='44002';
   const settings = { GREEN_API_URL:'https://44002.api.greenapi.com', GREEN_API_INSTANCE:instance,
-    GREEN_API_TOKEN:'test-only', GREEN_API_WEBHOOK_TOKEN:'test-only', SIFT_WHATSAPP_SCHEDULES:'on',
+    GREEN_API_TOKEN:'test-only', GREEN_API_WEBHOOK_TOKEN:'test-only-'.repeat(3), SIFT_WHATSAPP_SCHEDULES:'on',
     TELEGRAM_BOT_TOKEN:'345678:'+'x'.repeat(32) };
   for (const [key,value] of Object.entries(settings)) {
     const old=process.env[key]; process.env[key]=value;

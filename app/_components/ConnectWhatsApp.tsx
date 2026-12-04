@@ -6,8 +6,9 @@ import { connectWhatsApp } from '@/app/actions.ts';
 
 const feedback: Record<string, string> = {
   invalid: 'Enter your own number with its country code, for example +1 415 555 0123.',
-  sent: 'Open WhatsApp and tap Connect in the message from SiftLater. It expires in 10 minutes.',
+  sent: 'Open WhatsApp and look for the message from SiftLater. Tap Connect in it within 10 minutes.',
   wait: 'Please wait a minute before sending another request.',
+  limit: 'You’ve reached today’s limit for connection requests. Try again tomorrow.',
   unavailable: 'We couldn’t send a request to that number. Check the number and try again in a minute.',
   failed: 'We couldn’t confirm the request was sent. Check WhatsApp, then try again in a minute if needed.',
 };

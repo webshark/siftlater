@@ -105,6 +105,12 @@ Security and privacy:
   The one tap that counts from an unlinked chat is Connect: a user's link code never links a chat by itself,
   because a link can be passed on. The bot first asks, naming the account, and links on that chat's
   own tap (`startLink`, `confirmLink` in `lib/bot.ts`). Only the self-hosted owner's `TELEGRAM_LINK_CODE` links at once.
+- A WhatsApp chat is linked only by its own tap on a Connect prompt that names the account (`requestWaConnection`,
+  `acceptChallenge` in `lib/wa-storage.ts`). Each account holds its own request for a number, so one account can
+  never block or replace another's, and an account can send only a few requests a day (`DAILY_REQUESTS`): every
+  request makes the bot message a number that may belong to a stranger. The answer to a request never says
+  whether a number is already linked. Either side can undo a link: the account on the Settings page, the chat
+  with `/disconnect`.
 - Any text that came from outside (page content, model output, titles, topics, error messages) goes into
   Telegram HTML through `safe()` (`esc` plus `noLinks`), so it can never become a clickable link.
 - Fetch user-supplied URLs only through `safeGet` / `follow` in `lib/extract.ts`, which refuse private

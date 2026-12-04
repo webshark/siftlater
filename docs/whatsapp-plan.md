@@ -123,11 +123,12 @@ What `handleWhatsApp` reads from `messageData`, by `typeMessage` (field names fr
 ### Linking
 
 1. On a phone or computer, the user enters their WhatsApp number with its country code in Settings or the inbox and chooses **Send WhatsApp message**.
-2. The bot sends one message naming the account, with a **Connect** button. It records the provider message ID in `wa_challenges`. A new request supersedes the previous request. The account can send one request per minute.
+2. The bot sends one message naming the account, with a **Connect** button. It records the provider message ID in `wa_challenges`. A new request supersedes that account's previous request and leaves other accounts' requests alone. The account can send one request per minute and five per day. A number that is already linked gets a notice in place of the prompt, and the site answers the same either way.
 3. A tap on **Connect** on that message, from the same chat, within ten minutes, links it and uses up the code. A
    chat belongs to one user at a time, as on Telegram. The owner's `WHATSAPP_LINK_CODE` works only while
    the owner has no WhatsApp chat linked.
 4. After a successful tap, the bot confirms the connection in the same chat and invites the user to send their first link.
+5. **Disconnect** on the Settings page, or `/disconnect` sent in the chat, unlinks it. The chat's way out matters most: someone who tapped Connect on another person's request cannot sign in to that account.
 
 An unlinked chat that sends anything else gets no reply. An older question is ignored; the user starts a new request from Settings or the inbox.
 
@@ -135,7 +136,7 @@ An unlinked chat that sends anything else gets no reply. An older question is ig
 
 - `users` holds a unique WhatsApp chat ID and a separate one-time link code for each hosted user. Validate the current code, account and same-chat challenge when confirming. An active account may have both channels linked.
 - `wa_sent` records the instance, chat and provider message ID, recipient user, message kind, allowed actions, and item or items involved. Carry the known user ID from the send operation. A lookup for a card action must match the current active user and linked chat. Only a pending link challenge is looked up before the chat belongs to a user. Keep old item cards actionable while their item and ownership still exist.
-- `wa_seen` tracks each inbound message by instance and event ID with processing state. Use a recoverable claim and retain only the input needed to complete pending work. A duplicate completed event can return success immediately. If accepting work fails, return a retryable response. Recover interrupted claims through a retry runner. For multi-link saves, track each link’s progress. Reconcile uncertain sends or paid calls before repeating them.
+- `wa_seen` tracks each inbound message by instance and event ID with processing state. Use a recoverable claim and retain only the input needed to complete pending work. A duplicate completed event can return success immediately. If accepting work fails, return a retryable response. Recover interrupted claims through a retry runner, which works through the waiting events and drops one that was started five times without finishing. For multi-link saves, track each link’s progress. Reconcile uncertain sends or paid calls before repeating them.
 - A scheduled message may have several status updates for the same provider ID. Track their transitions separately from inbound message deduplication. Match the receipt to the pending send and apply the user-scoped bookkeeping once. Test a receipt arriving before its send record is persisted.
 - Exercise new queries with two users, the restricted application role and the project's additive migration order. Use the existing cache invalidation path for writes visible on the item page.
 

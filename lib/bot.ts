@@ -215,7 +215,9 @@ export async function handleMessage(user: User, msg: any): Promise<void> {
   const photo = msg.photo?.at(-1)?.file_id;
   const doc = msg.document?.mime_type?.startsWith('image/') ? msg.document : null;
   return handleChatMessage(user, msg.chat.id, {
-    text, ...linksOf(msg), imageNote: text, about: isOwnCard(msg.reply_to_message) ? itemOfMessage(msg.reply_to_message) : null,
+    text, ...linksOf(msg), imageNote: text,
+    // A file that is not a picture is not a note on the card it replies to, whatever its caption says.
+    about: isOwnCard(msg.reply_to_message) && !(msg.document && !doc) ? itemOfMessage(msg.reply_to_message) : null,
     image: photo || doc ? () => downloadFile(photo ?? doc.file_id, doc?.mime_type) : undefined,
   });
 }
@@ -231,7 +233,7 @@ export async function handleChatMessage(user: User, chatId: Chat, input: ChatMes
   let ackId: number | undefined; // the sifting note, if one was sent, so an error replaces it too
   try {
     if (text === '/start' || text.startsWith('/start ') || text === '/help') {
-      await send(chatId, `You are connected.\n\n${esc(HELP)}${typeof chatId === 'number' ? '' : '\nTap Favorite, Later or Done on a card. /listen reads the top five.'}`, [[{ text: 'Open SiftLater', url: siteUrl() }]]);
+      await send(chatId, `You are connected.\n\n${esc(HELP)}${typeof chatId === 'number' ? '' : '\nTap Favorite, Later or Done on a card. /listen reads the top five. /disconnect unlinks this chat.'}`, [[{ text: 'Open SiftLater', url: siteUrl() }]]);
       return;
     }
     if (text === '/listen' && typeof chatId !== 'number') {
@@ -256,7 +258,12 @@ export async function handleChatMessage(user: User, chatId: Chat, input: ChatMes
         ? { instance: chatId.instance, chat: chatId.chat, key: 'note:' + chatId.incoming } : undefined;
       const noted = await addNote(uid, about, text, receipt);
       const open: Keyboard = [[{ text: 'Open in SiftLater', url: `${siteUrl()}/item/${about}` }]];
-      if (!noted && receipt) return;
+      if (!noted && receipt) {
+        // Nothing comes back for a repeated delivery as well as for a missing item. Only the second gets an answer, once.
+        if (typeof chatId !== 'number' && !(await getItem(uid, about)))
+          await waEffect(chatId, 'note gone', () => send(chatId, 'That item is no longer in SiftLater.'));
+        return;
+      }
       if (!noted) await send(chatId, 'That item is no longer in SiftLater.');
       else if (!noted.added) await send(chatId, `The note on "${safe(noted.title ?? 'Untitled')}" is full (2,000 characters). Edit it in SiftLater to make room.`, open);
       else await send(chatId, `Note added to: ${safe(noted.title ?? 'Untitled')}`, open);

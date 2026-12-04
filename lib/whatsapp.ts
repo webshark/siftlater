@@ -55,7 +55,15 @@ export async function waAudio(chat: string, mp3: Uint8Array) {
   await green('sendFileByUpload', form);
 }
 
+// What can sit next to a dot inside a host name, counting the accents and invisible joiners that can hide
+// one, and the characters that pass for a dot.
+const HOST = String.raw`\p{L}\p{N}\p{M}\p{Cf}_\-`;
+const DOT = String.raw`.\u3002\uff0e\uff61\u2024\ufe52`;
+const hostRun = new RegExp(`[${HOST}${DOT}]+`, 'gu');
+const innerDot = new RegExp(`(?<=[${HOST}])[${DOT}](?=[${HOST}])`, 'gu');
+
 // WhatsApp auto-links bare hosts, even in titles. Only separately supplied application URLs stay clickable.
+// A number with one decimal point ("3.5") cannot be a host, so it is left readable.
 export function waText(html: string) {
   return html
     .replace(/<[^>]+>/g, '')
@@ -63,7 +71,7 @@ export function waText(html: string) {
     .replaceAll('&gt;', '>')
     .replaceAll('&amp;', '&')
     .replace(/(?:[a-z][\w+.-]*:\/\/|www\.)\S+/gi, '[link]')
-    .replace(/([\p{L}\p{N}-])[.\u3002\uff0e\uff61](?=[\p{L}\p{N}-])/gu, '$1[.]');
+    .replace(hostRun, (run) => (/^\d+\.\d+\.?$/.test(run) ? run : run.replace(innerDot, '[.]')));
 }
 
 export function trustedUrl(candidate: string, site: string) {

@@ -82,14 +82,15 @@ export async function enqueueWa(instance: string, uid: number, event: WaEvent) {
     on conflict(instance,event_id) do nothing`;
 }
 
+// Fewest starts first, then oldest: an event that keeps failing waits behind the ones that have not had their turn.
 export async function claimWa(instance: string, event?: string) {
   const lease = randomUUID();
   const [r] = await sql`with job as (select event_id from wa_seen where instance=${instance} and payload is not null
     and (lease_until is null or lease_until<now()) and (${event ?? null}::text is null or event_id=${event ?? null})
-    order by received_at limit 1 for update skip locked)
-    update wa_seen w set lease_id=${lease},lease_until=now()+interval '6 minutes' from job
-    where w.instance=${instance} and w.event_id=job.event_id returning user_id,payload,received_at`;
-  return r ? { uid: Number(r.user_id), event: r.payload as WaEvent, lease, received: new Date(r.received_at) } : null;
+    order by attempts,received_at limit 1 for update skip locked)
+    update wa_seen w set lease_id=${lease},lease_until=now()+interval '6 minutes',attempts=w.attempts+1 from job
+    where w.instance=${instance} and w.event_id=job.event_id returning user_id,payload,received_at,attempts`;
+  return r ? { uid: Number(r.user_id), event: r.payload as WaEvent, lease, received: new Date(r.received_at), attempts: Number(r.attempts) } : null;
 }
 
 export async function finishWa(instance: string, event: string, lease: string) {

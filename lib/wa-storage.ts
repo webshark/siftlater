@@ -65,14 +65,15 @@ export async function startChallenge(c: WAChat, code: string) {
   const nonce = randomUUID();
   await sql`insert into wa_challenges(instance,chat,user_id,code_hash,nonce,expires_at)
     values(${c.instance},${c.chat},${c.uid},${hash(code)},${nonce},now()+interval '10 minutes')
-    on conflict(instance,chat) do update set user_id=excluded.user_id,code_hash=excluded.code_hash,nonce=excluded.nonce,
+    on conflict(instance,chat,user_id) do update set code_hash=excluded.code_hash,nonce=excluded.nonce,
     expires_at=excluded.expires_at,message_id=null,requested_at=null`;
   return nonce;
 }
 
 export function internationalNumber(input: unknown) {
   if (typeof input !== 'string' || input.length > 40) return null;
-  const digits = input.trim().replace(/[ ()-]/g, '').match(/^(?:\+|00)([1-9]\d{6,14})$/);
+  // "+44 (0)20 ..." is how some countries print a number: the bracketed zero is not dialled from abroad.
+  const digits = input.trim().replace('(0)', '').replace(/[ ()-]/g, '').match(/^(?:\+|00)([1-9]\d{6,14})$/);
   return digits?.[1] ?? null;
 }
 
@@ -85,6 +86,9 @@ export async function sendConnectPrompt(c: WAChat, nonce: string, email: string 
   return bindPrompt(c, nonce, message);
 }
 
+// Every request makes the shared number message someone who may never have heard of SiftLater.
+export const DAILY_REQUESTS = 5;
+
 export async function requestWaConnection(user: User, input: unknown) {
   const number = internationalNumber(input);
   if (!number || number === whatsAppNumber()) return 'invalid';
@@ -93,24 +97,47 @@ export async function requestWaConnection(user: User, input: unknown) {
   if (!setup || !code) return 'unavailable';
   const c = { uid: user.id, instance: setup.instance, chat: number + '@c.us' };
   const nonce = randomUUID();
-  // Serialize requests per account. A correction invalidates the earlier prompt, even if
-  // its recipient taps later. A new request cannot replace someone else's active prompt.
+  // Serialize requests per account: one a minute, DAILY_REQUESTS a day. A correction invalidates the
+  // earlier prompt, even if its recipient taps later. Each account holds its own request for a number,
+  // so nobody can keep a number's owner from connecting it.
   const [r] = await sql`with requester as (
-    update users set wa_request_at=now() where id=${user.id} and status='active' and wa_chat_id is null
+    update users set wa_request_at=now(), wa_request_day=current_date,
+      wa_request_count=case when wa_request_day=current_date then wa_request_count+1 else 1 end
+    where id=${user.id} and status='active' and wa_chat_id is null
       and (wa_request_at is null or wa_request_at <= now()-interval '1 minute')
+      and (wa_request_day is distinct from current_date or wa_request_count < ${DAILY_REQUESTS})
       and (id=${OWNER_ID} or wa_link_code=${code})
     returning id,wa_request_at
+  ), swept as (
+    delete from wa_challenges q using requester where (q.expires_at<=now() or q.user_id=requester.id)
+      and not (q.user_id=requester.id and q.instance=${c.instance} and q.chat=${c.chat})
   ), reserved as (
     insert into wa_challenges(instance,chat,user_id,code_hash,nonce,expires_at,requested_at)
     select ${c.instance},${c.chat},id,${hash(code)},${nonce},now()+interval '10 minutes',wa_request_at
     from requester where not exists(select 1 from users where wa_chat_id=${c.chat})
-    on conflict(instance,chat) do update set user_id=excluded.user_id,code_hash=excluded.code_hash,
+    on conflict(instance,chat,user_id) do update set code_hash=excluded.code_hash,
       nonce=excluded.nonce,expires_at=excluded.expires_at,requested_at=excluded.requested_at,message_id=null
-    where wa_challenges.expires_at<=now() or wa_challenges.user_id=excluded.user_id returning user_id
-  ) select exists(select from requester) as attempted, exists(select from reserved) as reserved`;
-  if (!r.attempted) return 'wait';
-  if (!r.reserved) return 'unavailable';
+    returning user_id
+  ) select exists(select from requester) as attempted, exists(select from reserved) as reserved,
+      coalesce((select wa_request_day=current_date and wa_request_count>=${DAILY_REQUESTS} from users where id=${user.id}), false) as capped,
+      exists(select from users where wa_chat_id=${c.chat} and wa_instance=${c.instance} and status='active') as taken`;
+  if (!r.attempted) return r.capped ? 'limit' : 'wait';
+  if (!r.reserved) {
+    // The number already belongs to an account. The answer is the same as for any other number, so this
+    // form cannot be used to look numbers up; the chat that holds it is told instead.
+    if (r.taken)
+      await waSend(c.chat, 'Someone asked to connect this number to another SiftLater account. Nothing changed. To move this chat, send /disconnect here first.').catch(() => {});
+    return 'sent';
+  }
   return await sendConnectPrompt(c, nonce, user.email) ? 'sent' : 'unavailable';
+}
+
+/** Unlinks a user's WhatsApp chat; with `chat`, only when that is the chat linked. Saved items stay. */
+export async function disconnectWhatsApp(uid: number, chat?: string) {
+  // Queued sends, cards and waiting events each check the linked chat again before acting, so they lapse.
+  const rows = await sql`update users set wa_chat_id=null, wa_instance=null where id=${uid} and wa_chat_id is not null
+    and (${chat ?? null}::text is null or wa_chat_id=${chat ?? null}) returning id`;
+  return rows.length > 0;
 }
 
 export async function bindPrompt(c: WAChat, nonce: string, message: string) {
@@ -135,7 +162,8 @@ export async function acceptChallenge(c: WAChat, message: string) {
       and (q.requested_at is null or q.requested_at=u.wa_request_at)
       and q.code_hash=encode(sha256(convert_to(case when u.id=${OWNER_ID} then ${isLinkCode(ownerCode) ? ownerCode : null} else u.wa_link_code end,'UTF8')),'hex')
       and not exists(select 1 from users where wa_chat_id=${c.chat}) returning u.id)
-      delete from wa_challenges q using linked where q.user_id=linked.id returning q.user_id`;
+      delete from wa_challenges q using linked where q.user_id=linked.id or (q.instance=${c.instance} and q.chat=${c.chat})
+      returning q.user_id`;
     return rows.length > 0;
   } catch (e) {
     if ((e as { code?: string }).code === '23505') return false;

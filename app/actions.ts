@@ -9,7 +9,7 @@ import { requireUser } from '@/lib/session.ts';
 import { endSessions, getUser, parsePrefs, setPrefs } from '@/lib/users.ts';
 import { forgetAttempts, LOCK_MINUTES, recordAttempt, tooManyAttempts } from '@/lib/attempts.ts';
 import * as items from '@/lib/items.ts';
-import { requestWaConnection } from '@/lib/wa-storage.ts';
+import { disconnectWhatsApp as unlinkWhatsApp, requestWaConnection } from '@/lib/wa-storage.ts';
 import { notificationChat } from '@/lib/chat.ts';
 import { processItem } from '@/lib/process.ts';
 import { forUser } from '@/lib/usage.ts';
@@ -36,6 +36,13 @@ export async function connectWhatsApp(_prev: string, form: FormData) {
   } catch {
     return 'failed';
   }
+}
+
+/** Unlinks the signed-in user's own WhatsApp chat. What was saved stays. */
+export async function disconnectWhatsApp() {
+  const user = await requireUser();
+  await unlinkWhatsApp(user.id);
+  revalidatePath('/settings');
 }
 
 export async function login(_prev: { error?: string } | undefined, form: FormData) {

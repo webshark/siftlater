@@ -15,7 +15,7 @@ import {
   speechSetup,
   transcribeMode,
   transcriptProvider,
-  placesKey, whatsAppSetup, whatsAppOwnerOnly, whatsAppSchedules, tmdbToken, scholarKey, watchRegion,
+  placesKey, whatsAppSetup, whatsAppOwnerOnly, whatsAppSchedules, whatsAppSecretShort, tmdbToken, scholarKey, watchRegion,
 } from '@/lib/config.ts';
 import { ChatConnection, chatLinked } from '@/app/_components/ChatConnection.tsx';
 import { missingKeys } from '@/lib/models.ts';
@@ -76,7 +76,7 @@ export default async function SettingsPage() {
     {
       group: 'Services',
       items: [
-        ['WhatsApp', wa ? `Text and buttons configured. Audio upload ${wa.media ? 'configured' : 'unavailable'}.` : 'Off', 'GREEN_API_URL, GREEN_API_INSTANCE, GREEN_API_TOKEN, GREEN_API_WEBHOOK_TOKEN, GREEN_API_MEDIA_URL'],
+        ['WhatsApp', wa ? `Text and buttons configured. Audio upload ${wa.media ? 'configured' : 'unavailable'}.` : whatsAppSecretShort() ? 'Off: GREEN_API_WEBHOOK_TOKEN needs 24 or more characters' : 'Off', 'GREEN_API_URL, GREEN_API_INSTANCE, GREEN_API_TOKEN, GREEN_API_WEBHOOK_TOKEN, GREEN_API_MEDIA_URL'],
         ...(wa ? [['WhatsApp schedules', whatsAppSchedules() ? 'Enabled' : 'Paused', 'SIFT_CHANNEL, SIFT_WHATSAPP_SCHEDULES'],
           ['WhatsApp connections', whatsAppOwnerOnly() ? 'Owner only' : 'Active accounts', 'SIFT_WHATSAPP_ACCESS']] as [string,string,string][] : []),
         ['AI model', `${PROVIDER_NAME[aiProvider()]}, ${aiModel()}${missing.length ? `. Missing: ${missing.join(', ')}` : ''}`, 'SIFT_AI, SIFT_MODEL'],

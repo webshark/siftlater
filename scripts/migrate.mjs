@@ -172,6 +172,14 @@ const statements = [
     alerted boolean not null default false)`,
   // Facts about the thing an item is (a repository's stars and license, for example), see lib/extras.ts.
   `alter table items add column if not exists extras jsonb not null default '[]'`,
+  // One pending WhatsApp connection request per account and number, so one account cannot hold a number
+  // against another. The older key (one request per number) is dropped in the second step.
+  `create unique index if not exists wa_challenges_user_idx on wa_challenges(instance, chat, user_id)`,
+  // How many connection requests an account made on its latest day of asking, for the daily limit.
+  `alter table users add column if not exists wa_request_day date`,
+  `alter table users add column if not exists wa_request_count int not null default 0`,
+  // How many times an inbound WhatsApp event was started. One that never finishes is given up on.
+  `alter table wa_seen add column if not exists attempts int not null default 0`,
 ];
 
 // Second step, once the code that knows about users is live (it would break older code still running):
@@ -197,6 +205,8 @@ const finish = [
      end if;
    end $$`,
   `drop index if exists settings_user_key_idx`,
+  // Code from before wa_challenges_user_idx still writes through this key, so it goes last.
+  `alter table wa_challenges drop constraint if exists wa_challenges_pkey`,
 ];
 
 // `npm run db:migrate -- --before-deploy` runs only the first step: use it when upgrading a live SiftLater,

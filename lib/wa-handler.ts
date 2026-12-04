@@ -10,6 +10,7 @@ import { laterDate, timeZone, type LaterChoice } from './when.ts';
 import { whatsAppUser, type User } from './users.ts';
 import {
   acceptChallenge,
+  disconnectWhatsApp,
   sendConnectPrompt,
   cardForTap,
   challengeUser,
@@ -34,6 +35,9 @@ const shortcuts = new Map<string, string>([
   ['❌', 'drop'],
 ]);
 const decisions = new Set(['keep', 'done', 'later', 'drop', 'tomorrow', 'saturday', 'week']);
+// An event is started once by the webhook and then by the retry schedule. One that still has not finished
+// after this many starts is dropped, so it can neither hold up the queue nor keep repeating its work.
+const MAX_ATTEMPTS = 5;
 const hint = 'Tap Favorite, Later or Done on the card you want to change. For other actions, open the item link or reply directly to its card.';
 
 export async function acceptWaEvent(instance: string, e: WaEvent) {
@@ -52,7 +56,7 @@ export async function acceptWaEvent(instance: string, e: WaEvent) {
 async function link(c: WAChat, e: WaEvent) {
   if (e.kind === 'button' && e.text === 'connect' && e.target) {
     if (await acceptChallenge(c, e.target)) {
-      await send(c, 'You’re connected to SiftLater! Send your first link here.');
+      await send(c, 'You’re connected to SiftLater! Send your first link here.\n\nConnected by mistake? Send /disconnect.');
     }
   } else if (e.kind === 'text' && !e.target) {
     const code = waPairingCode(e.text);
@@ -70,7 +74,7 @@ async function dispatch(user: User, c: WAChat, e: WaEvent, received: Date) {
   if (e.kind === 'button' && !selected) return;
   const command = e.text.trim().toLowerCase();
   const action =
-    e.kind === 'button' ? selected : e.kind === 'reaction' ? shortcuts.get(e.text.replaceAll('\uFE0F', '')) : command === 'favorite' ? 'keep' : command;
+    e.kind === 'button' ? selected : e.kind === 'reaction' ? shortcuts.get(e.text.replace(/[\uFE0F\u{1F3FB}-\u{1F3FF}]/gu, '')) : command === 'favorite' ? 'keep' : command;
   if (e.kind === 'reaction' && (!card || !action || card.kind !== 'item')) return;
   if (card?.kind === 'audio' && e.kind === 'button' && selected === 'audio') {
     if (transcribeMode(user) !== 'off' && (await claimAudio(c.uid, card.id, card.revision)))
@@ -127,15 +131,33 @@ export async function runWaJob(instance: string, event?: string) {
   if (instance !== whatsAppSetup()?.instance) return false;
   const job = await claimWa(instance, event);
   if (!job) return false;
-  const e = job.event;
+  let e = job.event;
   const c = { uid: job.uid, instance, chat: e.chat, incoming: e.id };
   const user = await whatsAppUser(instance, e.chat);
+  if (job.attempts > MAX_ATTEMPTS) {
+    if (user?.id === job.uid && !e.linking)
+      await waEffect(c, 'gave up', () => waSend(c.chat, 'Processing was interrupted. Check the item in SiftLater before trying again.').then(() => {}))
+        .catch(() => {});
+    await finishWa(instance, e.id, job.lease);
+    return true;
+  }
   await forUser(job.uid, async () => {
     if (e.linking) {
       if (!user) await waEffect(c, 'link', () => link(c, e));
       return;
     }
     if (!user || user.id !== job.uid) return;
+    // A reply to anything but an item card (the digest, an answer, your own message) is an ordinary
+    // message, and takes the checkpointed path below: a question answered twice would be paid for twice.
+    if (e.kind === 'text' && e.target && (await findCard(c, e.target))?.kind !== 'item') e = { ...e, target: undefined };
+    if (e.kind === 'text' && e.text.trim().toLowerCase() === '/disconnect') {
+      // The way out for whoever holds the phone, including someone who tapped Connect on another person's request.
+      await waEffect(c, 'disconnect', async () => {
+        if (await disconnectWhatsApp(c.uid, c.chat))
+          await waSend(c.chat, 'Disconnected. This chat no longer saves to SiftLater. To connect it again, open Settings in SiftLater.');
+      });
+      return;
+    }
     if (e.kind === 'text' && !e.target && waPairingCode(e.text)) {
       await waEffect(c, 'already linked', () => send(c, 'This chat is already connected. Send a link to save it.'));
       return;
@@ -165,4 +187,22 @@ export async function runWaJob(instance: string, event?: string) {
   });
   await finishWa(instance, e.id, job.lease);
   return true;
+}
+
+/** Works through waiting events. A failed one keeps its lease, so the next claim moves past it. */
+export async function drainWa(instance: string, budgetMs: number) {
+  const until = Date.now() + budgetMs;
+  let done = 0,
+    failed = 0;
+  // Three failures usually mean the database or the provider is down, not three bad events.
+  while (Date.now() < until && failed < 3) {
+    try {
+      if (!(await runWaJob(instance))) break;
+      done++;
+    } catch (error) {
+      failed++;
+      console.error('WhatsApp event failed:', error instanceof Error ? error.message.slice(0, 200) : 'unknown error');
+    }
+  }
+  return { done, failed };
 }

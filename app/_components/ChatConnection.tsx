@@ -1,6 +1,7 @@
 import { botUsername, preferredChat, whatsAppNumber, whatsAppSetup } from '@/lib/config.ts';
 import type { User } from '@/lib/users.ts';
 import { canConnectWhatsApp } from '@/lib/wa-storage.ts';
+import { disconnectWhatsApp } from '@/app/actions.ts';
 import { AutoRefresh } from './AutoRefresh.tsx';
 import { ConnectWhatsApp, WhatsAppIcon } from './ConnectWhatsApp.tsx';
 import { FirstLinkGuide } from './FirstLinkGuide.tsx';
@@ -58,6 +59,7 @@ export function ChatConnection({ user, telegramLink, inbox, firstVisit, showGuid
               <span className="prefs-app__icon prefs-app__icon--wa"><WhatsAppIcon /></span>
               <span className="prefs-app__name">WhatsApp</span>
               <span className="prefs-badge"><Icon name="check" size={14} />Connected</span>
+              <form action={disconnectWhatsApp}><button type="submit" className="linklike">Disconnect</button></form>
             </div>
           ) : whatsapp && (
             <details className="prefs-app">
@@ -109,7 +111,11 @@ export function ChatConnection({ user, telegramLink, inbox, firstVisit, showGuid
       ) : (
         <>
           <p className={styles.intro}>{INTRO}</p>
-          {waLinked && <p><strong>WhatsApp</strong> · Connected</p>}
+          {waLinked && (
+            <form action={disconnectWhatsApp}>
+              <p><strong>WhatsApp</strong> · Connected <button type="submit" className="linklike">Disconnect</button></p>
+            </form>
+          )}
           {tgLinked && <p><strong>Telegram</strong> · Connected</p>}
           {linked && showGuideLink && <a href="/">See how to send your first link</a>}
           <div className={`${styles.options} ${both ? styles.choices : ''}`}>
