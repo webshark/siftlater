@@ -1,6 +1,17 @@
 # WhatsApp integration plan
 
-The WhatsApp pilot now has an application webhook, account linking, item cards and chat commands. Green-API is registered to an isolated preview. The original live phone test verified the provider's buttons, replies and reactions. The application pilot linked the owner through a real Connect tap. After correcting the pilot's OpenAI credential, the owner's Facebook Reel reached Ready and Green-API reported its three-button card sent. The deployed preview also generated a summary and an embedding, recovered an expired event lease and ignored a duplicate. Green-API accepted an MP3 upload on the configured media host. The owner tapped Later on the Facebook Reel. The signed-in site removed it from New and showed “Back in New on Sat 5 Dec.” Replaying the provider-recorded tap at the preview webhook preserved its snooze time and single decision receipt. The three-card phone check also passed. The star action put the oldest card’s item in Favorites and removed it from New, Later snoozed the middle item until Saturday, and Done moved the newest item into Viewed. Each provider-recorded tap matched its original card. Replaying all three preserved the item timestamps and one decision per card. The device used for those checks was an iPhone. Android verification is still pending.
+WhatsApp shipped on 4 December 2026 as a second chat next to Telegram, through Green-API. A user connects from
+Settings or the inbox, each item card carries **Favorite**, **Later** and **Done** buttons, and a scheduled
+message counts as sent only once its delivery receipt arrives. In production the webhook is registered and the
+number is authorized.
+
+Before release, a preview with its own test data checked the whole path on an iPhone: linking through a real
+Connect tap; a Facebook Reel saved, summarized and embedded, with its three-button card sent; Favorite, Later and
+Done each applied to the item on its own card, with replayed taps changing nothing; an interrupted event
+recovered and a duplicate ignored; an MP3 upload accepted.
+
+Still to do: the same link → card → Favorite run in production, button taps on Android, and the Business plan
+before other hosted accounts can connect (step 9 below).
 
 ## What this is
 
