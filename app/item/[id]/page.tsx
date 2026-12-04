@@ -59,6 +59,8 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   const checklist = checklistOf(item.extras);
   // Videos, posts and audio from sites with their own player can be played right here.
   const embed = item.status === 'ready' ? embedFor(item.url, new URL(siteUrl()).hostname) : null;
+  const isVideo = item.kind === 'video' || item.kind === 'short' || embed?.shape === 'wide' || embed?.shape === 'tall';
+  const markAsNewLabel = isVideo ? 'Mark as unwatched' : 'Mark as unread';
   const poster = (
     <Thumb item={item} contain={hasImage} working={pending} iconSize={40}>
       {item.source && <span className="pill pill--dark pill--tl pill--lg">{item.source}</span>}
@@ -95,7 +97,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
               <input type="hidden" name="id" value={item.id} />
               <button type="submit" className="btn btn--soft">
                 <Icon name="again" />
-                <span>Mark as new again</span>
+                <span>{markAsNewLabel}</span>
               </button>
             </form>
             {item.summary && <span className="hide-phone"><ListenButton text={spoken} lang={item.lang} /></span>}
@@ -259,7 +261,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
               <input type="hidden" name="id" value={item.id} />
               <button type="submit" className="btn btn--white btn--block">
                 <Icon name="again" />
-                <span>Mark as new again</span>
+                <span>{markAsNewLabel}</span>
               </button>
             </form>
 

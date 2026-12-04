@@ -2214,6 +2214,33 @@ button {
   gap: 12px;
 }
 
+.cook-mode {
+  position: relative;
+}
+
+.cook-mode__tooltip {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline: 0;
+  z-index: 1;
+  visibility: hidden;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: white;
+  font-size: 13px;
+}
+
+.cook-mode[data-tooltip-dismissed='false'] button:focus-visible + .cook-mode__tooltip {
+  visibility: visible;
+}
+
+@media (hover: hover) {
+  .cook-mode[data-tooltip-dismissed='false']:hover .cook-mode__tooltip {
+    visibility: visible;
+  }
+}
+
 .recipe__facts {
   display: flex;
   flex-wrap: wrap;

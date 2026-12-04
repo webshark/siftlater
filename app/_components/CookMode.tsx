@@ -1,10 +1,12 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 /** Keeps the screen on while cooking. Shown only where the browser can do it. */
 export function CookMode() {
   const [can, setCan] = useState(false);
   const [on, setOn] = useState(false);
+  const [tooltipDismissed, setTooltipDismissed] = useState(false);
+  const tooltipId = useId();
   const lock = useRef<WakeLockSentinel | null>(null);
 
   useEffect(() => {
@@ -19,6 +21,16 @@ export function CookMode() {
       lock.current?.release().catch(() => {});
     };
   }, []);
+
+  useEffect(() => {
+    if (!can) return;
+    // Hover can show the tooltip while keyboard focus is elsewhere.
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setTooltipDismissed(true);
+    };
+    document.addEventListener('keydown', dismiss);
+    return () => document.removeEventListener('keydown', dismiss);
+  }, [can]);
 
   if (!can) return null;
   const toggle = async () => {
@@ -35,8 +47,20 @@ export function CookMode() {
     }
   };
   return (
-    <button type="button" className="btn btn--soft" aria-pressed={on} onClick={toggle}>
-      {on ? 'Screen stays on' : 'Keep screen on'}
-    </button>
+    <span className="cook-mode" data-tooltip-dismissed={tooltipDismissed} onPointerEnter={() => setTooltipDismissed(false)}>
+      <button
+        type="button"
+        className="btn btn--soft"
+        aria-pressed={on}
+        aria-describedby={tooltipId}
+        onFocus={() => setTooltipDismissed(false)}
+        onClick={toggle}
+      >
+        {on ? 'Screen stays on' : 'Keep screen on'}
+      </button>
+      <span id={tooltipId} className="cook-mode__tooltip" role="tooltip" lang="en" dir="ltr">
+        Keeps your screen awake while this recipe is visible.
+      </span>
+    </span>
   );
 }
