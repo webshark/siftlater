@@ -1970,26 +1970,6 @@ button {
 }
 
 /* Settings page */
-.settings {
-  display: grid;
-  gap: 14px;
-  margin: 8px 0 0;
-}
-
-.settings__row {
-  display: grid;
-  gap: 2px;
-}
-
-.settings dt {
-  font-weight: 700;
-}
-
-.settings dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
 .settings__how {
   color: var(--muted);
   font-size: 13px;
@@ -2395,4 +2375,282 @@ button {
   body:has(.tabs--dock) .new-version {
     bottom: calc(max(16px, env(safe-area-inset-bottom)) + 72px);
   }
+}
+
+/* Settings page. Each section has a brand colour on a tile beside its heading; Your goals owns a violet region,
+   because it shapes every item and the morning pick. Chat apps and Ways to save share a row once a chat is linked. */
+
+.prefs {
+  max-width: 1040px;
+  gap: 20px;
+}
+
+.prefs .head {
+  flex-direction: row;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-block: 8px 12px;
+}
+
+.prefs .panel {
+  gap: 16px;
+  padding: 28px;
+}
+
+.prefs-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.prefs-head h2 {
+  font: 800 24px/1.15 var(--display);
+  letter-spacing: -0.02em;
+}
+
+.prefs-tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  color: var(--ink);
+}
+
+.prefs-tile svg { width: 20px; height: 20px; }
+.prefs-tile--violet { background: var(--violet); color: #fff; }
+.prefs-tile--coral { background: var(--coral); }
+.prefs-tile--blue { background: var(--blue); }
+.prefs-tile--yellow { background: var(--yellow); }
+.prefs-tile--pink { background: var(--pink); }
+.prefs-tile--ink { background: var(--ink); color: var(--lime); }
+
+.prefs .settings__how { font-size: 13px; }
+
+.prefs .panel.prefs-goals {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 28px;
+  padding: 32px;
+  background: #eeeaff;
+}
+
+.prefs-goals__intro,
+.prefs-goals__form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.prefs-goals__intro p { color: #3f3a63; }
+.prefs-goals .settings__how { flex: 1; color: #5c5680; }
+.prefs-goals .field { min-height: 156px; border-color: #b9aef7; }
+.prefs-goals .field:focus-visible { border-color: var(--violet); }
+
+.prefs-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.prefs-duo {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.prefs-apps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.prefs-app {
+  border-radius: 18px;
+  background: var(--bg);
+}
+
+.prefs-app__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  padding: 12px 12px 12px 14px;
+}
+
+summary.prefs-app__row { list-style: none; cursor: pointer; border-radius: 18px; }
+summary.prefs-app__row::-webkit-details-marker { display: none; }
+.prefs-app[open] .prefs-app__row .btn { background: var(--ink); color: #fff; }
+.prefs-app .connect-whatsapp { max-width: none; padding: 0 16px 16px; }
+
+.prefs-app__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #0079af;
+  color: #fff;
+}
+
+.prefs-app__icon--wa { background: #25d366; color: #082818; }
+.prefs-app__name { flex: 1; min-width: 0; font-weight: 700; }
+.prefs-app__name small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+
+.prefs-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #d6f6e2;
+  color: #0b5a2c;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.btn--sm { min-height: 38px; padding: 0 14px; font-size: 13px; }
+.btn--telegram { background: #0079af; color: #fff; }
+.btn--telegram:hover { background: #006a99; }
+
+.prefs-way {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  gap: 4px 14px;
+  padding: 16px 0;
+  border-top: 1px solid #e6e4ef;
+}
+
+.prefs-way:first-child { padding-top: 4px; border-top: 0; }
+.prefs-way dd { grid-column: 2; margin: 0; }
+.prefs-way dt { font-weight: 700; }
+
+.prefs-icon {
+  display: grid;
+  place-items: center;
+  grid-row: span 3;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: #e2f2ff;
+  color: #0068ad;
+}
+
+/* The bookmarklet comes as plain markup from bookmarklet() in format.ts; the logo dot is drawn here. */
+.prefs-way .btn {
+  justify-self: start;
+  margin-block: 6px 2px;
+  background: #fff;
+  box-shadow: inset 0 0 0 2px #9ccff5;
+  cursor: grab;
+}
+
+.prefs-way .btn:hover { background: #e2f2ff; }
+
+.prefs-way .btn::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--lime) 0 26%, transparent 29%), conic-gradient(var(--violet) 0 50%, var(--coral) 0);
+}
+
+.prefs-opts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px 28px;
+  margin-top: 4px;
+}
+
+.prefs-opt {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  align-content: start;
+  gap: 8px 12px;
+}
+
+.prefs-opt .prefs-icon { grid-row: auto; background: var(--note); color: #8a5a00; }
+.prefs-opt label { align-self: center; font-weight: 700; }
+.prefs-opt .field,
+.prefs-opt .settings__how { grid-column: 1 / -1; }
+
+.prefs-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 20px;
+  border-top: 1px solid #e6e4ef;
+}
+
+.prefs-data {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 16px 28px;
+}
+
+.prefs-data .exports { margin: 0; }
+.prefs-data .settings__how { grid-column: 1 / -1; }
+.prefs-data .btn--soft { background: #ffe5f1; }
+.prefs-data .btn--soft:hover { background: #ffd3e8; }
+
+.prefs .prefs-tech { padding: 0; }
+
+.prefs-tech > summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 20px 28px;
+  border-radius: 24px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.prefs-tech > summary::-webkit-details-marker { display: none; }
+.prefs-tech > summary h2 { flex: 1; font: 800 20px/1.15 var(--display); letter-spacing: -0.02em; }
+.prefs-tech > summary > svg { color: var(--muted); transition: transform 0.2s; }
+.prefs-tech[open] > summary > svg { transform: rotate(180deg); }
+
+.prefs-tech__body {
+  display: grid;
+  gap: 24px;
+  padding: 0 28px 28px;
+}
+
+.prefs-tech h3 { margin: 0 0 6px; font-size: 15px; }
+
+.prefs-tech dl > div {
+  display: grid;
+  grid-template-columns: 180px 1fr minmax(0, 260px);
+  gap: 4px 20px;
+  padding: 10px 0;
+  border-top: 1px solid #e6e4ef;
+  font-size: 14px;
+}
+
+.prefs-tech dt { font-weight: 600; }
+.prefs-tech dd { margin: 0; overflow-wrap: anywhere; }
+.prefs-tech dd:last-child { text-align: right; }
+
+@media (max-width: 860px) {
+  .prefs .panel.prefs-goals,
+  .prefs-duo { grid-template-columns: 1fr; }
+  .prefs .panel.prefs-goals { gap: 18px; }
+}
+
+@media (max-width: 719.98px) {
+  .prefs { gap: 14px; }
+  .prefs .panel,
+  .prefs .panel.prefs-goals { padding: 20px; border-radius: 20px; }
+  .prefs .prefs-tech { padding: 0; }
+  .prefs-head h2 { font-size: 21px; }
+  .prefs-actions { flex-direction: column; align-items: stretch; }
+  .prefs-opts,
+  .prefs-data,
+  .prefs-tech dl > div { grid-template-columns: 1fr; }
+  .prefs-tech dd:last-child { text-align: left; }
+  .prefs-tech > summary { padding: 18px 20px; }
+  .prefs-tech__body { padding: 0 20px 20px; }
 }

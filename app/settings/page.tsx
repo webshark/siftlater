@@ -17,7 +17,7 @@ import {
   transcriptProvider,
   placesKey, whatsAppSetup, whatsAppOwnerOnly, whatsAppSchedules, tmdbToken, scholarKey, watchRegion,
 } from '@/lib/config.ts';
-import { ChatConnection } from '@/app/_components/ChatConnection.tsx';
+import { ChatConnection, chatLinked } from '@/app/_components/ChatConnection.tsx';
 import { missingKeys } from '@/lib/models.ts';
 import { saveGoals, saveSchedule } from '@/app/actions.ts';
 import { GOALS_MAX } from '@/lib/ai.ts';
@@ -25,6 +25,7 @@ import { timeZone } from '@/lib/when.ts';
 import { connectLink, siteUrl } from '@/lib/telegram.ts';
 import { Icon } from '@/app/_components/Icon.tsx';
 import { Credit } from '@/app/_components/Credit.tsx';
+import { Logo } from '@/app/_components/Logo.tsx';
 import { bookmarklet } from '@/app/_components/format.ts';
 
 export const metadata = { title: 'Settings · SiftLater' };
@@ -108,9 +109,36 @@ export default async function SettingsPage() {
     },
   ];
 
+  const linked = chatLinked(user);
+  const chat = <ChatConnection user={user} telegramLink={tgLink} showGuideLink={stats.total === 0} settings />;
+  const ways = (
+    <section className="panel panel--sm" id="save">
+      <div className="prefs-head">
+        <span className="prefs-tile prefs-tile--blue"><Icon name="bookmark" /></span>
+        <h2>Ways to save</h2>
+      </div>
+      <p className="muted">Besides sending links to the bot:</p>
+      <dl>
+        <div className="prefs-way">
+          <span className="prefs-icon"><Icon name="browser" size={18} /></span>
+          <dt>From your browser</dt>
+          {/* Static markup made from this site's own address; see bookmarklet() in format.ts. */}
+          <dd dangerouslySetInnerHTML={{ __html: bookmarklet(await origin()) }} />
+          <dd className="settings__how">Drag the button to your bookmarks bar. On any page, click it to save that page.</dd>
+        </div>
+        <div className="prefs-way">
+          <span className="prefs-icon"><Icon name="phone" size={18} /></span>
+          <dt>From your phone&apos;s Share menu</dt>
+          <dd>Android: open SiftLater in Chrome, choose Install app (or Add to Home screen) from the menu. SiftLater then appears when you share a link.</dd>
+          <dd className="settings__how">iPhone does not allow this for web apps; use the bot there.</dd>
+        </div>
+      </dl>
+    </section>
+  );
+
   return (
     <div className="page">
-      <div className="wrap wrap--item">
+      <div className="wrap wrap--item prefs">
         <header className="bar bar--item">
           <a className="btn btn--soft back" href="/">
             <Icon name="back" size={18} />
@@ -119,137 +147,140 @@ export default async function SettingsPage() {
         </header>
         <section className="head">
           <h1>Settings</h1>
+          <Logo size={56} />
         </section>
-        <ChatConnection user={user} telegramLink={tgLink} showGuideLink={stats.total === 0} />
-        <form className="panel panel--sm" action={saveGoals}>
-          <h2 className="eyebrow"><label htmlFor="goals">Your goals</label></h2>
-          <p className="muted">
-            What are you working on, building or trying to learn? Your job, a business, a side project, something
-            personal. A few lines is enough. Each item you save from now on says how it helps, with one next step,
-            and the morning pick puts the useful ones first.
-          </p>
-          <textarea id="goals" name="goals" className="field" rows={5} maxLength={GOALS_MAX} dir="auto" defaultValue={goals ?? ''}
-            placeholder="I run a small bakery and want to start selling online. Learning Spanish. Training for a half marathon in May." />
-          <div className="exports">
-            <button type="submit" className="btn btn--soft">Save goals</button>
+        {/* Until a chat is linked, connecting it comes first; after that it sits beside Ways to save. */}
+        {!linked && chat}
+        <form className="panel panel--sm prefs-goals" action={saveGoals}>
+          <div className="prefs-goals__intro">
+            <div className="prefs-head">
+              <span className="prefs-tile prefs-tile--violet"><Icon name="target" /></span>
+              <h2><label htmlFor="goals">Your goals</label></h2>
+            </div>
+            <p>
+              What are you working on, building or trying to learn? Your job, a business, a side project, something
+              personal. A few lines is enough. Each item you save from now on says how it helps, with one next step,
+              and the morning pick puts the useful ones first.
+            </p>
           </div>
-          <p className="settings__how">Sent to the AI model with each item, like the item itself. Never shown on share pages.</p>
+          <div className="prefs-goals__form">
+            <textarea id="goals" name="goals" className="field" rows={5} maxLength={GOALS_MAX} dir="auto" defaultValue={goals ?? ''}
+              placeholder="I run a small bakery and want to start selling online. Learning Spanish. Training for a half marathon in May." />
+            <div className="prefs-actions">
+              <p className="settings__how">Sent to the AI model with each item, like the item itself. Never shown on share pages.</p>
+              <button type="submit" className="btn btn--cta">Save goals</button>
+            </div>
+          </div>
         </form>
+        {linked && <div className="prefs-duo">{chat}{ways}</div>}
         <form className="panel panel--sm" action={saveSchedule}>
-          <h2 className="eyebrow">Your settings</h2>
+          <div className="prefs-head">
+            <span className="prefs-tile prefs-tile--yellow"><Icon name="sliders" /></span>
+            <h2>Your settings</h2>
+          </div>
           <p className="muted">Yours to change. Left on the default, each follows {admin ? 'this SiftLater\'s setting' : 'the usual setting'}.</p>
-          <dl className="settings">
-            <div className="settings__row">
-              <dt><label htmlFor="timezone">Time zone</label></dt>
-              <dd>
-                <select id="timezone" name="timezone" className="field field--tall" defaultValue={user.timezone ?? ''}>
-                  <option value="">Default ({defaults.zone})</option>
-                  {zones.map((z) => <option key={z} value={z}>{z}</option>)}
-                </select>
-              </dd>
-              <dd className="settings__how">The morning pick and digest arrive in your connected chat at 09:00 in this time zone.{env('SIFT_TIMEZONE')}</dd>
+          <div className="prefs-opts">
+            <div className="prefs-opt">
+              <span className="prefs-icon"><Icon name="globe" size={18} /></span>
+              <label htmlFor="timezone">Time zone</label>
+              <select id="timezone" name="timezone" className="field field--tall" defaultValue={user.timezone ?? ''}>
+                <option value="">Default ({defaults.zone})</option>
+                {zones.map((z) => <option key={z} value={z}>{z}</option>)}
+              </select>
+              <p className="settings__how">The morning pick and digest arrive in your connected chat at 09:00 in this time zone.{env('SIFT_TIMEZONE')}</p>
             </div>
-            <div className="settings__row">
-              <dt><label htmlFor="daily_pick">Morning pick</label></dt>
-              <dd>
-                <select id="daily_pick" name="daily_pick" className="field field--tall" defaultValue={user.daily_pick == null ? '' : user.daily_pick ? 'on' : 'off'}>
-                  <option value="">Default ({defaults.pick ? 'on' : 'off'})</option>
-                  <option value="on">Every morning</option>
-                  <option value="off">Off (items back from Later still arrive)</option>
-                </select>
-              </dd>
-              {admin && <dd className="settings__how">{env('SIFT_DAILY_PICK')}</dd>}
+            <div className="prefs-opt">
+              <span className="prefs-icon"><Icon name="sun" size={18} /></span>
+              <label htmlFor="daily_pick">Morning pick</label>
+              <select id="daily_pick" name="daily_pick" className="field field--tall" defaultValue={user.daily_pick == null ? '' : user.daily_pick ? 'on' : 'off'}>
+                <option value="">Default ({defaults.pick ? 'on' : 'off'})</option>
+                <option value="on">Every morning</option>
+                <option value="off">Off (items back from Later still arrive)</option>
+              </select>
+              {admin && <p className="settings__how">{env('SIFT_DAILY_PICK')}</p>}
             </div>
-            <div className="settings__row">
-              <dt><label htmlFor="digest_day">Weekly digest</label></dt>
-              <dd>
-                <select id="digest_day" name="digest_day" className="field field--tall" defaultValue={user.digest_day?.toLowerCase() ?? ''}>
-                  <option value="">Default ({defaults.digest === null ? 'off' : dayName(defaults.digest)})</option>
-                  {DAYS.map((d, i) => <option key={d} value={d}>{dayName(i)}</option>)}
-                  <option value="off">Off</option>
-                </select>
-              </dd>
-              {admin && <dd className="settings__how">{env('SIFT_DIGEST_DAY')}</dd>}
+            <div className="prefs-opt">
+              <span className="prefs-icon"><Icon name="calendar" size={18} /></span>
+              <label htmlFor="digest_day">Weekly digest</label>
+              <select id="digest_day" name="digest_day" className="field field--tall" defaultValue={user.digest_day?.toLowerCase() ?? ''}>
+                <option value="">Default ({defaults.digest === null ? 'off' : dayName(defaults.digest)})</option>
+                {DAYS.map((d, i) => <option key={d} value={d}>{dayName(i)}</option>)}
+                <option value="off">Off</option>
+              </select>
+              {admin && <p className="settings__how">{env('SIFT_DIGEST_DAY')}</p>}
             </div>
-            <div className="settings__row">
-              <dt><label htmlFor="expire_days">Auto-archive after (days)</label></dt>
-              <dd>
-                <input id="expire_days" name="expire_days" type="number" inputMode="numeric" min={0} max={365} className="field field--tall"
-                  defaultValue={user.expire_days ?? ''} placeholder={`Default (${defaults.days || 'off'})`} />
-              </dd>
-              <dd className="settings__how">Unopened items are archived after this many days, with a warning first. 0 turns it off.{env('SIFT_EXPIRE_DAYS')}</dd>
+            <div className="prefs-opt">
+              <span className="prefs-icon"><Icon name="archive" size={18} /></span>
+              <label htmlFor="expire_days">Auto-archive after (days)</label>
+              <input id="expire_days" name="expire_days" type="number" inputMode="numeric" min={0} max={365} className="field field--tall"
+                defaultValue={user.expire_days ?? ''} placeholder={`Default (${defaults.days || 'off'})`} />
+              <p className="settings__how">Unopened items are archived after this many days, with a warning first. 0 turns it off.{env('SIFT_EXPIRE_DAYS')}</p>
             </div>
             {defaults.videos !== 'off' && tp === 'treg' && (
-              <div className="settings__row">
-                <dt><label htmlFor="transcribe">Videos with no subtitles</label></dt>
-                <dd>
-                  <select id="transcribe" name="transcribe" className="field field--tall" defaultValue={user.transcribe ?? ''}>
-                    <option value="">Default ({defaults.videos === 'auto' ? 'watch them' : 'ask first'})</option>
-                    <option value="auto">Watch them</option>
-                    <option value="ask">Ask me first</option>
-                  </select>
-                </dd>
-                <dd className="settings__how">Watching reads the speech and the text on screen, for about a cent a video.{env('SIFT_TRANSCRIBE')}</dd>
+              <div className="prefs-opt">
+                <span className="prefs-icon"><Icon name="video" size={18} /></span>
+                <label htmlFor="transcribe">Videos with no subtitles</label>
+                <select id="transcribe" name="transcribe" className="field field--tall" defaultValue={user.transcribe ?? ''}>
+                  <option value="">Default ({defaults.videos === 'auto' ? 'watch them' : 'ask first'})</option>
+                  <option value="auto">Watch them</option>
+                  <option value="ask">Ask me first</option>
+                </select>
+                <p className="settings__how">Watching reads the speech and the text on screen, for about a cent a video.{env('SIFT_TRANSCRIBE')}</p>
               </div>
             )}
-          </dl>
-          <div className="exports">
-            <button type="submit" className="btn btn--soft">Save settings</button>
+          </div>
+          <div className="prefs-foot">
+            <button type="submit" className="btn btn--dark">Save settings</button>
           </div>
         </form>
-        <section className="panel panel--sm" id="save">
-          <h2 className="eyebrow">Ways to save</h2>
-          <p className="muted">Besides sending links to the bot:</p>
-          <dl className="settings">
-            <div className="settings__row">
-              <dt>From your browser</dt>
-              {/* Static markup made from this site's own address; see bookmarklet() in format.ts. */}
-              <dd dangerouslySetInnerHTML={{ __html: bookmarklet(await origin()) }} />
-              <dd className="settings__how">Drag the button to your bookmarks bar. On any page, click it to save that page.</dd>
-            </div>
-            <div className="settings__row">
-              <dt>From your phone's Share menu</dt>
-              <dd>Android: open SiftLater in Chrome, choose Install app (or Add to Home screen) from the menu. SiftLater then appears when you share a link.</dd>
-              <dd className="settings__how">iPhone does not allow this for web apps; use the bot there.</dd>
-            </div>
-          </dl>
-        </section>
+        {!linked && ways}
         <section className="panel panel--sm">
-          <h2 className="eyebrow">Your data</h2>
-          <p className="muted">Download everything you saved, {stats.total} {stats.total === 1 ? 'item' : 'items'}, as a file.</p>
-          <div className="exports">
-            {/* Plain links: the browser saves the file, and the route checks the session itself. */}
-            <a className="btn btn--soft" href="/api/export?format=json" download>
-              <Icon name="download" />
-              <span>Everything (JSON)</span>
-            </a>
-            <a className="btn btn--soft" href="/api/export?format=csv" download>
-              <Icon name="download" />
-              <span>Spreadsheet (CSV)</span>
-            </a>
+          <div className="prefs-head">
+            <span className="prefs-tile prefs-tile--pink"><Icon name="download" /></span>
+            <h2>Your data</h2>
           </div>
-          <p className="settings__how">
-            JSON holds everything in text: summaries, takeaways, your notes and the full text or transcript. CSV is one row per item, without the full text. Screenshots and other pictures are not included.
-            {admin && <> Favorites as Markdown notes for a notes app: <code>npm run export-notes</code></>}
-          </p>
+          <div className="prefs-data">
+            <p className="muted">Download everything you saved, {stats.total} {stats.total === 1 ? 'item' : 'items'}, as a file.</p>
+            <div className="exports">
+              {/* Plain links: the browser saves the file, and the route checks the session itself. */}
+              <a className="btn btn--soft" href="/api/export?format=json" download>
+                <Icon name="download" />
+                <span>Everything (JSON)</span>
+              </a>
+              <a className="btn btn--soft" href="/api/export?format=csv" download>
+                <Icon name="download" />
+                <span>Spreadsheet (CSV)</span>
+              </a>
+            </div>
+            <p className="settings__how">
+              JSON holds everything in text: summaries, takeaways, your notes and the full text or transcript. CSV is one row per item, without the full text. Screenshots and other pictures are not included.
+              {admin && <> Favorites as Markdown notes for a notes app: <code>npm run export-notes</code></>}
+            </p>
+          </div>
         </section>
         {admin && (
-          <details className="panel panel--sm">
-            <summary>Technical settings</summary>
-            {rows.map((r) => (
-              <section key={r.group} className="panel panel--sm">
-                <h2 className="eyebrow">{r.group}</h2>
-                <dl className="settings">
-                  {r.items.map(([name, value, how]) => (
-                    <div key={name} className="settings__row">
-                      <dt>{name}</dt>
-                      <dd>{value}</dd>
-                      <dd className="settings__how"><code>{how}</code></dd>
-                    </div>
-                  ))}
-                </dl>
-              </section>
-            ))}
+          <details className="panel panel--sm prefs-tech">
+            <summary>
+              <span className="prefs-tile prefs-tile--ink"><Icon name="code" /></span>
+              <h2>Technical settings</h2>
+              <Icon name="chevron" size={20} />
+            </summary>
+            <div className="prefs-tech__body">
+              {rows.map((r) => (
+                <section key={r.group}>
+                  <h3>{r.group}</h3>
+                  <dl>
+                    {r.items.map(([name, value, how]) => (
+                      <div key={name}>
+                        <dt>{name}</dt>
+                        <dd>{value}</dd>
+                        <dd><code>{how}</code></dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              ))}
+            </div>
           </details>
         )}
         <footer className="foot">
