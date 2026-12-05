@@ -33,8 +33,12 @@ export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 
 /** Model-written text can carry a planted link; Telegram would make it clickable. Neutralize it. */
 // ponytail: a bare domain with no path or port ("next.js", "evil.com") is left alone, or ordinary titles would be mangled.
+// ponytail: two patterns below are quadratic on one long run of letters and dots. Telegram never shows more than
+// 4000 characters (send() cuts there), so cutting first keeps the worst case near 25 ms without changing a message.
+// Anchoring them at the start of a run would be linear but lets "a..evil.com/x" through, so it is not done.
 export const noLinks = (s: string) =>
   s
+    .slice(0, 4000)
     .replace(/(?:https?:\/\/|www\.)\S+/giu, '[link]')
     .replace(/[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}(?::\d{1,5})?(?:[/?#]\S*|(?<=:\d{1,5}))/giu, '[link]')
     .replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?(?:[/?#]\S*)?/g, '[link]')

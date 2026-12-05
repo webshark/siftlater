@@ -108,11 +108,15 @@ export function embedFor(raw: string | null | undefined, site = ''): Embed | nul
  *   reached a page from outside can never run as a script.
  * - Images: thumbnails come from the pages people save; only https, nothing from plain http or other schemes.
  * - Frames: only the known players the item page can embed.
- * Styles are not limited: the pages use style attributes, which a nonce cannot cover.
+ * - Forms and the page's own requests go only to this site, so injected markup could not send anything away.
+ *   (Development's live reload and the preview toolbar connect elsewhere, so they are not limited there.)
+ * Styles are not limited: the pages use style attributes, which a nonce cannot cover. For the same reason
+ * there is no default-src: it would also cover styles.
  */
 export function contentPolicy(nonce: string, env: { dev?: boolean; preview?: boolean } = {}): string {
   // Development needs eval for React's error overlays; preview deployments load Vercel's toolbar.
   const scripts = ["'self'", `'nonce-${nonce}'`, env.dev && "'unsafe-eval'", env.preview && 'https://vercel.live'].filter(Boolean).join(' ');
   const frames = [...EMBED_HOSTS.map((h) => `https://${h}`), 'https://vercel.live'].join(' ');
-  return `script-src ${scripts}; img-src 'self' https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; frame-src ${frames}`;
+  const connect = env.dev || env.preview ? '' : "; connect-src 'self'";
+  return `script-src ${scripts}; img-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; frame-src ${frames}${connect}`;
 }
