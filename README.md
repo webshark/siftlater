@@ -43,7 +43,7 @@ anything that costs money. It runs on Vercel's free plan. To do it by hand, see
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/media/telegram.jpg" alt="A link sent to the bot, and the card it sends back with Favorite, Later, Done and Drop buttons."><br><b>Save from your chat.</b> Send a link or a screenshot. Words next to the link become your note.</td>
+    <td width="50%"><img src="docs/media/telegram.jpg" alt="A link sent on Telegram and one on WhatsApp, each answered with a saved card and its Favorite, Later and Done buttons."><br><b>Save from your chat.</b> Send a link or a screenshot. Words next to the link become your note.</td>
     <td width="50%"><img src="docs/media/inbox.jpg" alt="The inbox page with topic chips and item cards."><br><b>Sorted by topic.</b> A private site, searchable by words and by meaning.</td>
   </tr>
   <tr>
