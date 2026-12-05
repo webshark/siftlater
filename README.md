@@ -58,12 +58,13 @@ anything that costs money. It runs on Vercel's free plan. To do it by hand, see
 
 - **Your goals:** write a few lines on the Settings page about what you are working on, building or trying to learn (a job, a business, something personal). Each item then says how it helps, with one next step, and the morning pick puts the useful ones first. Have notes in Obsidian or another Markdown folder? Load them too (`npm run import-notes`) for a fuller picture.
 - **Save:** send a link or screenshot to the bot. Words next to the link become your note. It is summarized in its own language. Or share a link from Android's Share menu (once SiftLater is on the home screen), or save the page you are on with the bookmarklet on the Settings page.
-- **Decide from the chat:** every card has Favorite, Later, Done and Drop buttons, plus Listen and Share. `/next` goes through what is waiting.
+- **Decide from the chat:** on Telegram every card has Favorite, Later, Done and Drop buttons, plus Listen and Share. On WhatsApp a card has Favorite, Later and Done; reply `drop`, `listen` or `share`, or react: ❤ or ⭐ for Favorite, 👍 or ✅ for Done, 🙏 or ⏰ for Later, 👎, ❌ or 😢 for Drop. `/next` goes through what is waiting.
 - **Add a note later:** reply to any of the bot's cards with a few words.
 - **Ask:** send the bot a question in plain words; it answers from what you saved.
 - **Every morning (09:00 in your time zone):** items back from Later, a pick of 1 to 3, and a last call for items unopened for about three weeks (they then move to Archive; nothing is deleted).
 - **Sunday:** a digest of what is waiting, most relevant first, and one favorite item brought back. `/digest` sends it now.
 - **Play it here:** videos, posts and audio from YouTube, TikTok, Instagram, X, Vimeo, Spotify and a few more play on the item page after one tap.
+- **Shelves:** one page that gathers what your items hold: Coming up (events, deals ending, application deadlines), Cookbook, Reading list, Watch and listen, and Places by area.
 - **Site:** New, Viewed, Favorites, Archive and Everything tabs; search by words and by meaning; public share links per item (the Shared chip lists them); add it to your phone's home screen to open it like an app.
 - **Export:** Settings has two downloads of everything you saved: a JSON file with all the text (summaries, notes, full text) and a CSV for a spreadsheet. Pictures are not included.
 
@@ -121,7 +122,7 @@ npm run whatsapp:retry                            # finish WhatsApp work that wa
 
 SiftLater is for one person, but it runs on the public internet: the site has a public address and Telegram and WhatsApp (through Green-API) must be able to reach their webhooks. So the sign-in protections matter even with a single user.
 
-- **Use long random values.** `SIFT_PASSWORD` (12+ characters), `SESSION_SECRET` (32+), `TELEGRAM_WEBHOOK_SECRET` and `TELEGRAM_LINK_CODE` (24+). Shorter passwords and session secrets are refused. Five wrong passwords lock that address out for 15 minutes; the password's length is what stops slower guessing.
+- **Use long random values.** `SIFT_PASSWORD` (12+ characters), `SESSION_SECRET` (32+), and 24+ for `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_LINK_CODE`, `GREEN_API_WEBHOOK_TOKEN` and `WHATSAPP_LINK_CODE`. Shorter passwords and session secrets are refused, and with a shorter webhook token WhatsApp stays off. Five wrong passwords lock that address out for 15 minutes; the password's length is what stops slower guessing.
 - **Set the webhook secret.** Without `TELEGRAM_WEBHOOK_SECRET` the bot answers nothing. With it, only Telegram's calls for your bot are accepted, and only messages from the chat you connected are acted on.
 - **WhatsApp checks its own secret.** The webhook accepts only calls carrying `GREEN_API_WEBHOOK_TOKEN`, and messages count only from a linked chat. A link code alone never links a chat: SiftLater first sends a **Connect** button to that chat and links it only when that chat taps it within ten minutes. The chat can leave again with `/disconnect`, and the Settings page has **Disconnect**.
 - **Share links are public.** Anyone who has a link can open it, without signing in. It shows the summary, takeaways or checklist, Enrichments such as ingredients and places, and a video's transcript when available. Your note stays private. Screenshots stay private unless you check **Include screenshot** when creating a link on the item page. Stop sharing an item to end its link, or set `SIFT_SHARING=off` to end all of them.
@@ -133,11 +134,11 @@ Found a security problem? [SECURITY.md](SECURITY.md) says how to report it priva
 
 ## How it fits together
 
-- `app/api/telegram/route.ts` and `app/api/whatsapp/route.ts` (with `lib/wa-handler.ts`) receive chat messages; `lib/bot.ts` decides what to do with them.
+- `app/api/telegram/route.ts` and `app/api/whatsapp/route.ts` (with `lib/wa-handler.ts`) receive chat messages; `lib/bot.ts` decides what to do with them, and `lib/chat.ts` sends the replies to either chat.
 - `lib/extract.ts` reads a link; `lib/ai.ts` summarizes; `lib/process.ts` ties the two together.
-- `lib/items.ts` holds every database query. Search uses Postgres full-text search.
+- `lib/items.ts` holds every query about saved items. Search uses Postgres full-text search for words and `pgvector` for meaning.
 - `proxy.ts` and `lib/auth.ts` are the password gate.
-- `app/api/daily/route.ts`, `app/api/digest/route.ts` plus `vercel.ts` run the morning job and the weekly digest.
+- `app/api/daily/route.ts`, `app/api/digest/route.ts` plus `vercel.ts` run the morning job and the weekly digest; `app/api/whatsapp-retry/route.ts` finishes interrupted WhatsApp work every 10 minutes.
 
 See `AGENTS.md` for the architecture, the rules the code relies on, and the gotchas.
 
@@ -150,6 +151,7 @@ Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says ho
 Ideas written up but not built yet:
 
 - **Email**: forward a link from your own address. [The plan](docs/email-plan.md); not decided yet.
+- **MCP server**: let your own AI agent search and read what you saved (read only). [The plan](docs/mcp-plan.md).
 
 ## License
 
