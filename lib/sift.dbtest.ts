@@ -924,14 +924,22 @@ test('WhatsApp sends one welcome after the current recipient connects', async (t
     t.after(() => { if (before === undefined) delete process.env[key]; else process.env[key] = before; });
   }
   const realFetch = globalThis.fetch;
-  const sent: string[] = [];
+  const sent: string[] = [], cards: unknown[] = [], order: string[] = [];
+  let refuseCard = false;
   t.mock.method(globalThis, 'fetch', async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
     if (url.pathname === '/sql' && url.hostname.endsWith('.neon.tech')) return realFetch(input, init);
     const body = JSON.parse(String(init?.body));
+    if (url.href === 'https://test.greenapi.com/waInstance1234/sendContact/test') {
+      cards.push(body);
+      order.push('card');
+      return refuseCard ? new Response(null, { status: 500 }) : Response.json({ idMessage: 'card' });
+    }
     if (url.href === 'https://test.greenapi.com/waInstance1234/sendMessage/test') {
-      assert.equal(body.message, 'You’re connected to SiftLater! Send your first link here.\n\nConnected by mistake? Send /disconnect.');
+      assert.equal(body.message, 'You’re connected to SiftLater! Send your first link here.\n\n'
+        + 'Save this number as SiftLater, so its messages show SiftLater instead of a number.\n\nConnected by mistake? Send /disconnect.');
       sent.push(body.chatId);
+      order.push('welcome');
       return Response.json({ idMessage: 'welcome' });
     }
     assert.equal(url.href, 'https://test.greenapi.com/waInstance1234/sendInteractiveButtonsReply/test');
@@ -962,6 +970,9 @@ test('WhatsApp sends one welcome after the current recipient connects', async (t
   assert.equal(await acceptWaEvent(instance, tap), true);
   assert.equal(await runWaJob(instance, tap.id), true);
   assert.deepEqual(sent, [one.chat, two.chat, two.chat]);
+  const card = { chatId: two.chat, contact: { phoneContact: 14155550100, firstName: 'SiftLater' } };
+  assert.deepEqual(cards, [card], 'the bot sends its own contact card once');
+  assert.deepEqual(order, ['welcome', 'card'], 'the welcome goes first, so a refused card cannot cost it');
   assert.equal((await getUser(user.id))?.wa_chat_id, two.chat);
   await acceptWaEvent(instance, tap);
   await runWaJob(instance, tap.id);
@@ -969,7 +980,18 @@ test('WhatsApp sends one welcome after the current recipient connects', async (t
   await acceptWaEvent(instance, secondTap);
   await runWaJob(instance, secondTap.id);
   assert.deepEqual(sent, [one.chat, two.chat, two.chat]);
+  assert.deepEqual(cards, [card], 'a repeated tap sends no second card');
   assert.equal(await acceptChallenge(two, 'request-2'), false);
+  // A refused card must not cost the other account its link or its welcome.
+  refuseCard = true;
+  const three = { uid: other.id, instance, chat: '14155550103@c.us' };
+  assert.equal(await requestWaConnection(other, '+14155550103'), 'sent');
+  const otherTap = { kind: 'button' as const, id: 'other-connect', chat: three.chat, text: 'connect', target: 'request-' + sent.length };
+  assert.equal(await acceptWaEvent(instance, otherTap), true);
+  assert.equal(await runWaJob(instance, otherTap.id), true);
+  assert.equal((await getUser(other.id))?.wa_chat_id, three.chat);
+  assert.deepEqual(sent.slice(-2), [three.chat, three.chat], 'the prompt, then the welcome');
+  assert.equal(cards.length, 2);
 });
 
 test('one account cannot hold a WhatsApp number against another, look numbers up, or message without limit', async (t) => {

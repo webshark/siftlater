@@ -159,6 +159,8 @@ Tell the person:
    plan.
 2. Link the bot's phone to the instance: the console shows a QR code; on the bot's phone, open WhatsApp →
    **Linked devices** → **Link a device** and scan it. The console then shows the instance as authorized.
+   While the phone is in hand: give the bot's WhatsApp a profile name and photo, and set **Settings →
+   Privacy → Profile photo** to **Everyone**. People see the number, not the name, until they save it.
 3. Open `.env.local` in this folder and add five lines. The first four are on the instance's page in the
    console, under these names:
    - `GREEN_API_URL=<apiUrl>` (the address only, such as `https://7105.api.greenapi.com`, nothing after it)
@@ -292,7 +294,8 @@ Tell the person, in this order:
    - **Telegram:** press **Connect Telegram** on the inbox page, and press Start in the chat that opens.
    - **WhatsApp:** press **Connect WhatsApp** on the inbox page, enter **their own** WhatsApp number with its
      country code (not the bot's), and choose **Send WhatsApp message**. A message from the bot's number
-     arrives in WhatsApp; tap **Connect** in it within ten minutes.
+     arrives in WhatsApp; tap **Connect** in it within ten minutes. The bot then sends its contact card:
+     save it, so its messages show a name instead of a number.
 4. **Send the bot any link.** A summary arrives in about a minute, and the item appears on the site. On
    WhatsApp the summary comes as a card with **Favorite**, **Later** and **Done** buttons.
 5. **Settings** (link at the bottom of the inbox) shows what is on and which key is missing. `docs/configuration.md` lists

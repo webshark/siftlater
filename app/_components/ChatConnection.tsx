@@ -68,7 +68,7 @@ export function ChatConnection({ user, telegramLink, inbox, firstVisit, showGuid
                 <span className="prefs-app__name">WhatsApp</span>
                 <span className="btn btn--whatsapp btn--sm">Connect</span>
               </summary>
-              <ConnectWhatsApp refreshOnSend={refreshOnConnect && !telegramLink} />
+              <ConnectWhatsApp number={whatsAppNumber()} refreshOnSend={refreshOnConnect && !telegramLink} />
             </details>
           )}
           {tgLinked ? (
@@ -122,7 +122,7 @@ export function ChatConnection({ user, telegramLink, inbox, firstVisit, showGuid
             {whatsapp && (
               <details className={styles.whatsapp}>
                 <summary className={`btn btn--whatsapp ${styles.button}`}><WhatsAppIcon />Connect WhatsApp</summary>
-                <ConnectWhatsApp refreshOnSend={refreshOnConnect && !telegramLink} />
+                <ConnectWhatsApp number={whatsAppNumber()} refreshOnSend={refreshOnConnect && !telegramLink} />
               </details>
             )}
             {both && <span className={styles.or}>or</span>}

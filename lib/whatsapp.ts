@@ -1,10 +1,11 @@
 // Green-API puts the token in the URL. Keep requests here and expose only method and status on failure.
-import { whatsAppSetup } from './config.ts';
+import { whatsAppNumber, whatsAppSetup } from './config.ts';
 
 type Method =
   | 'sendMessage'
   | 'sendInteractiveButtonsReply'
   | 'sendFileByUpload'
+  | 'sendContact'
   | 'sendReaction'
   | 'getChatHistory'
   | 'getMessage'
@@ -47,6 +48,19 @@ export async function waSend(chatId: string, body: string, actions: ButtonId[] =
 }
 
 export const waReact = (chatId: string, idMessage: string, reaction: string) => green('sendReaction', { chatId, idMessage, reaction });
+
+/**
+ * Sends this bot's own contact card, so the chat can save the number under a name in one tap. WhatsApp shows
+ * an unsaved number as digits, whatever the profile is called. Returns false when there is no number to send;
+ * Green-API takes 11 digits or more. It does not check who the chat belongs to, so call it only for a chat
+ * that has just linked.
+ */
+export async function waContact(chatId: string) {
+  const number = whatsAppNumber();
+  if (number.length < 11) return false;
+  await green('sendContact', { chatId, contact: { phoneContact: Number(number), firstName: 'SiftLater' } });
+  return true;
+}
 
 export async function waAudio(chat: string, mp3: Uint8Array) {
   const form = new FormData();

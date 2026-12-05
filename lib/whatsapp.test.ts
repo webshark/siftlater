@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseWaEvent } from './wa-events.ts';
-import { green, trustedUrl, waText, waAudio, waSend } from './whatsapp.ts';
+import { green, trustedUrl, waText, waAudio, waContact, waSend } from './whatsapp.ts';
 import { whatsAppSetup } from './config.ts';
 import { linksOf, parseTap } from './bot.ts';
 
@@ -93,6 +93,10 @@ test('Green client sends native IDs and a multipart MP3, and hides token-bearing
   });
   assert.equal(await waSend('123456@c.us', 'card', ['keep', 'later', 'done']), 'id');
   await waAudio('123456@c.us', new Uint8Array([73, 68, 51]));
+  const number = process.env.WHATSAPP_NUMBER;
+  delete process.env.WHATSAPP_NUMBER;
+  t.after(() => { if (number !== undefined) process.env.WHATSAPP_NUMBER = number; });
+  assert.equal(await waContact('123456@c.us'), false, 'with no number of its own, the bot sends no contact card');
   assert.equal(mock.mock.callCount(), 2);
   process.env.GREEN_API_MEDIA_URL = '';
   assert.ok(whatsAppSetup());

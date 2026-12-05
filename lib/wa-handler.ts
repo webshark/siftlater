@@ -20,7 +20,7 @@ import {
   startChallenge,
   type WAChat,
 } from './wa-storage.ts';
-import { waReact, waSend } from './whatsapp.ts';
+import { waContact, waReact, waSend } from './whatsapp.ts';
 import { claimWa, enqueueWa, finishWa, waEffect, type WaEvent } from './wa-events.ts';
 
 const shortcuts = new Map<string, string>([
@@ -38,6 +38,9 @@ const decisions = new Set(['keep', 'done', 'later', 'drop', 'tomorrow', 'saturda
 // An event is started once by the webhook and then by the retry schedule. One that still has not finished
 // after this many starts is dropped, so it can neither hold up the queue nor keep repeating its work.
 const MAX_ATTEMPTS = 5;
+export const WELCOME = 'You’re connected to SiftLater! Send your first link here.\n\n'
+  + 'Save this number as SiftLater, so its messages show SiftLater instead of a number.\n\n'
+  + 'Connected by mistake? Send /disconnect.';
 const hint = 'Tap Favorite, Later or Done on the card you want to change. For other actions, open the item link or reply directly to its card.';
 
 export async function acceptWaEvent(instance: string, e: WaEvent) {
@@ -56,7 +59,9 @@ export async function acceptWaEvent(instance: string, e: WaEvent) {
 async function link(c: WAChat, e: WaEvent) {
   if (e.kind === 'button' && e.text === 'connect' && e.target) {
     if (await acceptChallenge(c, e.target)) {
-      await send(c, 'You’re connected to SiftLater! Send your first link here.\n\nConnected by mistake? Send /disconnect.');
+      await send(c, WELCOME);
+      // The card is a convenience. The chat is linked and welcomed by now, so a refused card changes nothing.
+      await waContact(c.chat).catch((error) => console.error('WhatsApp contact card failed:', error instanceof Error ? error.message.slice(0, 200) : 'unknown error'));
     }
   } else if (e.kind === 'text' && !e.target) {
     const code = waPairingCode(e.text);

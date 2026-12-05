@@ -6,7 +6,6 @@ import { connectWhatsApp } from '@/app/actions.ts';
 
 const feedback: Record<string, string> = {
   invalid: 'Enter your own number with its country code, for example +1 415 555 0123.',
-  sent: 'Open WhatsApp and look for the message from SiftLater. Tap Connect in it within 10 minutes.',
   wait: 'Please wait a minute before sending another request.',
   limit: 'You’ve reached today’s limit for connection requests. Try again tomorrow.',
   unavailable: 'We couldn’t send a request to that number. Check the number and try again in a minute.',
@@ -22,15 +21,17 @@ export function WhatsAppIcon() {
   );
 }
 
-export function ConnectWhatsApp({ refreshOnSend = false }: { refreshOnSend?: boolean }) {
+/** `number` is the bot's own number, digits only. WhatsApp shows it, not a name, until the person saves it. */
+export function ConnectWhatsApp({ number, refreshOnSend = false }: { number: string; refreshOnSend?: boolean }) {
   const [result, submit, pending] = useActionState(connectWhatsApp, '');
   const [phone, setPhone] = useState('');
   const [edited, setEdited] = useState(false);
   const status = edited || pending ? '' : result;
+  const from = number ? <> from <bdi dir="ltr">+{number}</bdi></> : null;
   return (
     <form action={submit} className="connect-whatsapp" aria-label="Connect WhatsApp" onSubmit={() => setEdited(false)}>
       <label htmlFor="whatsapp-phone">Your WhatsApp number</label>
-      <p id="whatsapp-phone-help">Include your country code. We’ll message you on WhatsApp. Tap Connect in that message to finish.</p>
+      <p id="whatsapp-phone-help">Include your country code. We’ll message you on WhatsApp{from}. Tap Connect in that message to finish.</p>
       <input id="whatsapp-phone" name="phone" className="field" type="tel" autoComplete="tel" dir="ltr"
         required readOnly={pending} maxLength={40} placeholder="+1 415 555 0123" value={phone}
         aria-describedby="whatsapp-phone-help whatsapp-request-status" aria-invalid={status === 'invalid' || undefined}
@@ -40,7 +41,11 @@ export function ConnectWhatsApp({ refreshOnSend = false }: { refreshOnSend?: boo
         {pending ? 'Sending…' : 'Send WhatsApp message'}
       </button>
       {refreshOnSend && result === 'sent' && <AutoRefresh />}
-      <span id="whatsapp-request-status" role="status">{feedback[status]}</span>
+      <span id="whatsapp-request-status" role="status">
+        {status === 'sent'
+          ? <>Open WhatsApp and look for the message{from}. The sender shows as a number until you save it. Tap Connect in it within 10 minutes.</>
+          : feedback[status]}
+      </span>
     </form>
   );
 }

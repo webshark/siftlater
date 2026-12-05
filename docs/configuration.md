@@ -100,7 +100,7 @@ Create a Green-API Developer instance and link a dedicated WhatsApp number. The 
 | `GREEN_API_URL`, `GREEN_API_INSTANCE`, `GREEN_API_TOKEN` | Instance API address, ID and API token from the console |
 | `GREEN_API_WEBHOOK_TOKEN` | Separate random bearer secret for incoming notifications, 24 or more characters. With a shorter one WhatsApp stays off, and Settings says so. |
 | `GREEN_API_MEDIA_URL` | Media address from the console for MP3 uploads |
-| `WHATSAPP_NUMBER` | The bot’s own number with country code, used to prevent connecting it to itself |
+| `WHATSAPP_NUMBER` | The bot’s own number with country code. It is shown on the Connect form, sent as the bot’s contact card after a chat links, and refused as a number to connect. |
 | `WHATSAPP_LINK_CODE` | Self-hosted owner's one-time code, 24–64 letters, digits, underscores or hyphens |
 | `SIFT_CHANNEL` | Preferred destination for website saves and schedules when both chats are linked. Defaults to Telegram. A sole linked chat receives both. |
 | `SIFT_WHATSAPP_SCHEDULES` | Set to `off` to pause WhatsApp schedules. Dual-linked users receive Telegram schedules. |
@@ -109,6 +109,8 @@ Create a Green-API Developer instance and link a dedicated WhatsApp number. The 
 Run `npm run db:migrate -- --before-deploy` against the intended database before upgrading the app. Once the new version is live, run `npm run db:migrate` again: it drops a key the older version still wrote through. Set its database URL, AI provider key and Green-API credentials on the target deployment before deploying. When copying from `.env.local`, read the file explicitly: Node’s `--env-file` leaves any already-exported shell value in place. Register its public HTTPS address with `npm run webhook:whatsapp -- https://your-site.example`. Green-API uses one webhook per instance. Registration enables incoming messages, instance state and outgoing delivery statuses. The command keeps the original settings in a private file under `~/.siftlater`. Use `npm run webhook:whatsapp -- --restore-previous` to undo a change of destination, or `--restore` for the original settings. Keep saved items and tables during rollback.
 
 Open Settings or the inbox. Enter your WhatsApp number with its country code, choose **Send WhatsApp message**, then tap **Connect** in WhatsApp within ten minutes. Send a link and use **Favorite**, **Later** (Saturday) or **Done** on its card. The item link opens all other choices. A quoted note, an image, a question or the commands `/next`, `/digest`, `/help` and `/listen` also work in the linked chat. A reply to any other message from SiftLater, such as the digest, is read as an ordinary message.
+
+WhatsApp shows the bot as a phone number, not as a name, to anyone who has not saved it. So the Connect form says which number the message comes from, and once a chat is linked the bot sends its own contact card and asks the person to save it as SiftLater. On the bot's phone, set a profile name and photo, and set **Settings → Privacy → Profile photo** to **Everyone**, or people who have not saved the number see no picture. The profile name appears at most in small print beside the number; as far as we know, only a business account that Meta has verified shows a name in its place.
 
 An account can send one connection request a minute and five a day. To unlink a chat, choose **Disconnect** on the Settings page or send `/disconnect` in the chat. What was saved stays, and the number can then be connected to another account.
 
