@@ -95,7 +95,8 @@ export function plain(v: unknown, max: number): string | null {
   if (typeof v === 'number' && Number.isFinite(v)) v = String(v);
   if (typeof v !== 'string') return null;
   const t = v
-    .replace(/<[^>]*>/g, ' ')
+    // No "<" inside a tag: with [^>]* a page full of "<" makes this take seconds per field (quadratic).
+    .replace(/<[^<>]*>/g, ' ')
     .replace(/&(#\d+|#x[0-9a-f]+|\w+);/gi, (match, entity: string) => {
       if (entity[0] !== '#') return ENTITY[entity.toLowerCase()] ?? match;
       const hex = entity[1].toLowerCase() === 'x';

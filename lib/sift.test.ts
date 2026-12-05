@@ -553,9 +553,52 @@ test('answer formats list every field as required, as strict providers demand, y
     const strict = z.toJSONSchema(schema, { io: 'output' }) as { properties: Record<string, unknown>; required?: string[] };
     assert.deepEqual([...(strict.required ?? [])].sort(), Object.keys(strict.properties).sort(), `${name}: OpenAI refuses a format with an optional field`);
   }
-  // A weaker model that leaves out the two nullable fields is still read.
-  const read = FORMATS.Summary.safeParse({ title: 't', summary: 's', takeaways: [], topic: 'Recipes', tags: [], relevance: '', relatedNotes: [] });
-  assert.ok(read.success && read.data.language === null && read.data.score === null);
+  // A weaker model that leaves out a nullable field is still read.
+  const read = FORMATS.Summary.safeParse({ title: 't', summary: 's', takeaways: [], topic: 'Recipes', tags: [] });
+  assert.ok(read.success && read.data.language === null);
+  const connection = FORMATS.Connection.safeParse({ relevance: '', relatedNotes: [] });
+  assert.ok(connection.success && connection.data.score === null);
+});
+
+test('the call that writes shareable fields never sees the reader\'s profile, notes or note', async () => {
+  const { summarize } = await import('./ai.ts');
+  const real = globalThis.fetch;
+  const saved = { ...process.env };
+  const prompts: string[] = [];
+  globalThis.fetch = (async (_url: string, init: any) => {
+    const body = JSON.parse(init.body);
+    prompts.push(body.messages.map((m: any) => m.content).join('\n'));
+    const reply = prompts.length === 1
+      ? { title: 'T', summary: 'S', takeaways: ['one'], topic: 'Work', tags: ['x'], language: 'en', recipe: null, places: [], sourceDetails: null, tools: [], checklist: null }
+      : { relevance: 'Helps.', relatedNotes: ['Plan'], score: 4 };
+    return new Response(JSON.stringify({
+      model: 'm', created_at: new Date().toISOString(), message: { role: 'assistant', content: JSON.stringify(reply) },
+      done: true, done_reason: 'stop', prompt_eval_count: 1, eval_count: 1,
+    }), { headers: { 'content-type': 'application/json' } });
+  }) as typeof fetch;
+  try {
+    process.env.SIFT_AI = 'ollama';
+    const s = await summarize({
+      kind: 'article', source: 'example.com', content: 'Page text.', note: 'NOTE-SECRET', topics: [],
+      profile: 'PROFILE-SECRET', notes: [{ title: 'Plan', body: 'NOTES-SECRET' }],
+    });
+    assert.equal(prompts.length, 2);
+    for (const secret of ['NOTE-SECRET', 'PROFILE-SECRET', 'NOTES-SECRET']) {
+      assert.ok(!prompts[0].includes(secret), `${secret} reached the call that writes shared fields`);
+      assert.ok(prompts[1].includes(secret));
+    }
+    assert.ok(!prompts[1].includes('Page text.'), 'the second call reads the description, not the page');
+    assert.equal(s.summary, 'S');
+    assert.deepEqual([s.relevance, s.relatedNotes, s.score], ['Helps.', ['Plan'], 4]);
+    // No profile: one call, and nothing about the reader.
+    prompts.length = 0;
+    const plain = await summarize({ kind: 'article', source: 'example.com', content: 'Page text.', topics: [] });
+    assert.equal(prompts.length, 1);
+    assert.deepEqual([plain.relevance, plain.relatedNotes, plain.score], ['', [], null]);
+  } finally {
+    globalThis.fetch = real;
+    process.env = saved;
+  }
 });
 
 test('Facebook: reels and videos are recognized, share links are tidied, and the player address is safe', async () => {
@@ -871,6 +914,10 @@ test('recipes come from the page\'s one schema.org Recipe, checked and in plain 
   // A roundup page publishes several recipes; none of them is the page.
   assert.equal(recipeFromLd([...objs, { '@type': 'Recipe', recipeIngredient: ['x'] }]), null);
   assert.equal(recipeFromLd([{ '@type': 'Recipe', recipeIngredient: [] }]), null);
+  // A hostile page's field full of "<" must not stall the save (the old pattern took about 15 s here).
+  const started = Date.now();
+  recipeFromLd([{ '@type': 'Recipe', name: '<'.repeat(200_000), recipeIngredient: ['<'.repeat(200_000)] }]);
+  assert.ok(Date.now() - started < 3000);
   assert.equal(recipeFromLd([{ '@type': 'Recipe', recipeIngredient: ['flour'], recipeInstructions: 'Mix.\nBake.' }])!.steps.length, 2);
   assert.equal(duration('PT45M'), '45 min');
   assert.equal(duration('PT75M'), '1 h 15 min');
@@ -931,9 +978,25 @@ test('a place lookup asks Google for the id alone, so it stays free, and needs a
   }
 });
 
+test('a private repo is never read, even when GITHUB_TOKEN could see it', async () => {
+  const { extract } = await import('./extract.ts');
+  const real = globalThis.fetch;
+  const asked: string[] = [];
+  globalThis.fetch = (async (url: string) => {
+    asked.push(url);
+    return url.endsWith('/readme') ? new Response('secret plans') : new Response(JSON.stringify({ full_name: 'o/r', private: true }));
+  }) as typeof fetch;
+  try {
+    await assert.rejects(extract('https://github.com/o/r'), /private/);
+    assert.deepEqual(asked, ['https://api.github.com/repos/o/r']);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
 test('a summary with a malformed recipe or places, or without them, still reads', async () => {
   const { summaryShape } = await import('./ai.ts');
-  const base = { title: 't', summary: 's', takeaways: [], topic: 'Recipes', tags: [], relevance: '', relatedNotes: [] };
+  const base = { title: 't', summary: 's', takeaways: [], topic: 'Recipes', tags: [] };
   const old = summaryShape.parse(base);
   assert.equal(old.recipe, null);
   assert.deepEqual(old.places, []);

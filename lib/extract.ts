@@ -681,6 +681,9 @@ async function github(url: URL, previous?: Extra[]): Promise<Extracted> {
     return page;
   }
   const info: any = await infoRes.json();
+  // The token belongs to whoever runs this SiftLater, not to the user who saved the link: a token that can see
+  // private repos must not let anyone read them.
+  if (info.private !== false) throw new Error('That repository is private, so SiftLater cannot read it.');
   const readme = await api(`https://api.github.com/repos/${owner}/${repo}/readme`, {
     ...headers,
     accept: 'application/vnd.github.raw+json',

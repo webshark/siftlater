@@ -156,6 +156,9 @@ Security and privacy:
   "connects to your work" text or the score to it. A video's transcript is shared (the owner asked for it,
   and the video is public anyway); the full text of an article or repository is not, since that would
   republish someone else's page. Enrichment facts (`items.extras`) are shared: they describe the item.
+  So the model call that writes shared fields (`describe` in `lib/ai.ts`) never sees the owner's note, profile
+  or notes, or a hostile page could have them copied there; only `connect`, which writes what stays private, does.
+  The one exception is a picture's caption, the owner's own words about that picture.
 
 Behavior:
 - "Drop" and auto-expiry archive; nothing deletes data except the explicit Delete control on the site.
