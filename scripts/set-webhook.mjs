@@ -14,6 +14,7 @@ const stop = (why) => {
 };
 if (!site?.startsWith('https://')) stop('Give the site address, starting with https://, for example: npm run webhook -- https://your-site.vercel.app');
 if (!token || !secret) stop('TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET must be set in .env.local');
+if (secret.length < 24) stop('TELEGRAM_WEBHOOK_SECRET must be at least 24 random characters');
 
 const api = async (method, body = {}) => {
   const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {

@@ -50,10 +50,12 @@ const yaml = (v) => JSON.stringify(v); // a JSON string or list is valid YAML
 
 /**
  * Text written by the AI model goes into the vault as plain prose. Summaries are made from web pages, so a
- * hostile page could try to smuggle in a code block that a notes-app plugin (such as Obsidian's) would run, an HTML tag or a
- * remote image. Backticks, angle brackets and image marks are taken out of play.
+ * hostile page could try to smuggle in a code block that a notes-app plugin (such as Obsidian's) would run, an HTML tag, a
+ * remote image or a link to another app (obsidian://...). Backticks, tilde fences, angle brackets and brackets are taken out of play (backslashes first, so a planted one cannot undo an escape).
+ * The owner's own note keeps its links and [[wikilinks]]; only code, tags and images are taken out of it.
  */
-const plain = (text) => String(text).replace(/`/g, "'").replace(/</g, '&lt;').replace(/!\[/g, '!\\[');
+const plain = (text) => String(text).replace(/\\/g, '\\\\').replace(/`/g, "'").replace(/~~~/g, '~\\~~').replace(/</g, '&lt;').replace(/\[/g, '\\[')
+    .replace(/\b(?!https?:)([a-z][\w+.-]*):\/\//gi, '$1:/\\/');
 
 function note(i) {
   const title = (i.title || 'Untitled').replace(/\s+/g, ' ').trim();
@@ -79,7 +81,7 @@ function note(i) {
     i.relevance && `\n## How this connects to my work\n\n${plain(i.relevance)}`,
     // Links to the notes SiftLater matched it with, so the note is connected inside the vault.
     i.related_notes?.length && `\nRelated: ${i.related_notes.map((n) => `[[${String(n).replace(/[\[\]|#^]/g, ' ').trim()}]]`).join(', ')}`,
-    i.note && `\n## My note when saving\n\n${plain(i.note)}`,
+    i.note && `\n## My note when saving\n\n${String(i.note).replace(/`/g, "'").replace(/</g, '&lt;').replace(/!\[/g, '!\\[')}`,
     '',
     MARKER,
   ]

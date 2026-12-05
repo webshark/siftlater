@@ -22,7 +22,7 @@ async function* markdownFiles(dir) {
     if (entry.name.startsWith('.')) continue; // .obsidian, .trash, .git
     const path = join(dir, entry.name);
     if (entry.isDirectory()) yield* markdownFiles(path);
-    else if (entry.name.toLowerCase().endsWith('.md')) yield path;
+    else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) yield path; // not links, which can point anywhere
   }
 }
 

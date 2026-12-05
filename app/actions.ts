@@ -47,8 +47,9 @@ export async function disconnectWhatsApp() {
 
 export async function login(_prev: { error?: string } | undefined, form: FormData) {
   // A fixed pause makes guessing slow; the password itself is long and random.
-  // Vercel sets this header itself, so a visitor cannot fake another address.
-  const ip = (await headers()).get('x-forwarded-for')?.split(',')[0].trim() || 'unknown';
+  // The last address is the one the nearest proxy added (Vercel replaces the whole header with it); earlier ones
+  // are whatever the visitor sent. Self-hosted without a proxy in front, every visitor shares one count.
+  const ip = (await headers()).get('x-forwarded-for')?.split(',').at(-1)?.trim() || 'unknown';
   // Record first, pause, then count: guesses fired at the same moment are all counted before any is judged.
   await recordAttempt(ip);
   await new Promise((r) => setTimeout(r, 600));

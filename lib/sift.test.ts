@@ -185,6 +185,9 @@ test('planted links in model text are neutralized', () => {
   assert.equal(noLinks('see www.evil.example/x'), 'see [link]');
   assert.equal(noLinks('plain title'), 'plain title');
   assert.equal(noLinks('a..evil.com/x'), 'a..[link]');
+  assert.equal(noLinks('/disconnect now, ask @scam_bot'), '\u2215disconnect now, ask \uff20scam_bot');
+  assert.equal(noLinks('"/disconnect" (/disconnect) :/x @ab'), '"\u2215disconnect" (\u2215disconnect) :\u2215x \uff20ab');
+  assert.equal(noLinks('and/or a@b 24/7 vercel/next.js'), 'and/or a@b 24/7 vercel/next.js');
   // One long run of letters and dots would take seconds; Telegram shows at most 4000 characters anyway.
   const started = Date.now();
   assert.equal(noLinks('a.1'.repeat(40_000)).length, 4000);

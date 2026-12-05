@@ -42,7 +42,11 @@ export const noLinks = (s: string) =>
     .replace(/(?:https?:\/\/|www\.)\S+/giu, '[link]')
     .replace(/[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}(?::\d{1,5})?(?:[/?#]\S*|(?<=:\d{1,5}))/giu, '[link]')
     .replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?(?:[/?#]\S*)?/g, '[link]')
-    .replace(/[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/giu, '[email]');
+    .replace(/[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}/giu, '[email]')
+    // Telegram also makes "@name" open a profile and "/word" send that command to the bot when tapped, so a planted
+    // "/disconnect" would be one tap away. Look-alike characters keep the text readable without the link.
+    .replace(/(^|[^\p{L}\p{N}_])@(?=[A-Za-z0-9_])/gu, '$1\uff20')
+    .replace(/(^|[^\p{L}\p{N}_/<>])\/(?=[A-Za-z0-9_])/gu, '$1\u2215');
 
 /** Escaped for Telegram HTML with links neutralized: the one way outside text goes into a message. */
 export const safe = (s: string) => esc(noLinks(s));
