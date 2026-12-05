@@ -2,6 +2,7 @@
 
 import Link, { useLinkStatus } from 'next/link';
 import { useState, type ReactNode } from 'react';
+import { rememberFrom } from './BackLink.tsx';
 
 // A link to an item that starts loading its page the moment you show intent (pointer over it, finger down,
 // keyboard focus), so by the time the click lands the page is usually already there. The page comes from
@@ -12,7 +13,7 @@ export function ItemLink({ href, className, children, ...rest }: { href: string;
   const [intent, setIntent] = useState(false);
   const warm = () => setIntent(true);
   return (
-    <Link href={href} className={className} prefetch={intent ? true : false} onMouseEnter={warm} onTouchStart={warm} onFocus={warm} {...rest}>
+    <Link href={href} className={className} prefetch={intent ? true : false} onMouseEnter={warm} onTouchStart={warm} onFocus={warm} onClick={() => rememberFrom(href)} {...rest}>
       {children}
       <Opening />
     </Link>

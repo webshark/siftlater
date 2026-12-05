@@ -11,6 +11,7 @@ import { ShareButton, ShareLink } from '@/app/_components/ShareLink.tsx';
 import { AutoRefresh } from '@/app/_components/AutoRefresh.tsx';
 import { MarkViewed } from '@/app/_components/MarkViewed.tsx';
 import { ItemLink } from '@/app/_components/ItemLink.tsx';
+import { BackLink } from '@/app/_components/BackLink.tsx';
 import { Embed } from '@/app/_components/Embed.tsx';
 import { Credit } from '@/app/_components/Credit.tsx';
 import { embedFor } from '@/lib/embed.ts';
@@ -88,10 +89,10 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
       {/* The page follows the item's language: right to left for Hebrew, Arabic and the like. */}
       <div className="wrap wrap--item" lang={item.lang ?? undefined} dir={isRtl(item.lang) ? 'rtl' : undefined}>
         <header className="bar bar--item" dir="ltr">
-          <a className="btn btn--soft back" href="/">
+          <BackLink className="btn btn--soft back">
             <Icon name="back" size={18} />
             <span className="back__text">Back</span>
-          </a>
+          </BackLink>
           <div className="bar__actions">
             <form action={markAsNew} className="hide-phone">
               <input type="hidden" name="id" value={item.id} />
