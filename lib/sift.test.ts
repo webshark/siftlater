@@ -1240,3 +1240,57 @@ test('detailCard puts up to three short stats aside and keeps every other fact',
   assert.deepEqual(rows.map((r) => r.label), ['Platform', 'Year', 'Website']);
   assert.equal(detailCard(detail('company', 'Acme', [['Website', 'acme.example', 'https://acme.example']])!).stats.length, 0);
 });
+
+test('catalog artwork is kept only from the catalogs\' own image hosts, over https', async () => {
+  const { artwork, detail } = await import('./enrichments/details.ts');
+  assert.equal(artwork('https://is1-ssl.mzstatic.com/image/thumb/a/600x600bb.jpg'), 'https://is1-ssl.mzstatic.com/image/thumb/a/600x600bb.jpg');
+  assert.equal(artwork('https://image.tmdb.org/t/p/w342/abc.jpg'), 'https://image.tmdb.org/t/p/w342/abc.jpg');
+  assert.equal(artwork('http://i.scdn.co/image/ab67'), undefined);
+  assert.equal(artwork('https://evil.example/mzstatic.com.jpg'), undefined);
+  assert.equal(artwork('https://mzstatic.com.evil.example/a.jpg'), undefined);
+  assert.equal(artwork('javascript:alert(1)'), undefined);
+  assert.equal(detail('app', 'X', [], undefined, 'https://evil.example/a.png')!.image, undefined);
+  assert.equal('image' in detail('app', 'X', [])!, false);
+});
+
+test('dates read as written and countdowns count calendar days', async () => {
+  const { countdown, dateParts, dayText } = await import('./when.ts');
+  assert.deepEqual(dateParts('2027-06-18T19:30+01:00'), { day: 18, month: 'Jun', year: '2027', time: '19:30' });
+  assert.deepEqual(dateParts('2027-06-18'), { day: 18, month: 'Jun', year: '2027', time: null });
+  assert.equal(dateParts('2027-13-01'), null);
+  assert.equal(dayText('2027-06-18'), '18 Jun 2027');
+  assert.equal(dayText('next spring'), 'next spring');
+  const at = (day: string) => countdown(day, '2026-12-05', 'Closed').text;
+  assert.equal(at('2026-12-04'), 'Closed');
+  assert.equal(at('2026-12-05'), 'Today');
+  assert.equal(at('2026-12-06'), 'Tomorrow');
+  assert.equal(at('2026-12-15'), 'In 10 days');
+  assert.equal(at('2027-01-05'), 'In 4 weeks');
+  assert.equal(at('2027-06-05'), 'In 6 months');
+  assert.equal(at('2029-12-05'), 'In 3 years');
+  assert.equal(countdown('2026-12-01', '2026-12-05', 'Happened', '2026-12-08').text, 'On now');
+  assert.equal(countdown('2026-12-01', '2026-12-05', 'Happened', '2026-12-04').text, 'Happened');
+});
+
+test('shelves gather Enrichments across items and leave past dates off Coming up', async () => {
+  const { shelves } = await import('./shelves.ts');
+  const at = '2026-12-01T00:00:00Z';
+  const item = (id: number, extras: unknown[]) => ({ id, title: `Item ${id}`, extras }) as never;
+  const s = shelves([
+    item(1, [{ type: 'event', name: 'Gig', start: '2026-12-20T20:00', end: null, venue: null, tickets: null, checkedAt: at },
+      { type: 'event', name: 'Show', start: '2026-11-20', end: '2026-12-31', venue: null, tickets: null, checkedAt: at }]),
+    item(2, [{ type: 'event', name: 'Old', start: '2026-11-01', end: null, venue: null, tickets: null, checkedAt: at },
+      { type: 'deal', offer: '20% off', code: null, expiry: '2026-12-10', checkedAt: at }]),
+    item(3, [{ type: 'job', name: 'Engineer', facts: [{ label: 'Apply by', value: '2026-12-05' }], checkedAt: at },
+      { type: 'movie', name: 'Film', facts: [], checkedAt: at }]),
+    item(4, [{ type: 'recipe', from: 'page', name: 'Soup', servings: null, time: null, ingredients: [], steps: [], checkedAt: at },
+      { type: 'place', name: 'Cafe A', area: 'Lisbon', kind: 'cafe', placeId: null, checkedAt: at },
+      { type: 'place', name: 'Bar B', area: null, kind: 'bar', placeId: null, checkedAt: at }]),
+    item(5, [{ type: 'place', name: 'cafe a', area: 'lisbon', kind: 'cafe', placeId: null, checkedAt: at },
+      { type: 'place', name: 'Shop C', area: 'Lisbon', kind: 'shop', placeId: null, checkedAt: at }, null]),
+  ], '2026-12-05');
+  assert.deepEqual(s.comingUp.map((d) => [d.what, d.name]), [['Event', 'Show'], ['Apply by', 'Engineer'], ['Deal ends', '20% off'], ['Event', 'Gig']]);
+  assert.deepEqual(s.cookbook.map((c) => c.recipe.name), ['Soup']);
+  assert.deepEqual(s.media.map((m) => m.detail.name), ['Film']);
+  assert.deepEqual(s.places.map((a) => [a.area, a.places.map((p) => p.place.name)]), [['Lisbon', ['Cafe A', 'Shop C']], ['Other places', ['Bar B']]]);
+});

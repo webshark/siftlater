@@ -4,6 +4,7 @@ import { mapsLink, type ChecklistExtra, type PlaceExtra, type RecipeExtra } from
 import { labels } from '@/lib/labels.ts';
 import { CookMode } from '@/app/_components/CookMode.tsx';
 import { Icon, type IconName } from '@/app/_components/Icon.tsx';
+import { TickList } from '@/app/_components/TickList.tsx';
 
 type L = ReturnType<typeof labels>;
 
@@ -19,29 +20,16 @@ function SectionHeading({ icon, children }: { icon: IconName; children: string }
   return <h2 className="eyebrow extra-heading"><IconBadge name={icon} />{children}</h2>;
 }
 
-/** Items to tick off as you go, shared by recipes and checklists. Nothing is saved: a reload starts again. */
-export function TickList({ items }: { items: string[] }) {
-  return (
-    <ul className="ticks">
-      {items.map((x, i) => (
-        <li key={i}>
-          <label dir="auto"><input type="checkbox" /> <span>{x}</span></label>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-export function ChecklistSection({ checklist, t }: { checklist: ChecklistExtra; t: L }) {
+export function ChecklistSection({ checklist, t, scope }: { checklist: ChecklistExtra; t: L; scope: string }) {
   return (
     <section className="panel">
       <SectionHeading icon="checklist">{t.checklist}</SectionHeading>
-      <TickList items={checklist.items} />
+      <TickList items={checklist.items} storageKey={scope + ':checklist'} />
     </section>
   );
 }
 
-export function RecipeSection({ recipe, t }: { recipe: RecipeExtra; t: L }) {
+export function RecipeSection({ recipe, t, scope }: { recipe: RecipeExtra; t: L; scope: string }) {
   const steps = Array.isArray(recipe.steps) ? recipe.steps : [];
   return (
     <section className="panel recipe">
@@ -55,7 +43,7 @@ export function RecipeSection({ recipe, t }: { recipe: RecipeExtra; t: L }) {
           {recipe.time && (<div><dt className="fact-label"><Icon name="clock" size={14} />{t.time}</dt><dd dir="auto">{recipe.time}</dd></div>)}
         </dl>
       )}
-      <TickList items={recipe.ingredients} />
+      <TickList items={recipe.ingredients} storageKey={scope + ':ingredients'} />
       {recipe.from === 'model' && <p className="muted recipe__note">Read from the video or post. Check the quantities against it.</p>}
       {steps.length > 0 && (
         <>

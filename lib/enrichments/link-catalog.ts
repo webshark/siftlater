@@ -153,7 +153,8 @@ async function film(url: URL, reader: CatalogReaders): Promise<DetailExtra | nul
     ['Rent (' + reader.watchRegion + ')', namesOf(watch?.rent), watchUrl],
     ['Buy (' + reader.watchRegion + ')', namesOf(watch?.buy), watchUrl],
     webFact('Availability', watchUrl, 'Check on TMDB · data from JustWatch'),
-  ], 'TMDB');
+  ], 'TMDB', typeof p.poster_path === 'string' && /^\/[\w-]{1,80}\.(?:jpg|png)$/.test(p.poster_path)
+    ? 'https://image.tmdb.org/t/p/w342' + p.poster_path : null);
 }
 
 async function musicAndPodcasts(url: URL, host: string, parts: string[], reader: CatalogReaders): Promise<DetailExtra | null> {
@@ -167,7 +168,7 @@ async function musicAndPodcasts(url: URL, host: string, parts: string[], reader:
     return detail(isPodcast ? 'podcast' : 'music', p?.title, [
       ['Format', { track: 'Track', album: 'Album', artist: 'Artist', show: 'Show', episode: 'Episode' }[kind]],
       ['Artist or show', p?.author_name], ['Listen', 'Open in Spotify', href],
-    ], 'Spotify');
+    ], 'Spotify', p?.thumbnail_url);
   }
   if (host === 'itunes.apple.com' || host === 'apps.apple.com' || host === 'podcasts.apple.com' || host === 'music.apple.com') {
     const song = url.searchParams.get('i');
@@ -184,17 +185,20 @@ async function musicAndPodcasts(url: URL, host: string, parts: string[], reader:
       ['Price', p.formattedPrice ?? amount(p.price, p.currency)],
       ['Rating', number(p.averageUserRating) !== null && p.userRatingCount > 0 ? p.averageUserRating.toFixed(1) + ' / 5' : null],
       ['Developer', p.artistName], ['Version', p.version],
-    ], 'Apple');
+    ], 'Apple', p.artworkUrl512 ?? p.artworkUrl100);
     if (p.kind === 'podcast') return detail('podcast', p.collectionName ?? p.trackName, [
       ['Host or publisher', p.artistName], ['Genre', p.primaryGenreName], ['Episodes', count(p.trackCount)], webFact('Feed', p.feedUrl, 'RSS feed'),
-    ], 'Apple');
+    ], 'Apple', p.artworkUrl600 ?? p.artworkUrl100);
     if (host === 'music.apple.com') return detail('music', p.trackName ?? p.collectionName ?? p.artistName, [
       ['Artist', p.artistName], ['Album', p.trackName ? p.collectionName : null], ['Genre', p.primaryGenreName],
       ['Length', typeof p.trackTimeMillis === 'number' ? seconds(p.trackTimeMillis / 1000) : null],
-    ], 'Apple');
+    ], 'Apple', appleArt(p.artworkUrl100));
   }
   return null;
 }
+
+// Apple serves its artwork at any size the URL names; the 100px one is too small for a card.
+const appleArt = (url: unknown) => (typeof url === 'string' ? url.replace(/\/100x100bb\.(jpg|png)$/, '/600x600bb.$1') : null);
 
 async function steam(parts: string[], reader: CatalogReaders): Promise<DetailExtra | null> {
   const id = parts[0] === 'app' ? parts[1] : '';
@@ -208,7 +212,7 @@ async function steam(parts: string[], reader: CatalogReaders): Promise<DetailExt
     ['Price (' + reader.watchRegion + ')', p.is_free ? 'Free' : p.price_overview?.final_formatted],
     ['Metacritic', number(p.metacritic?.score) !== null && p.metacritic.score <= 100 ? p.metacritic.score + ' / 100' : null],
     ['Developer', names(p.developers)], ['Release', p.release_date?.date],
-  ], 'Steam');
+  ], 'Steam', p.header_image);
 }
 
 const orgClasses = new Set(['Q4830453', 'Q6881511', 'Q43229', 'Q783794', 'Q891723', 'Q2085381', 'Q163740']);

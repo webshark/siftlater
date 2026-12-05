@@ -110,7 +110,16 @@ export async function listItems(uid: number, opts: { tab?: Tab; topic?: string; 
   return rows.map(asItem);
 }
 
-export type Counts = Record<Tab, number> & { /** Items with a public link right now. */ shared: number };
+export type Counts = Record<Tab, number> & {
+  /** Items with a public link right now. */ shared: number;
+  /** Ready items with an Enrichment that has a shelf (`SHELF_TYPES`). */ shelves: number;
+};
+
+/** Enrichment types the Shelves page gathers across items. */
+export const SHELF_TYPES = ['recipe', 'book', 'movie', 'music', 'podcast', 'place', 'itinerary', 'event', 'deal', 'job'];
+const SHELF_MATCH = SHELF_TYPES.map((type) => JSON.stringify([{ type }]));
+// An archived item stays off the shelves unless it was kept: dropping one says it is not wanted.
+const ON_SHELF = `status = 'ready' and (archived_at is null or kept)`;
 
 export async function counts(uid: number): Promise<Counts> {
   const [r] = await sql`
@@ -119,9 +128,20 @@ export async function counts(uid: number): Promise<Counts> {
            count(*) filter (where kept)::int as keep,
            count(*) filter (where archived_at is not null)::int as archive,
            count(*) filter (where share_token is not null)::int as shared,
+           count(*) filter (where ${sql.unsafe(ON_SHELF)} and extras @> any(${SHELF_MATCH}::jsonb[]))::int as shelves,
            count(*)::int as all
     from items where user_id = ${uid}`;
   return r as Counts;
+}
+
+// ponytail: the newest 500 shelf items; page it if a shelf ever needs more.
+/** Ready items with an Enrichment that belongs on a shelf, newest first. */
+export async function shelfItems(uid: number): Promise<Item[]> {
+  const rows = await sql`
+    select ${sql.unsafe(cols)} from items
+    where user_id = ${uid} and ${sql.unsafe(ON_SHELF)} and extras @> any(${SHELF_MATCH}::jsonb[])
+    order by created_at desc limit 500`;
+  return rows.map(asItem);
 }
 
 export async function topics(uid: number): Promise<{ topic: string; n: number; color: number | null }[]> {

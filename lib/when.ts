@@ -78,3 +78,36 @@ export function dateFromInput(value: string, now = new Date(), tz = timeZone()):
 /** "Sat 5 Dec", for showing when a snooze ends. */
 export const shortDate = (iso: string, tz = timeZone()) =>
   new Date(iso).toLocaleDateString('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short' });
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** A date as written ("2027-06-18" or "2027-06-18T19:30+01:00") in parts, keeping the source's own local time. */
+export function dateParts(value: string): { day: number; month: string; year: string; time: string | null } | null {
+  const m = value.match(/^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d:\d\d))?/);
+  if (!m || !MONTHS[Number(m[2]) - 1]) return null;
+  return { day: Number(m[3]), month: MONTHS[Number(m[2]) - 1], year: m[1], time: m[4] ?? null };
+}
+/** "18 Jun 2027", or the value unchanged when it is not a date. */
+export const dayText = (value: string) => {
+  const p = dateParts(value);
+  return p ? `${p.day} ${p.month} ${p.year}` : value;
+};
+
+/**
+ * How far a day is from today, in words, with all dates as "YYYY-MM-DD" on the reader's own calendar. `end` is the
+ * last day of something that lasts several days. Pages render it
+ * in the browser (`<Countdown>`): the item page is cached for a day, so a server-made "in 3 days" would go stale.
+ */
+export function countdown(day: string, today: string, past: string, end?: string | null): { text: string; days: number } {
+  const days = Math.round((Date.parse(day + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86_400_000);
+  // Something that has started but not ended (a festival, a long exhibition) is on now, not past.
+  if (days < 0 && end && end >= today) return { text: 'On now', days: 0 };
+  const text =
+    days < 0 ? past
+    : days === 0 ? 'Today'
+    : days === 1 ? 'Tomorrow'
+    : days < 14 ? `In ${days} days`
+    : days < 60 ? `In ${Math.round(days / 7)} weeks`
+    : days < 730 ? `In ${Math.round(days / 30.4)} months`
+    : `In ${Math.round(days / 365)} years`;
+  return { text, days };
+}

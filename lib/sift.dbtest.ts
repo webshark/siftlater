@@ -50,7 +50,7 @@ test('tabs: an item is in exactly the lists its state says', async () => {
   const kept = await item('kept', 'kept = true, viewed_at = now()');
   const archived = await item('archived', 'archived_at = now()');
   const snoozed = await item('snoozed', "snooze_until = now() + interval '2 days'");
-  assert.deepEqual(await I.counts(U), { new: 1, viewed: 2, keep: 1, archive: 1, shared: 0, all: 5 });
+  assert.deepEqual(await I.counts(U), { new: 1, viewed: 2, keep: 1, archive: 1, shared: 0, shelves: 0, all: 5 });
   assert.deepEqual(ids(await I.listItems(U, { tab: 'new' })), [fresh]);
   assert.deepEqual(ids(await I.listItems(U, { tab: 'archive' })), [archived]);
   assert.deepEqual(ids(await I.listItems(U, { tab: 'keep' })), [kept]);
@@ -121,7 +121,7 @@ test('triage: Favorite and Done leave New, Drop archives, nothing is deleted', a
   assert.ok(await I.triage(U, d, 'done', later));
   assert.ok(await I.triage(U, x, 'drop', later));
   assert.equal(await I.triage(U, 999, 'keep', later), false, 'an item that is gone');
-  assert.deepEqual(await I.counts(U), { new: 0, viewed: 2, keep: 1, archive: 1, shared: 0, all: 3 });
+  assert.deepEqual(await I.counts(U), { new: 0, viewed: 2, keep: 1, archive: 1, shared: 0, shelves: 0, all: 3 });
   assert.ok((await row(x)).archived_at);
 });
 
@@ -309,12 +309,24 @@ test('expiry and sharing switches', async () => {
   assert.ok(old);
 });
 
+test('shelves hold ready items with a shelf Enrichment, and leave dropped ones off unless kept', async () => {
+  const shelf = (type: string) => `extras = '[{"type":"x"},{"type":"${type}"}]'::jsonb`;
+  const recipe = await item('recipe', shelf('recipe'));
+  const keptArchived = await item('kept book', `${shelf('book')}, kept = true, archived_at = now()`);
+  await item('dropped', `${shelf('movie')}, archived_at = now()`);
+  await item('pending', `${shelf('event')}, status = 'pending'`);
+  await item('repo', shelf('repo'));
+  await item('plain');
+  assert.deepEqual(ids(await I.shelfItems(U)).sort(), [recipe, keptArchived].sort());
+  assert.equal((await I.counts(U)).shelves, 2);
+});
+
 test('one user never sees, changes or is matched against another user\'s items', async () => {
   const B = Number((await sql`insert into users (email) values ('b@t.invalid') returning id`)[0].id);
   const model = 'gateway:alibaba/qwen3-embedding-0.6b';
   // User 1's things, in every state the queries below look for.
   const waiting = await item('mine', "topic = 'Recipes', score = 5, waiting_since = now() - interval '30 days', cover = '\\x00'::bytea, cover_mime = 'image/png'");
-  const kept = await item('kept', "topic = 'Recipes', kept = true, viewed_at = now() - interval '30 days'");
+  const kept = await item('kept', "topic = 'Recipes', kept = true, viewed_at = now() - interval '30 days', extras = '[{\"type\":\"recipe\"}]'::jsonb");
   const snoozed = await item('snoozed', "snooze_until = now() - interval '1 hour'");
   const warned = await item('warned', "waiting_since = now() - interval '30 days', last_call_at = now() - interval '4 days'");
   await I.setEmbedding(U, waiting, [1, 0, 0], model);
@@ -326,10 +338,12 @@ test('one user never sees, changes or is matched against another user\'s items',
   assert.ok((await I.pickForToday(U, 3)).length);
 
   // Everything the other user can read about them: nothing.
-  assert.deepEqual(await I.counts(B), { new: 0, viewed: 0, keep: 0, archive: 0, shared: 0, all: 0 });
+  assert.deepEqual(await I.counts(B), { new: 0, viewed: 0, keep: 0, archive: 0, shared: 0, shelves: 0, all: 0 });
   assert.deepEqual(await I.listItems(B, { tab: 'all' }), []);
   assert.deepEqual(await I.listItems(B, { q: 'mine', qv: [1, 0, 0] }), []);
   assert.deepEqual(await I.topics(B), []);
+  assert.equal((await I.counts(U)).shelves, 1);
+  assert.deepEqual(await I.shelfItems(B), []);
   assert.equal(await I.getItem(B, waiting), null);
   assert.equal(await I.itemPage(B, waiting), null);
   assert.equal(await I.getContent(B, waiting), null);

@@ -94,6 +94,7 @@ Run `npm run typecheck && npm test` before you finish any change, and `npm run t
 | `docs/email-plan.md`, `docs/mcp-plan.md` | Plans only. Neither is built, so do not take them for features |
 | `lib/auth.ts`, `lib/session.ts`, `proxy.ts` | Password gate and session cookie (signed for one user id); `requireUser()` loads the user |
 | `app/page.tsx`, `app/item/[id]/page.tsx` | Inbox and item page (server components) |
+| `app/shelves/page.tsx`, `lib/shelves.ts` | Shelves: saves gathered across items by their Enrichments (Coming up, Cookbook, Reading list, Watch and listen, Places) |
 | `app/save/page.tsx` | Save page for the phone's Share menu (`share_target` in `app/manifest.ts`) and the Settings bookmarklet; saving takes a tap (`saveLinks` in `app/actions.ts`) |
 | `app/s/[token]/` | Public share page and its image route; no sign-in, the random token is the key |
 | `app/actions.ts` | Server actions for the site |

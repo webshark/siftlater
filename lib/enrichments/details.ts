@@ -15,18 +15,30 @@ export type DetailExtra = {
   checkedAt: string;
   /** A fixed provider name when the saved link identified a catalog entry. */
   provider?: string;
+  /** Cover art, a poster or an app icon, from the catalog's own image host (`artwork`). */
+  image?: string;
 };
+
+// Catalogs whose answers include a picture, and the hosts those pictures are served from. A picture from anywhere
+// else is dropped: the card loads it in the reader's browser, so it must come from the catalog that was asked.
+const ART_HOSTS = /(?:^|\.)(?:mzstatic\.com|scdn\.co|spotifycdn\.com|steamstatic\.com|image\.tmdb\.org)$/;
+export function artwork(value: unknown): string | undefined {
+  const link = webLink(value);
+  if (!link) return undefined;
+  const url = new URL(link);
+  return url.protocol === 'https:' && ART_HOSTS.test(url.hostname) ? url.href : undefined;
+}
 
 export function isDetail(extra: { type: string }): extra is DetailExtra {
   return !!extra && Object.hasOwn(detailHeadings, extra.type) && 'facts' in extra && Array.isArray(extra.facts);
 }
 
 export type Fact = [label: string, value: unknown, href?: unknown];
-export function detail(type: DetailType, name: unknown, facts: Fact[], provider?: string): DetailExtra | null {
+export function detail(type: DetailType, name: unknown, facts: Fact[], provider?: string, image?: unknown): DetailExtra | null {
   const title = plain(name, 240);
   if (!title) return null;
   return {
-    type, name: title, provider, checkedAt: new Date().toISOString(),
+    type, name: title, provider, ...(artwork(image) && { image: artwork(image) }), checkedAt: new Date().toISOString(),
     facts: facts.flatMap(([label, value, href]) => {
       const text = plain(value, label === 'Abstract' ? 2400 : 500);
       return text ? [{ label, value: text, href: webLink(href) ?? undefined }] : [];

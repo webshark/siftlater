@@ -2,9 +2,11 @@ import type { Extra, PlaceExtra } from '@/lib/extras.ts';
 import { mapsLink, placeExtra } from '@/lib/extras.ts';
 import { sourceHeadings, type SourceExtra } from '@/lib/enrichments/source.ts';
 import { CopyExcerpt } from './CopyExcerpt';
-import { TickList } from './Extras';
+import { TickList } from './TickList';
+import { Countdown } from './Countdown';
+import { dayText } from '@/lib/when.ts';
 
-export function SourceSection({ extra, places }: { extra: SourceExtra; places: PlaceExtra[] }) {
+export function SourceSection({ extra, places, scope }: { extra: SourceExtra; places: PlaceExtra[]; scope: string }) {
   return (
     <section className="panel source-extra">
       <h2 className="eyebrow">{sourceHeadings[extra.type]}</h2>
@@ -13,7 +15,7 @@ export function SourceSection({ extra, places }: { extra: SourceExtra; places: P
           {extra.name && <p dir="auto"><strong>{extra.name}</strong></p>}
           {extra.tools.length > 0 && <p dir="auto">{extra.type === 'workout' ? 'Equipment' : 'Tools'} · {extra.tools.join(', ')}</p>}
           {extra.materials.length > 0 && <p dir="auto">Materials · {extra.materials.join(', ')}</p>}
-          <TickList items={extra.steps} />
+          <TickList items={extra.steps} storageKey={scope + ':' + extra.type} />
         </>
       ) : extra.type === 'itinerary' ? (
         <ol className="source-extra__list">
@@ -35,7 +37,9 @@ export function SourceSection({ extra, places }: { extra: SourceExtra; places: P
       ) : extra.type === 'deal' ? (
         <>
           <p dir="auto">{extra.offer}</p>
-          {extra.expiry && <p>Expires <time dateTime={extra.expiry}>{extra.expiry}</time></p>}
+          {extra.expiry && (
+            <p>Expires <time dateTime={extra.expiry}>{dayText(extra.expiry)}</time> <Countdown at={extra.expiry} past="Expired" /></p>
+          )}
           {extra.code && <><code dir="ltr">{extra.code}</code> <CopyExcerpt text={extra.code} label="Copy code" /></>}
         </>
       ) : 'entries' in extra && (

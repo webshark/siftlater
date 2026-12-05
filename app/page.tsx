@@ -119,9 +119,15 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<Re
           {copy.sub && <p>{copy.sub}</p>}
         </section>
 
-        {(topicList.length > 0 || (sharing() && counts.shared > 0)) && (
+        {(topicList.length > 0 || counts.shelves > 0 || (sharing() && counts.shared > 0)) && (
           <div className="topics" role="group" aria-label="Topics">
             <span className="topics__label">Topics, sorted for you</span>
+            {counts.shelves > 0 && (
+              <a className="chip" href="/shelves" style={{ '--tint': '#ECEAF5', '--dot': '#14121F' } as React.CSSProperties}>
+                <Icon name="shelves" size={14} />
+                <span>Shelves</span>
+              </a>
+            )}
             {sharing() && counts.shared > 0 && (
               <a
                 className="chip"

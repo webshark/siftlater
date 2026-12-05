@@ -186,7 +186,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
 
             {/* A checklist holds the same points in full, to tick off: it takes the takeaways' place. */}
             {checklist ? (
-              <ChecklistSection checklist={checklist} t={t} />
+              <ChecklistSection checklist={checklist} t={t} scope={'item-' + item.id} />
             ) : item.takeaways.length > 0 && (
               <section className="takes">
                 <h2 className="eyebrow">{t.takeaways}</h2>
@@ -201,9 +201,9 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
               </section>
             )}
 
-            {recipe && <RecipeSection recipe={recipe} t={t} />}
+            {recipe && <RecipeSection recipe={recipe} t={t} scope={'item-' + item.id} />}
             {places.length > 0 && <PlacesSection places={places} t={t} />}
-            <CatalogSection extras={item.extras} />
+            <CatalogSection extras={item.extras} scope={'item-' + item.id} />
             {recipient && (
               <section className="panel">
                 <h2 className="eyebrow">Gift idea</h2>

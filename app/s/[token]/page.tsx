@@ -95,7 +95,7 @@ export default async function SharedPage({ params }: Props) {
 
           {/* The same enrichment sections as the item page, in the same order. */}
           {checklist ? (
-            <ChecklistSection checklist={checklist} t={t} />
+            <ChecklistSection checklist={checklist} t={t} scope={'share-' + token} />
           ) : item.takeaways.length > 0 && (
             <section className="takes">
               <h2 className="eyebrow">{t.takeaways}</h2>
@@ -110,9 +110,9 @@ export default async function SharedPage({ params }: Props) {
             </section>
           )}
 
-          {recipe && <RecipeSection recipe={recipe} t={t} />}
+          {recipe && <RecipeSection recipe={recipe} t={t} scope={'share-' + token} />}
           {places.length > 0 && <PlacesSection places={places} t={t} />}
-          <CatalogSection extras={item.extras} />
+          <CatalogSection extras={item.extras} scope={'share-' + token} />
 
           {(item.summary || item.takeaways.length > 0 || checklist || recipe || places.length > 0) && (
             <AiContentNote url={item.url} />

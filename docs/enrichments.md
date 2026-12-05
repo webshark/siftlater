@@ -60,7 +60,15 @@ There are three ways to detect one, cheapest first:
    `detailHeadings` in `lib/enrichments/details.ts` and build it with `detail(type, name, facts)`. It shows as a
    card in `app/_components/CatalogSection.tsx`; give the type an icon and colour in `detailLooks` there. An
    `About` fact becomes the description, up to three short facts whose labels are in `STAT_LABELS` show large,
-   and the rest are rows, with icons by label from `rowIcons`.
+   and the rest are rows, with icons by label from `rowIcons`. Pass a picture as the fifth argument to `detail()`
+   to show a cover, poster or icon: `artwork()` keeps it only from a catalog's own image host (`ART_HOSTS`), over
+   https, so add the host there when you add a catalog. A shape for it goes in `detailLooks`.
+
+   A date written as `YYYY-MM-DD` shows as a date, and a deadline label in `DEADLINES` adds a countdown. Countdowns
+   are worked out in the browser (`<Countdown>`), because the item page is cached for a day.
+
+   Lists to tick off use `<TickList>`. Ticks are kept in the reader's browser, per item, and are matched by their
+   text, so a re-read keeps the ones that still apply.
 6. **Test it.** One test in `lib/sift.test.ts`, like "repoExtra keeps only checked facts from GitHub": a good
    answer, a hostile one (wrong types, a `javascript:` link), and an error answer. Pure, no network: stub
    `fetch` when a lookup is involved, as the place lookup test does.
@@ -95,8 +103,8 @@ These come from `AGENTS.md`; an enrichment that breaks one will not be merged.
 
 Useful work for a first contribution to the framework itself, not only a type:
 
-- **Across items.** A view of every saved place by city, and the bot answering "where was that ramen place?"
-  from places rather than summaries.
+- **Across items.** The bot answering "where was that ramen place?" from places rather than summaries. The
+  Shelves page (`app/shelves/page.tsx`) already gathers places by area, recipes, books, films and dates.
 - **A shopping list** button on the Telegram card of a recipe.
 - **Refreshing.** Facts are read once. Kept items could be re-checked in the morning run.
 
@@ -113,12 +121,12 @@ Open an issue before starting one of these, so two people do not build it twice.
 | `model` | Downloads, license, size | Hugging Face API |
 | `tool` | What it is, site, repository (AI tools and apps named in a video) | GitHub search, checked by lookup |
 | `paper` | Authors, abstract, citations and linked code when available | arXiv, DOI or Semantic Scholar links |
-| `book` | Author, year, pages, cover | Open Library (no key) |
-| `movie` | Year, rating, runtime and regional watch providers when available | Movie metadata or IMDb/TMDB link with TMDB token |
-| `music` | Track, album or artist with a click-to-load player on Spotify and a listen link | Spotify oEmbed, Apple Music lookup, schema.org |
-| `podcast` | Show, length and credited guests when published | Spotify, Apple Podcasts, audio RSS and schema.org |
-| `app` | Platform, price, rating | Apple App Store lookup and Google Play/schema.org |
-| `game` | Platform, store price and Metacritic score when available | Steam store data or schema.org |
+| `book` | Author, year, pages, reading time, cover | Open Library (no key) |
+| `movie` | Year, rating, runtime, poster and regional watch providers when available | Movie metadata or IMDb/TMDB link with TMDB token |
+| `music` | Track, album or artist with cover art, a click-to-load player on Spotify and a listen link | Spotify oEmbed, Apple Music lookup, schema.org |
+| `podcast` | Show, artwork, length and credited guests when published | Spotify, Apple Podcasts, audio RSS and schema.org |
+| `app` | Icon, platform, price, rating | Apple App Store lookup and Google Play/schema.org |
+| `game` | Header image, platform, store price and Metacritic score when available | Steam store data or schema.org |
 | `company` | Description and official site when known | Main entity from a publisher, Wikipedia or Wikidata |
 | `person` | Name, public role or description, and official site when known | Person profile metadata, Wikipedia or Wikidata |
 | `product` | Price, availability, rating | schema.org |
@@ -132,7 +140,7 @@ Open an issue before starting one of these, so two people do not build it twice.
 
 | Type | Facts | Source |
 |---|---|---|
-| `recipe` | Ingredients, steps, time, servings; keep the screen on. Shopping list still to come | schema.org, or the model |
+| `recipe` | Ingredients to tick off, steps, time, servings; keep the screen on. Shopping list still to come | schema.org, or the model |
 | `howto` | Steps, tools, materials | schema.org, or the transcript |
 | `workout` | Exercises, sets, reps, equipment | transcript |
 | `checklist` | Things to do or check, to tick off: checklists, tips, rules, steps. Replaces the takeaways on the page | the model |
@@ -141,8 +149,8 @@ Open an issue before starting one of these, so two people do not build it twice.
 
 | Type | Facts | Source |
 |---|---|---|
-| `event` | Date, venue, tickets; calendar file, snooze until a week before | schema.org |
-| `deal` | Code, discount and a day-before snooze for a verified expiry date | Saved material. Full ISO or written English dates with a year. |
+| `event` | Date, venue, tickets and a countdown; calendar file, snooze until a week before | schema.org |
+| `deal` | Code, discount, a countdown and a day-before snooze for a verified expiry date | Saved material. Full ISO or written English dates with a year. |
 
 ### Located things
 

@@ -2329,6 +2329,79 @@ button {
   font-size: 13px;
 }
 
+/* The title row: a picture or date tile beside the name. A wide picture (a game banner) sits above it instead. */
+.catalog-card__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.catalog-card__name {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.art {
+  flex: none;
+  object-fit: cover;
+  background: color-mix(in srgb, var(--tint, var(--coral)) 12%, var(--card));
+}
+.art--poster { inline-size: 96px; aspect-ratio: 2 / 3; border-radius: 10px; }
+.art--square { inline-size: 96px; aspect-ratio: 1; border-radius: 10px; }
+.art--icon { inline-size: 72px; aspect-ratio: 1; border-radius: 22%; }
+.art--wide { inline-size: 100%; aspect-ratio: 460 / 215; border-radius: 14px; }
+
+/* An event's date as a calendar leaf, in the card's tint. */
+.date-tile {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  inline-size: 68px;
+  padding: 8px 0;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--tint, var(--coral)) 14%, var(--card));
+  color: color-mix(in srgb, var(--tint, var(--coral)) 55%, var(--ink));
+  font-size: 12px;
+  line-height: 1.3;
+}
+.date-tile b {
+  font: 800 28px/1.05 var(--display);
+}
+
+/* "In 12 days": warm when it is close, quiet once it has passed. */
+.countdown {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 99px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--blue) 55%, var(--ink));
+  background: color-mix(in srgb, var(--blue) 14%, var(--card));
+}
+.countdown--soon {
+  color: color-mix(in srgb, var(--coral) 65%, var(--ink));
+  background: color-mix(in srgb, var(--coral) 16%, var(--card));
+}
+.countdown--past {
+  color: var(--muted);
+  background: color-mix(in srgb, var(--ink) 6%, var(--card));
+}
+
+/* A tick list's progress: a ring, "3 of 9", and a way to start again. */
+.ticklist__progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block: 4px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.ring__track { stroke: color-mix(in srgb, var(--ink) 10%, var(--card)); }
+.ring__done { stroke: var(--violet); transition: stroke-dasharray 0.25s ease; }
+@media (prefers-reduced-motion: reduce) { .ring__done { transition: none; } }
+
 .recipe__head {
   display: flex;
   flex-wrap: wrap;
@@ -2796,4 +2869,121 @@ summary.prefs-app__row::-webkit-details-marker { display: none; }
   .prefs-tech dd:last-child { text-align: left; }
   .prefs-tech > summary { padding: 18px 20px; }
   .prefs-tech__body { padding: 0 20px 20px; }
+}
+
+/* Shelves (app/shelves/page.tsx): saves across items, gathered by what they are. */
+.shelf {
+  margin-top: 40px;
+  scroll-margin-top: 24px;
+}
+
+.shelf__title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  font-size: 22px;
+}
+
+.shelf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.shelf-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.shelf-card:hover {
+  box-shadow: inset 0 0 0 2px rgba(20, 18, 31, 0.15);
+}
+
+.shelf-card__pic {
+  flex: none;
+  display: grid;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.shelf-card__pic--tile { inline-size: 72px; aspect-ratio: 1; }
+.shelf-card__pic--tile .thumb { aspect-ratio: 1; }
+.shelf-card__pic .art { inline-size: 56px; }
+
+.shelf-card__text,
+.shelf-dates__text {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.shelf-card__text b,
+.shelf-dates__text b {
+  overflow-wrap: anywhere;
+}
+
+.shelf-dates {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.shelf-dates li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--card);
+}
+
+.shelf-dates__text {
+  flex: 1;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.shelf-area + .shelf-area { margin-top: 20px; }
+.shelf-area h3 { margin-bottom: 8px; font-size: 16px; }
+
+.shelf-places {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.shelf-places li {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.shelf-places__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.shelf-places__from {
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-decoration: none;
 }
