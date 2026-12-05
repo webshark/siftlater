@@ -297,7 +297,7 @@ Tell the person, in this order:
      arrives in WhatsApp; tap **Connect** in it within ten minutes. The bot then sends its contact card:
      save it, so its messages show a name instead of a number.
 4. **Send the bot any link.** A summary arrives in about a minute, and the item appears on the site. On
-   WhatsApp the summary comes as a card with **Favorite**, **Later** and **Done** buttons.
+   WhatsApp a card arrives with **Favorite**, **Later** and **Summary** buttons; **Summary** sends the summary into the chat.
 5. **Settings** (link at the bottom of the inbox) shows what is on and which key is missing. `docs/configuration.md` lists
    the optional features (video transcripts, search by meaning, voice).
 

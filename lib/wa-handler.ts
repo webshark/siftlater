@@ -1,10 +1,10 @@
 import { forUser } from './usage.ts';
 import { claimAudio, getItem, setShared, triage, type Triage } from './items.ts';
 import { processItem } from './process.ts';
-import { handleChatMessage, linksOf, listen } from './bot.ts';
+import { cardButtons, cardText, handleChatMessage, linksOf, listen } from './bot.ts';
 import { fetchImage } from './extract.ts';
-import { siteUrl } from './telegram.ts';
-import { send } from './chat.ts';
+import { safe, siteUrl } from './telegram.ts';
+import { itemCard, send } from './chat.ts';
 import { sharing, speechSetup, transcribeMode, whatsAppSetup } from './config.ts';
 import { laterDate, timeZone, type LaterChoice } from './when.ts';
 import { whatsAppUser, type User } from './users.ts';
@@ -39,9 +39,12 @@ const decisions = new Set(['keep', 'done', 'later', 'drop', 'tomorrow', 'saturda
 // after this many starts is dropped, so it can neither hold up the queue nor keep repeating its work.
 const MAX_ATTEMPTS = 5;
 export const WELCOME = 'You’re connected to SiftLater! Send your first link here.\n\n'
+  + 'Each link comes back as a card with three buttons. Tapping one is optional:\n'
+  + '• Favorite keeps it for good.\n• Later hides it until Saturday.\n• Summary sends its summary here.\n'
+  + 'Tap nothing and it waits in your New list.\n\n'
   + 'Save this number as SiftLater, so its messages show SiftLater instead of a number.\n\n'
   + 'Connected by mistake? Send /disconnect.';
-const hint = 'Tap Favorite, Later or Done on the card you want to change. For other actions, open the item link or reply directly to its card.';
+const hint = 'Tap a button on the card you want to change. For other actions, open the item link or reply directly to its card.';
 
 export async function acceptWaEvent(instance: string, e: WaEvent) {
   const user = await whatsAppUser(instance, e.chat);
@@ -105,6 +108,14 @@ async function dispatch(user: User, c: WAChat, e: WaEvent, received: Date) {
       else await send(c, 'Audio messages are unavailable.');
       return;
     }
+    if (action === 'summary') {
+      // A card takes one tap, so the summary comes as a card of its own, with the buttons to decide.
+      const item = await getItem(c.uid, card.id);
+      if (item?.status !== 'ready') return void (await send(c, item ? 'That item has no summary yet.' : 'That item is no longer in SiftLater.'));
+      const points = item.takeaways.slice(0, 6).map((t) => '• ' + safe(t.slice(0, 300)));
+      await send(c, [cardText(item), ...points].join('\n'), cardButtons(item.id), itemCard(item.id));
+      return;
+    }
     if (action === 'share') {
       if (!sharing()) return void (await send(c, 'Sharing is turned off.'));
       await setShared(c.uid, card.id, true);
@@ -114,7 +125,7 @@ async function dispatch(user: User, c: WAChat, e: WaEvent, received: Date) {
     }
   }
   if (e.kind === 'button' || e.kind === 'reaction' || (e.target && card?.kind !== 'item')) return;
-  if (!card && action && (decisions.has(action) || ['share', 'listen'].includes(action))) return void (await send(c, hint));
+  if (!card && action && (decisions.has(action) || ['share', 'listen', 'summary'].includes(action))) return void (await send(c, hint));
   const parsed = linksOf({ text: e.text });
   await handleChatMessage(user, c, {
     ...parsed,
@@ -176,7 +187,7 @@ export async function runWaJob(instance: string, event?: string) {
         e.kind === 'reaction' ||
         (e.kind === 'button' && decisions.has(action.split(':')[0])) ||
         decisions.has(action) ||
-        (e.kind === 'text' && !['listen', 'share'].includes(action) && !action.startsWith('/'))
+        (e.kind === 'text' && !['listen', 'share', 'summary'].includes(action) && !action.startsWith('/'))
       )
         return dispatch(user, c, e, job.received);
     }

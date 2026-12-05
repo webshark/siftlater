@@ -701,7 +701,7 @@ test('WhatsApp save, paid approval, spend and triage through the chat handler', 
   const summary = {
     title: 'Test video',
     summary: 'An example summary.',
-    takeaways: [],
+    takeaways: ['A point.', 'See evil.com or https://x.test/a'],
     topic: 'Technology',
     tags: [],
     relevance: '',
@@ -786,11 +786,29 @@ test('WhatsApp save, paid approval, spend and triage through the chat handler', 
   await receive('button', 'audio', approval);
   assert.equal(await charges(), 1);
   assert.equal((await row(item.id)).status, 'ready');
-  const card = sent.find((s) => s.body?.buttons?.[0]?.buttonId.startsWith('keep:'))!.id;
+  const saved = sent.find((s) => s.body?.buttons?.[0]?.buttonId.startsWith('keep:'))!, card = saved.id;
+  assert.match(saved.body.body, new RegExp(`^\\*Test video\\*\\nSaved ✓ · _Filed under Technology_\\n\\S+/item/${item.id}$`),
+    'the title leads in bold, then the topic in italics, then the link');
+  assert.deepEqual(saved.body.buttons.map((b: { buttonText: string }) => b.buttonText), ['⭐ Favorite', '⏰ Later', '📝 Summary']);
+  // Summary answers once with a card of its own: the summary, its points, and the buttons to decide, Drop among them.
+  const tapped = { kind: 'button' as const, text: saved.body.buttons[2].buttonId, id: crypto.randomUUID(), chat, target: card };
+  const before = sent.length;
+  await receive('button', 'summary', card, tapped.id);
+  assert.equal(sent.length, before + 1);
+  // The same tap delivered again, after the first run finished, sends nothing more.
+  await sql`update wa_seen set payload=${JSON.stringify(tapped)}::jsonb, lease_until=null where instance=${instance} and event_id=${tapped.id}`;
+  assert.equal(await runWaJob(instance, tapped.id), true);
+  assert.equal(sent.length, before + 1);
+  const full = sent.at(-1)!;
+  assert.match(full.body.body, new RegExp(`^\\*Test video\\*\\n_Technology[^\\n]*_\\nAn example summary\\.\\n• A point\\.\\n`
+    + `• See evil\\[\\.\\]com or \\[link\\]\\n\\S+/item/${item.id}$`), 'a point from the page cannot become a link');
+  assert.deepEqual(full.body.buttons.map((b: { buttonText: string }) => b.buttonText), ['⭐ Favorite', '⏰ Later', '❌ Drop']);
+  await receive('button', 'drop', full.id);
+  assert.ok((await row(item.id)).archived_at, 'Drop archives');
   // Lose the acceptance response after the provider got the card. Its journal can establish the original ID.
   await sql`update wa_sent set message_id='pending:' || nonce, next_check=now() where user_id=${uid} and message_id=${card}`;
   await receive('text', 'Favorite');
-  assert.match(sent.at(-1)?.body.message, /Tap Favorite/);
+  assert.match(sent.at(-1)?.body.message, /Tap a button on the card/);
   assert.equal((await row(item.id)).kept, false);
   await receive('button', 'keep', card);
   assert.equal((await findCard(c, card))?.id, item.id);
@@ -799,7 +817,7 @@ test('WhatsApp save, paid approval, spend and triage through the chat handler', 
   await receive('button', 'later', card);
   assert.equal((await row(item.id)).snooze_until, null, 'one selection per native button card');
   await receive('text', '/help');
-  assert.match(sent.at(-1)?.body.message, /Tap Favorite, Later or Done/);
+  assert.match(sent.at(-1)?.body.message, /Tap a button on a card/);
   await receive('text', '/digest');
   assert.match(sent.at(-1)?.body.message, /Your week in SiftLater/);
   await receive('text', '/next');
@@ -936,8 +954,10 @@ test('WhatsApp sends one welcome after the current recipient connects', async (t
       return refuseCard ? new Response(null, { status: 500 }) : Response.json({ idMessage: 'card' });
     }
     if (url.href === 'https://test.greenapi.com/waInstance1234/sendMessage/test') {
-      assert.equal(body.message, 'You’re connected to SiftLater! Send your first link here.\n\n'
-        + 'Save this number as SiftLater, so its messages show SiftLater instead of a number.\n\nConnected by mistake? Send /disconnect.');
+      assert.match(body.message, /^You’re connected to SiftLater! Send your first link here\.\n/);
+      assert.match(body.message, /optional:\n• Favorite [^\n]+\n• Later [^\n]+\n• Summary [^\n]+\n/, 'the welcome says what each button does');
+      assert.match(body.message, /\nSave this number as SiftLater[^\n]+\n\nConnected by mistake\? Send \/disconnect\.$/);
+      assert.doesNotMatch(body.message, /\[\.\]|\[link\]/, 'no sentence of ours reads as a host name');
       sent.push(body.chatId);
       order.push('welcome');
       return Response.json({ idMessage: 'welcome' });

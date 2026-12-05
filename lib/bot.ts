@@ -127,7 +127,7 @@ async function saveLink(uid: number, chatId: Chat, raw: string, note: string, se
       const dup = await findByUrl(uid, url);
       if (dup?.status === 'ready') {
         await send(chatId, `Already saved: ${safe(dup.title ?? url)}`, [[{ text: 'Open in SiftLater', url: `${siteUrl()}/item/${dup.id}` }]],
-          typeof chatId === 'number' ? undefined : itemCard(dup.id));
+          typeof chatId === 'number' ? undefined : itemCard(dup.id, true));
         return;
       }
       ackId = await ack(chatId);
@@ -233,7 +233,7 @@ export async function handleChatMessage(user: User, chatId: Chat, input: ChatMes
   let ackId: number | undefined; // the sifting note, if one was sent, so an error replaces it too
   try {
     if (text === '/start' || text.startsWith('/start ') || text === '/help') {
-      await send(chatId, `You are connected.\n\n${esc(HELP)}${typeof chatId === 'number' ? '' : '\nTap Favorite, Later or Done on a card. /listen reads the top five. /disconnect unlinks this chat.'}`, [[{ text: 'Open SiftLater', url: siteUrl() }]]);
+      await send(chatId, `You are connected.\n\n${esc(HELP)}${typeof chatId === 'number' ? '' : '\nTap a button on a card, or react to it with 👍 for done. /listen reads the top five. /disconnect unlinks this chat.'}`, [[{ text: 'Open SiftLater', url: siteUrl() }]]);
       return;
     }
     if (text === '/listen' && typeof chatId !== 'number') {

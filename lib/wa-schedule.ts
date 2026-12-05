@@ -117,7 +117,7 @@ export async function runScheduleQueue(instance: string) {
     if (!r) break;
     const c = { instance, chat: r.chat, uid: Number(r.user_id) };
     try {
-      const actions = cards.has(r.kind) ? (['keep','later','done'] as const) : [];
+      const actions = cards.has(r.kind) ? (['keep','later','drop'] as const) : [];
       if (actions.length) await recordCard(c, 'pending:' + r.nonce, { kind:'item', id:Number(r.item_ids[0]), actions:[...actions], nonce:r.nonce });
       const id = await waSend(c.chat, r.body, [...actions], r.nonce);
       await bindScheduled(c, r.nonce, id);

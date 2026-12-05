@@ -45,7 +45,14 @@ test('WhatsApp accepts the observed button envelope only for its own instance an
 });
 
 test('only an application-created link survives WhatsApp formatting', () => {
-  assert.equal(waText('<b>x.yes</b> &lt;b&gt; https://evil.test/a 127.0.0.1'), 'x[.]yes <b> [link] 127[.]0[.]0[.]1');
+  assert.equal(waText('<b>x.yes</b> &lt;b&gt; https://evil.test/a 127.0.0.1'), '*x[.]yes* <b> [link] 127[.]0[.]0[.]1');
+  // Our own bold and italic become WhatsApp's marks, added after the host rule so neither can join a host.
+  assert.equal(waText('<b>Title</b>\nSaved ✓ · <i>Filed under AI and dev.</i>'), '*Title*\nSaved ✓ · _Filed under AI and dev._');
+  assert.equal(waText('<i>evil.com</i> <i>.com now</i> <i>.</i>'), '_evil[.]com_ .com now .', 'no mark before a leading dot');
+  assert.equal(waText('<b> spaced </b> <b>one\ntwo</b> <b></b>'), ' *spaced*  one\ntwo ', 'WhatsApp formats one tight line only');
+  assert.equal(waText('<i>evil</i>.com evil.<b>com</b> x<b>y</b>'), 'evil[.]com evil[.]com xy', 'a mark never touches text outside its span');
+  assert.equal(waText("<b>$$ $&amp; $'</b>"), "*$$ $& $'*", 'a dollar sign in a title is only a dollar sign');
+  assert.equal(waText('<i>a_b</i> <b>a*b</b> \uE000x\uE001'), 'a_b a*b x', 'text that carries a mark of its own gets none');
   // An accent, an invisible joiner, an underscore or a look-alike dot must not carry a host name through.
   assert.equal(waText('cafe\u0301.com e\u200d.com x\ufe0f.com a\u2024com b\ufe52com evil_.com'),
     'cafe\u0301[.]com e\u200d[.]com x\ufe0f[.]com a[.]com b[.]com evil_[.]com');
@@ -82,7 +89,7 @@ test('Green client sends native IDs and a multipart MP3, and hides token-bearing
   const mock = t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
     if (init.body instanceof FormData) assert.equal((init.body.get('file') as File).name, 'sift.mp3');
     else {
-      assert.equal(JSON.parse(String(init.body)).buttons[0].buttonText, 'Favorite');
+      assert.equal(JSON.parse(String(init.body)).buttons[0].buttonText, '⭐ Favorite');
       assert.deepEqual(
         JSON.parse(String(init.body)).buttons.map((b: { buttonId: string }) => b.buttonId),
         ['keep', 'later', 'done'],

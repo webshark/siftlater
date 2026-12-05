@@ -180,9 +180,14 @@ export async function processItem(id: number, opts: { notify: boolean; chat?: Ch
         .catch((e) => console.error(`embedding ${id} not saved:`, (e as Error)?.message));
 
     if (opts.notify && chatId) {
-      const filed = topic ? `Filed under ${safe(topic)}${row.note ? ', with your note' : ''}.` : 'Saved without a topic.';
+      const name = safe(title ?? 'Untitled');
+      const filed = topic ? `Filed under ${safe(topic)}${row.note ? ', with your note' : ''}` : '';
+      // A WhatsApp card is one block of text over its buttons, so the title leads there, in bold.
+      const text = typeof chatId === 'number'
+        ? `<b>Saved.</b> ${name}\n<i>${filed ? filed + '.' : 'Saved without a topic.'}</i>`
+        : `<b>${name}</b>\nSaved ✓ · <i>${filed || 'No topic'}</i>`;
       // A failed confirmation must not undo a successful save.
-      await update(chatId, opts.ackId, `<b>Saved.</b> ${safe(title ?? 'Untitled')}\n<i>${filed}</i>`, cardButtons(id), itemCard(id)).catch((e) =>
+      await update(chatId, opts.ackId, text, cardButtons(id), itemCard(id, true)).catch((e) =>
         console.error('confirmation not sent:', (e as Error)?.message),
       );
     }

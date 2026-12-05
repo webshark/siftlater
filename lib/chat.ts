@@ -65,4 +65,8 @@ export async function sendAudio(chat: Chat, mp3: Uint8Array, title: string) {
   await waAudio(chat.chat, mp3);
 }
 
-export const itemCard = (id: number): WaCard => ({ kind: 'item', id, actions: ['keep', 'later', 'done'] });
+/**
+ * WhatsApp allows three buttons, and the first must stay "keep" (`scheduleNonce` reads it). A card for
+ * something just saved offers its summary; one that already shows the summary offers Drop instead.
+ */
+export const itemCard = (id: number, fresh = false): WaCard => ({ kind: 'item', id, actions: ['keep', 'later', fresh ? 'summary' : 'drop'] });

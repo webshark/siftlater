@@ -32,7 +32,9 @@ export async function green(method: Method, body?: Record<string, unknown> | For
   });
 }
 
-const buttons = { keep: 'Favorite', later: 'Later', done: 'Done', connect: 'Connect', audio: 'Watch for about 1 cent' };
+// "done" is no longer offered, but cards sent before that still carry it.
+const buttons = { keep: '⭐ Favorite', later: '⏰ Later', summary: '📝 Summary', drop: '❌ Drop', done: '✅ Done',
+  connect: 'Connect', audio: 'Watch for about 1 cent' };
 export type ButtonId = keyof typeof buttons;
 
 export async function waSend(chatId: string, body: string, actions: ButtonId[] = [], nonce?: string): Promise<string> {
@@ -78,14 +80,30 @@ const innerDot = new RegExp(`(?<=[${HOST}])[${DOT}](?=[${HOST}])`, 'gu');
 
 // WhatsApp auto-links bare hosts, even in titles. Only separately supplied application URLs stay clickable.
 // A number with one decimal point ("3.5") cannot be a host, so it is left readable.
+// Our own <b> and <i> become WhatsApp's bold and italic. Two stand-in characters hold their place until the
+// host rule has run, because "_" counts as part of a host name: marked earlier, "_Filed under dev._" would
+// lose its full stop. WhatsApp formats only a span that sits on one line with no space just inside the marks.
+const MARKS: Record<string, string> = { '\uE000': '*', '\uE001': '_' };
+const standIn = { b: '\uE000', i: '\uE001' };
+const leadingDot = new RegExp(`^[${DOT}]`, 'u');
+
 export function waText(html: string) {
   return html
+    .replace(/[\uE000\uE001]/g, '')
+    // Only a span with space or a line edge on both sides, so a mark never touches text outside its span
+    // ("<i>evil</i>.com"), and never one that starts with a dot: "_" before either would read as a host name.
+    .replace(/(?<!\S)<(b|i)>([^<\n]*)<\/\1>(?!\S)/g, (_all, tag: 'b' | 'i', inner: string) => {
+      const core = inner.trim(), mark = standIn[tag];
+      if (!core || core.includes(MARKS[mark]) || leadingDot.test(core)) return inner;
+      return inner.replace(core, () => mark + core + mark);
+    })
     .replace(/<[^>]+>/g, '')
     .replaceAll('&lt;', '<')
     .replaceAll('&gt;', '>')
     .replaceAll('&amp;', '&')
     .replace(/(?:[a-z][\w+.-]*:\/\/|www\.)\S+/gi, '[link]')
-    .replace(hostRun, (run) => (/^\d+\.\d+\.?$/.test(run) ? run : run.replace(innerDot, '[.]')));
+    .replace(hostRun, (run) => (/^\d+\.\d+\.?$/.test(run) ? run : run.replace(innerDot, '[.]')))
+    .replace(/[\uE000\uE001]/g, (mark) => MARKS[mark]);
 }
 
 export function trustedUrl(candidate: string, site: string) {
