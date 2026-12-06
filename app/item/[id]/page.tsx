@@ -51,11 +51,13 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   // time (when a link is hovered) does not count as reading it.
   const justViewed = found.viewed_at === null;
   const item = justViewed ? { ...found, viewed_at: new Date().toISOString() } : found;
-  const transcript = page.content?.trim() ? page.content : null;
+  // A saved account: its card leads the page, and its text is only the card again.
+  const account = item.extras?.find(e => e.type === 'profile');
+  const transcript = page.content?.trim() && !account ? page.content : null;
 
   const c = topicColor(item.topic, item.topic_color);
   const title = displayTitle(item, ui);
-  const kind = ui.kinds[item.kind] ?? item.kind;
+  const kind = (account && ui.kinds.profile) || (ui.kinds[item.kind] ?? item.kind);
   const pending = item.status === 'pending' && !item.stale;
   const failed = item.status === 'failed' || item.stale;
   const hasImage = item.has_image;
@@ -75,7 +77,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   );
   const snoozed = item.snooze_until && new Date(item.snooze_until) > new Date() ? item.snooze_until : null;
   const relevance = connects(item);
-  const spoken = [title, item.summary, item.takeaways.length ? `Takeaways. ${item.takeaways.join('. ')}` : '', relevance]
+  const spoken = [title, item.summary, item.takeaways.length && !account ? `Takeaways. ${item.takeaways.join('. ')}` : '', relevance]
     .filter(Boolean)
     .join('\n\n');
   // The earliest snooze is tomorrow, the latest a year out (the same limits the server checks).
@@ -169,6 +171,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
 
         <div className="cols">
           <article className="main">
+            {account && <CatalogSection extras={[account]} scope={'item-' + item.id} />}
             <section className="panel">
               <h2 className="eyebrow">{t.summary}</h2>
               {item.summary ? (
@@ -194,7 +197,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
             {/* A checklist holds the same points in full, to tick off: it takes the takeaways' place. */}
             {checklist ? (
               <ChecklistSection checklist={checklist} t={t} scope={'item-' + item.id} />
-            ) : item.takeaways.length > 0 && (
+            ) : item.takeaways.length > 0 && !account && (
               <section className="takes">
                 <h2 className="eyebrow">{t.takeaways}</h2>
                 <ol className="takes__grid">
@@ -210,7 +213,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
 
             {recipe && <RecipeSection recipe={recipe} t={t} scope={'item-' + item.id} />}
             {places.length > 0 && <PlacesSection places={places} t={t} />}
-            <CatalogSection extras={item.extras} scope={'item-' + item.id} />
+            <CatalogSection extras={account ? item.extras?.filter(e => e !== account) ?? null : item.extras} scope={'item-' + item.id} />
             {recipient && (
               <section className="panel">
                 <h2 className="eyebrow">{ti.giftIdea}</h2>
@@ -288,7 +291,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
               <h2 className="eyebrow">{ti.details}</h2>
               <dl className="facts">
                 {item.source && (<><dt>{ti.source}</dt><dd dir="auto">{item.source}</dd></>)}
-                {item.author && (<><dt>{ti.author}</dt><dd dir="auto">{item.author}</dd></>)}
+                {item.author && !account && (<><dt>{ti.author}</dt><dd dir="auto">{item.author}</dd></>)}
                 {item.length && (<><dt>{item.kind === 'repo' ? ti.repo : ti.length}</dt><dd dir="auto">{item.length}</dd></>)}
                 {/* Facts from enrichments (lib/extras.ts), such as a repository's stars. */}
                 {(item.extras ?? []).filter(e => e.type === 'repo').flatMap(factRows).map((r, i) => (

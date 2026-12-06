@@ -116,6 +116,8 @@ export async function processItem(id: number, opts: { notify: boolean; chat?: Ch
     const topicRows = await topics(uid);
     const profile = await readerProfile(uid, deadline);
     const notes = profile ? await matchingNotes(uid, `${ex.title ?? ''} ${sourceNote ?? ''} ${ex.content.slice(0, 3000)}`).catch(() => []) : [];
+    // A saved account is filed under People, whatever it posts about, and its card says all a takeaway would.
+    const isAccount = ex.extras?.some((e) => e.type === 'profile') ?? false;
     const s = await summarize({
       kind: ex.kind,
       source: ex.source,
@@ -129,10 +131,11 @@ export async function processItem(id: number, opts: { notify: boolean; chat?: Ch
       image: image ? { data: new Uint8Array(image.data), mime: image.mime } : undefined,
       deadline,
       hasRecipe: ex.extras?.some((e) => e.type === 'recipe'),
+      isAccount,
     });
 
     // Reuse an existing topic whatever its capitalization; it keeps the color it got when first seen.
-    const wanted = clean(s.topic).slice(0, 40);
+    const wanted = isAccount ? 'People' : clean(s.topic).slice(0, 40);
     const known = topicRows.find((t) => t.topic.toLowerCase() === wanted.toLowerCase());
     const topic = known?.topic ?? (wanted || null);
     const topicColor = topic ? (known?.color ?? leastUsedColor(topicRows, PALETTE.length)) : null;
@@ -168,7 +171,7 @@ export async function processItem(id: number, opts: { notify: boolean; chat?: Ch
         kind = ${ex.kind}, source = ${clean(ex.source)}, title = ${title}, author = ${clean(ex.author) || null},
         thumbnail = ${ex.thumbnail ?? null}, length = ${ex.length ?? null},
         extras = ${JSON.stringify(stored)}::jsonb, content = ${clean(ex.content).slice(0, 400_000) || null},
-        summary = ${clean(s.summary)}, takeaways = ${JSON.stringify(s.takeaways.slice(0, 15).map(clean))}::jsonb,
+        summary = ${clean(s.summary)}, takeaways = ${JSON.stringify(isAccount ? [] : s.takeaways.slice(0, 15).map(clean))}::jsonb,
         relevance = ${relevance}, score = ${relevance ? cleanScore(s.score) : null},
         lang = ${cleanLang(s.language, scriptLanguage(`${ex.title ?? ''}\n${ex.content}`))},
         related_notes = ${JSON.stringify(relatedNotes)}::jsonb,

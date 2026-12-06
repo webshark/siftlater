@@ -32,7 +32,7 @@ export const he: Strings = {
     aiReview: 'כדאי לבדוק את התוכן המקורי',
     aiReviewLater: 'כדאי לבדוק את התוכן המקורי כשאפשר.',
   },
-  kinds: { video: 'סרטון', short: 'סרטון קצר', article: 'כתבה', post: 'פוסט', repo: 'מאגר קוד', image: 'צילום מסך' },
+  kinds: { video: 'סרטון', short: 'סרטון קצר', article: 'כתבה', post: 'פוסט', repo: 'מאגר קוד', image: 'צילום מסך', profile: 'פרופיל' },
   time: {
     today: 'היום',
     yesterday: 'אתמול',

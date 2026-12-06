@@ -158,6 +158,8 @@ export type SummarizeInput = {
   deadline?: number;
   /** The page already gave its recipe exactly, so the model need not write it out again. */
   hasRecipe?: boolean;
+  /** The item is a saved social profile: its card is all the material there is. */
+  isAccount?: boolean;
 };
 
 /**
@@ -213,6 +215,8 @@ async function describe(input: SummarizeInput): Promise<z.infer<typeof Summary>>
     'Say only what the material supports. If there is little to go on, say so briefly instead of guessing.',
     'When it lists named things (places, products, tools, books, people), give each name in the takeaways, as written, one per takeaway, in the order given: the names are what the reader will look for later.',
     'If the content says no transcript was available, or that very little text could be read, say so in the summary and return an empty takeaways list.',
+    input.isAccount &&
+      'This is one account\'s profile. In "summary", say in one or two sentences who they are and what they post about, from the material alone (never from what you may know of them otherwise), without saying it is a profile. Return an empty takeaways list.',
     input.hasRecipe
       ? 'The recipe\'s ingredients and steps are already known: return null for "recipe".'
       : 'Fill "recipe" only when the item teaches how to make one dish or drink and names its ingredients. Write the ingredients one per entry, with quantities exactly as given, and the steps in order, in the source\'s language. Never add an ingredient, quantity or step the material does not give. Otherwise return null.',

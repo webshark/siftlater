@@ -25,7 +25,7 @@ export function topicColor(topic: string | null | undefined, index?: number | nu
 // only when nothing fits. The specific subject ("cauliflower", "air fryer") belongs in tags.
 export const CATEGORIES = [
   'Recipes', 'AI and dev', 'Business', 'Marketing', 'Design', 'Money', 'Health', 'Fitness', 'Music',
-  'Science', 'Travel', 'Home', 'Parenting', 'Culture', 'Productivity', 'News',
+  'Science', 'Travel', 'Home', 'Parenting', 'Culture', 'Productivity', 'News', 'People',
 ];
 
 export const KIND_LABEL: Record<string, string> = {

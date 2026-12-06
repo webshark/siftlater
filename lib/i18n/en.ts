@@ -32,7 +32,7 @@ export const en = {
     aiReview: 'Review the original content',
     aiReviewLater: 'Review the original content when available.',
   },
-  kinds: { video: 'Video', short: 'Short video', article: 'Article', post: 'Post', repo: 'Repo', image: 'Screenshot' } as Record<string, string>,
+  kinds: { video: 'Video', short: 'Short video', article: 'Article', post: 'Post', repo: 'Repo', image: 'Screenshot', profile: 'Profile' } as Record<string, string>,
   time: {
     today: 'Today',
     yesterday: 'Yesterday',

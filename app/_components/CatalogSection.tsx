@@ -122,7 +122,9 @@ function DetailCard({ extra }: { extra: DetailExtra }) {
   const { about, stats, rows } = detailCard(extra);
   const longAbout = about && about.value.length > 300;
   return (
-    <FactCard icon={icon} tint={tint} heading={detailHeadings[extra.type]} image={extra.image} shape={shape}
+    <FactCard icon={icon} tint={tint} heading={detailHeadings[extra.type]}
+      // A profile's picture is already the item's own picture, at the top of the page.
+      image={extra.type === 'profile' ? undefined : extra.image} shape={shape}
       title={extra.name} sub={about && !longAbout && <p className="catalog-card__about" dir="auto">{about.value}</p>}
       checkedAt={extra.checkedAt}>
       {longAbout && (
