@@ -1,6 +1,7 @@
 // What paid calls cost: every model call and transcript adds one row to `spend`, so the bill can be read by day.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { sql } from './db.ts';
+import { localDate } from './when.ts';
 
 // Whose work is running, so a call deep inside a save is charged to its user without passing the id down.
 const payer = new AsyncLocalStorage<number>();
@@ -83,4 +84,24 @@ export async function spent(kind: string, cost: number | null, model?: string | 
   } catch (e) {
     console.error('spend not recorded:', (e as Error)?.message);
   }
+}
+
+// ponytail: the monthly count lives in `settings` as "reads:YYYY-MM", one row per user and month; old rows stay.
+const readsKey = (tz: string, now: Date) => `reads:${localDate(now, tz).slice(0, 7)}`;
+
+/**
+ * Takes one of `uid`'s `limit` link reads for this calendar month on clock `tz`, or returns false when none are
+ * left. Atomic, and it only goes up: deleting items gives nothing back, and a Retry is a read, since each costs.
+ */
+export async function takeRead(uid: number, tz: string, limit: number, now = new Date()): Promise<boolean> {
+  const rows = await sql`insert into settings (user_id, key, value) values (${uid}, ${readsKey(tz, now)}, '1')
+    on conflict (user_id, key) do update set value = (settings.value::int + 1)::text where settings.value::int < ${limit}
+    returning value`;
+  return rows.length > 0;
+}
+
+/** How many link reads `uid` has used this calendar month on clock `tz`. */
+export async function readsThisMonth(uid: number, tz: string, now = new Date()): Promise<number> {
+  const [r] = await sql`select value from settings where user_id = ${uid} and key = ${readsKey(tz, now)}`;
+  return r ? Number(r.value) : 0;
 }

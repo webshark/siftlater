@@ -23,7 +23,7 @@ import { missingKeys } from '@/lib/models.ts';
 import { saveGoals, saveSchedule } from '@/app/actions.ts';
 import { GOALS_MAX } from '@/lib/ai.ts';
 import { timeZone } from '@/lib/when.ts';
-import { savesThisMonth } from '@/lib/items.ts';
+import { readsThisMonth } from '@/lib/usage.ts';
 import { connectLink, siteUrl } from '@/lib/telegram.ts';
 import { Icon } from '@/app/_components/Icon.tsx';
 import { Credit } from '@/app/_components/Credit.tsx';
@@ -67,7 +67,7 @@ export default async function SettingsPage() {
     getSetting(uid, 'career_profile').catch(() => null),
     getSetting(uid, 'goals').catch(() => null),
     connectLink(user).catch(() => null),
-    limit && !user.is_admin ? savesThisMonth(uid, timeZone(user.timezone)) : null,
+    limit && !user.is_admin ? readsThisMonth(uid, timeZone(user.timezone)) : null,
   ]);
   const wa = whatsAppSetup();
   const missing = missingKeys();

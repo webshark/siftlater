@@ -534,10 +534,3 @@ export async function applyScheduledReceipt(uid: number, instance: string, chat:
     select ${uid},'last_digest_at',floor(extract(epoch from applied_at)*1000)::bigint::text from receipt where kind='digest'
     on conflict(user_id,key) do update set value=greatest(settings.value::bigint,excluded.value::bigint)::text`;
 }
-
-/** How many items `uid` saved this calendar month on clock `tz`, leaving out item `except` (the one being read). */
-export async function savesThisMonth(uid: number, tz: string, except = 0): Promise<number> {
-  const [r] = await sql`select count(*)::int as n from items where user_id = ${uid} and id <> ${except}
-    and created_at >= date_trunc('month', now() at time zone ${tz}) at time zone ${tz}`;
-  return Number(r.n);
-}

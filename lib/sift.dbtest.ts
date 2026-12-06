@@ -3,7 +3,7 @@ import { test, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { sql } from './db.ts';
 import * as I from './items.ts';
-import { forUser, spent } from './usage.ts';
+import { forUser, readsThisMonth, spent, takeRead } from './usage.ts';
 
 before(async () => {
   // A hard stop: these tests wipe tables, so they only ever run on the test database.
@@ -1165,13 +1165,18 @@ test('a shared WhatsApp queue pauses on disconnect, alerts once and records pick
   await sql`delete from wa_instance_state where instance=${instance}`;
 });
 
-test('monthly limit: only this month\'s saves of that user count, and the item being read is left out', async () => {
+test('monthly limit: reads only go up, stop at the limit, and count per user and per month', async () => {
   const B = Number((await sql`insert into users (email) values ('b@t.invalid') returning id`)[0].id);
-  const a = await item('a');
-  await item('b');
-  await item('old', "created_at = date_trunc('month', now()) - interval '1 day'");
-  await item('theirs', '', B);
-  assert.equal(await I.savesThisMonth(U, 'UTC'), 2);
-  assert.equal(await I.savesThisMonth(U, 'UTC', a), 1);
-  assert.equal(await I.savesThisMonth(B, 'UTC'), 1);
+  const dec = new Date('2026-12-15T12:00:00Z');
+  // Taken side by side, as a message with several links does: exactly the limit gets through.
+  const got = await Promise.all([1, 2, 3, 4, 5].map(() => takeRead(U, 'UTC', 3, dec)));
+  assert.equal(got.filter(Boolean).length, 3);
+  assert.equal(await readsThisMonth(U, 'UTC', dec), 3);
+  // Deleting items gives nothing back.
+  await sql`delete from items where user_id = ${U}`;
+  assert.equal(await takeRead(U, 'UTC', 3, dec), false);
+  assert.equal(await takeRead(B, 'UTC', 3, dec), true);
+  assert.equal(await takeRead(U, 'UTC', 3, new Date('2027-01-01T00:30:00Z')), true);
+  // On a clock where it is still December, it is still December's count.
+  assert.equal(await takeRead(U, 'America/New_York', 3, new Date('2027-01-01T00:30:00Z')), false);
 });

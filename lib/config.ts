@@ -83,8 +83,8 @@ export function speechSetup(): { provider: AiProvider; model: string } | null {
  * default). A user's own choice (ask or auto) wins, but cannot turn on what this deployment has off.
  */
 /**
- * How many items each user may have read in a calendar month on their own clock, or null for no limit.
- * Admins have none. A save over the limit is kept as a failed item with nothing paid for, to retry next month.
+ * How many link reads (saves and Retries) each user may have in a calendar month on their own clock, or null
+ * for no limit. Admins have none. A save over the limit is kept as a failed item with nothing paid for, to retry next month.
  */
 export function monthlySaves(): number | null {
   const n = Number(env('SIFT_MONTHLY_SAVES'));
