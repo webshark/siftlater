@@ -18,3 +18,15 @@ const find = (lang: string | null | undefined) => LANGUAGES.find((l) => l.code =
 
 export const strings = (lang: string | null | undefined): Strings => find(lang).strings;
 export const dirOf = (lang: string | null | undefined): 'ltr' | 'rtl' => find(lang).dir;
+
+/**
+ * The first language in a browser's Accept-Language header that the site has, for visitors who are not
+ * signed in (the sign-in and share pages). Browsers list languages in the visitor's order of preference.
+ */
+export function fromBrowser(header: string | null | undefined): Lang | null {
+  for (const part of (header ?? '').split(',')) {
+    const code = part.split(';')[0].trim().split('-')[0].toLowerCase();
+    if (isLang(code)) return code;
+  }
+  return null;
+}

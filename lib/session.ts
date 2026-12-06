@@ -3,12 +3,12 @@
 // its own. They also load the user, so a disabled account, or a cookie from before the user signed out, is shut out
 // even when the cookie itself is valid.
 import { cache } from 'react';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { SESSION_COOKIE, outlivesSignOut, readSession } from './auth.ts';
 import { getUser, type User } from './users.ts';
 import { language } from './config.ts';
-import { strings, type Strings } from './i18n/index.ts';
+import { fromBrowser, strings, type Strings } from './i18n/index.ts';
 
 /**
  * The signed-in user, or null. Only active users count, and only cookies from after their last sign-out.
@@ -20,8 +20,15 @@ export const currentUser = cache(async (): Promise<User | null> => {
   return user?.status === 'active' && outlivesSignOut(session!.issued, user.sessions_after) ? user : null;
 });
 
-/** The interface language for this request: the signed-in user's choice, else this SiftLater's default. */
-export const uiLanguage = async () => language((await currentUser()) ?? {});
+/**
+ * The interface language for this request: the signed-in user's choice, else this SiftLater's default. A visitor
+ * who is not signed in (sign-in and share pages) gets their browser's language when the site has it.
+ */
+export const uiLanguage = async () => {
+  const user = await currentUser();
+  if (user) return language(user);
+  return fromBrowser((await headers()).get('accept-language')) ?? language();
+};
 /** The interface's words in that language (lib/i18n). */
 export const uiText = async (): Promise<Strings> => strings(await uiLanguage());
 

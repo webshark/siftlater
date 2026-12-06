@@ -108,7 +108,8 @@ loading your notes.
 The site's own words (buttons, headings, Settings) come in English and Hebrew. English is the default.
 
 - **Choose yours:** Settings, then **Language**. Hebrew turns the whole site right to left.
-- **Choose the default** for everyone who has not picked one, and for the sign-in and share pages: `SIFT_LANGUAGE=en` or `he`.
+- **Choose the default** for everyone who has not picked one: `SIFT_LANGUAGE=en` or `he`. The sign-in and share pages,
+  seen before anyone signs in, follow the visitor's browser language when the site has it, else this default.
 - **What it does not change:** summaries and takeaways keep the language of what you saved, and the bot's messages are still in English.
 
 Your choice is stored with your account, so run `npm run db:migrate` once after updating to this version.

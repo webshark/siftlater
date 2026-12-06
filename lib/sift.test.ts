@@ -10,7 +10,7 @@ import { buildDigest, linkOf } from './bot.ts';
 import { linkTap, noLinks } from './telegram.ts';
 import { parsePrefs } from './users.ts';
 import { DAYS } from './config.ts';
-import { strings } from './i18n/index.ts';
+import { fromBrowser, strings } from './i18n/index.ts';
 
 test('finds a typed link, including brackets that belong to it', () => {
   assert.equal(firstUrl('look https://example.com/a?b=1). nice'), 'https://example.com/a?b=1');
@@ -152,6 +152,10 @@ test('formats lengths and dates', () => {
   assert.equal(savedAgo('2026-11-26T08:00:00Z', now, he), 'לפני 3 ימים');
   assert.match(savedAgo('2026-01-02T08:00:00Z', now, he), /בינו/);
   assert.equal(strings('xx'), strings('en'), 'an unknown language is English');
+  assert.equal(fromBrowser('he-IL,he;q=0.9,en-US;q=0.8'), 'he', 'a Hebrew browser');
+  assert.equal(fromBrowser('fr-FR,en;q=0.5'), 'en', 'the first language the site has');
+  assert.equal(fromBrowser('fr'), null, 'none the site has');
+  assert.equal(fromBrowser(null), null);
 });
 
 test('clips long text but keeps the start and the end', () => {
