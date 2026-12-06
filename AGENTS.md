@@ -79,7 +79,7 @@ Run `npm run typecheck && npm test` before you finish any change, and `npm run t
 | `lib/telegram.ts` | Telegram API calls, keyboards, HTML escaping (`esc`, `noLinks`, `safe`) |
 | `lib/cache.ts` | Next.js data cache wrapper: `cached`, `bust`; no-ops outside the Next runtime |
 | `lib/extras.ts` | Enrichments: facts about what an item is or names (a repository's stars, a recipe, places), stored in `items.extras` and shown on the item page (`app/_components/Extras.tsx`) and card. Adding a type: `docs/enrichments.md` |
-| `lib/enrichments/` | Catalog lookups (books, films, papers, packages and more), publisher metadata, events, and facts the model reads from the source (guides, deals, itineraries, quotes). The gift label comes from the owner's note and is never stored in `extras` |
+| `lib/enrichments/` | Catalog lookups (books, films, papers, packages and more), saved social profiles (`profile.ts`), publisher metadata, events, and facts the model reads from the source (guides, deals, itineraries, quotes). The gift label comes from the owner's note and is never stored in `extras` |
 | `lib/embed.ts` | Which links get an on-page player, the allow-list of player hosts, and the page security policy |
 | `lib/image.ts` | Tells a picture's real type from its first bytes |
 | `lib/when.ts` | Snooze dates in the user's time zone (theirs, else `SIFT_TIMEZONE`) |
@@ -153,6 +153,9 @@ Security and privacy:
   device. Only `currentUser()` knows this: the proxy checks the signature alone, so never treat a cookie that
   passed the proxy as a signed-in user.
 - A picture's type is read from its first bytes (`imageType` in `lib/image.ts`), never from what a sender or server calls it.
+- A profile card (`lib/enrichments/profile.ts`) is made only for an account link the user saved, never for an
+  account a video, post or page mentions, and never by searching other networks. Its counts are shown only for
+  verified, business or organization accounts, and a private account gives its name and handle only: the card is shared.
 - Text from outside goes to a model only inside `wrap()` (`lib/ai.ts`), which keeps it from closing its own tag.
 - The public share page shows only what `getShared()` selects. Never add the owner's note, the
   "connects to your work" text or the score to it. A video's transcript is shared (the owner asked for it,

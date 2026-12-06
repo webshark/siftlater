@@ -13,9 +13,10 @@ import { catalogFromLink, catalogRows, coverUrl } from './enrichments/catalog.ts
 import { eventFromLd } from './enrichments/event.ts';
 import { ldObjects, recipeFromLd, repoExtra, type Extra } from './extras.ts';
 import { placesKey, scholarKey, tmdbToken, watchRegion } from './config.ts';
-import { detailRows, isDetail } from './enrichments/details.ts';
+import { detailRows, isDetail, type DetailExtra } from './enrichments/details.ts';
 import { arxivPage, lookupDetail, podcastFromFeed } from './enrichments/link-catalog.ts';
 import { publisherExtras } from './enrichments/publisher.ts';
+import { GITHUB_PAGES, profileExtra, profileFields, profileLink, type ProfileLink } from './enrichments/profile.ts';
 import { Readability } from '@mozilla/readability';
 
 export type Kind = 'video' | 'short' | 'article' | 'post' | 'repo' | 'image';
@@ -300,11 +301,6 @@ async function readCatalogXml(endpoint: string): Promise<string | null> {
 
 const isDomain = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
 
-const GITHUB_PAGES = new Set([
-  'orgs', 'features', 'topics', 'settings', 'marketplace', 'sponsors', 'about', 'pricing', 'collections', 'trending',
-  'search', 'login', 'apps', 'enterprise', 'explore', 'notifications', 'pulls', 'issues',
-]);
-
 export function classify(url: URL): { kind: Kind; source: string } {
   const host = url.hostname.toLowerCase().replace(/^(www|m|mobile)\./, '');
   const path = url.pathname;
@@ -350,23 +346,30 @@ const SCRAPECREATORS_USD = 0.00188;
 
 const secret = (name: string) => (process.env[name] ?? '').trim().replace(/^["']|["']$/g, '');
 
-/** A transcript from the configured service, or null when transcripts are off or there is none. Never throws. */
-async function transcript(site: keyof typeof TRANSCRIPT_PATH, url: string): Promise<{ text: string; seconds?: number } | null> {
+/**
+ * A GET from ScrapeCreators, directly or through treg, recorded in spending under `tool`. Null when no key is
+ * set, transcripts are turned off, or the call fails. Never throws.
+ */
+async function scrapeCreators(query: string, tool: string, kind = 'transcript', timeoutMs = 60_000): Promise<any> {
   if (transcribeMode() === 'off') return null;
   const provider = transcriptProvider();
-  const query = `${TRANSCRIPT_PATH[site]}?url=${encodeURIComponent(url)}`;
   const request: { url: string; headers: Record<string, string> } =
     provider === 'treg'
       ? { url: `https://treg.to/call/scrapecreators${query}`, headers: { 'X-Treg-Token': secret('TREG_TOKEN'), 'X-Treg-Route-Max-Cost': '0.01' } }
       : { url: `https://api.scrapecreators.com${query}`, headers: { 'x-api-key': secret('SCRAPECREATORS_API_KEY') } };
   try {
-    const res = await fetch(request.url, { headers: request.headers, signal: AbortSignal.timeout(60_000) });
+    const res = await fetch(request.url, { headers: request.headers, signal: AbortSignal.timeout(timeoutMs) });
     if (!res.ok) return null;
-    await spent('transcript', SCRAPECREATORS_USD, `scrapecreators/${site}`);
-    return parseTranscript(await res.json());
+    await spent(kind, SCRAPECREATORS_USD, tool);
+    return await res.json();
   } catch {
-    return null; // a missing transcript should not sink the whole save
+    return null; // a missing transcript or profile should not sink the whole save
   }
+}
+
+/** A transcript from the configured service, or null when transcripts are off or there is none. Never throws. */
+async function transcript(site: keyof typeof TRANSCRIPT_PATH, url: string): Promise<{ text: string; seconds?: number } | null> {
+  return parseTranscript(await scrapeCreators(`${TRANSCRIPT_PATH[site]}?url=${encodeURIComponent(url)}`, `scrapecreators/${site}`));
 }
 
 /** The transcript providers each shape their answer differently; this reads all three. */
@@ -667,6 +670,52 @@ async function xPost(url: URL): Promise<Extracted> {
   };
 }
 
+const PROFILE_PATH = { X: '/v1/twitter/profile', Instagram: '/v1/instagram/profile', TikTok: '/v1/tiktok/profile', Threads: '/v1/threads/profile' } as const;
+
+/** The public data of the account a saved profile link points at. Null when there is none to read. */
+async function profileData(link: ProfileLink): Promise<any> {
+  const handle = encodeURIComponent(link.handle);
+  if (link.site === 'GitHub') {
+    const headers: Record<string, string> = { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' };
+    // Unsigned calls share a small hourly limit per address, and cloud addresses are shared.
+    if (process.env.GITHUB_TOKEN) headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
+    return readCatalogJson(`https://api.github.com/users/${handle}`, headers).catch(() => null);
+  }
+  if (link.site === 'Bluesky')
+    return readCatalogJson(`https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor=${handle}`).catch(() => null);
+  if (link.site === 'YouTube') return null; // the channel page itself is read below, at no cost
+  return scrapeCreators(`${PROFILE_PATH[link.site]}?handle=${handle}`, `scrapecreators/${link.site.toLowerCase()}-profile`, 'lookup', 20_000);
+}
+
+/** A saved profile page: the account's card, and the page itself for what else it says. */
+async function profile(url: URL, link: ProfileLink, previous?: Extra[]): Promise<Extracted> {
+  const [data, page] = await Promise.all([
+    profileData(link),
+    article(url, { kind: 'article', source: link.site }).catch((): Extracted => ({ kind: 'article', source: link.site, content: '' })),
+  ]);
+  const looked = profileFields(link.site, data);
+  const fields = looked ??
+    (link.site === 'YouTube' ? profileFields('YouTube', { name: page.title?.replace(/ - YouTube$/, ''), description: page.content.split('\n\n')[0], avatar: page.thumbnail }) : null);
+  // A re-read keeps the card it had when the lookup fails this time.
+  const card = (fields && profileExtra(link, fields)) ?? previous?.find((e): e is DetailExtra => isDetail(e) && e.type === 'profile');
+  if (!card) return page;
+  return {
+    ...page,
+    kind: 'article',
+    source: link.site,
+    title: card.name,
+    author: card.name,
+    // The account's own picture first (a page's own image may be its banner). An expiring one (Instagram, TikTok)
+    // is copied when the item is stored, so it may be the thumbnail.
+    thumbnail: fields?.hidden === true ? undefined
+      : card.image ?? page.thumbnail ?? (typeof fields?.avatar === 'string' ? httpsImage(fields.avatar) : undefined),
+    // When the lookup answered, the card is all the model reads: the summary is shared, and the page's own text
+    // repeats the counts the card leaves out for a private person ("has 13 repositories", "1,234 followers").
+    content: looked ? factText(card) : [factText(card), page.content.replace(THIN, '').trim()].filter(Boolean).join('\n\n'),
+    extras: [card],
+  };
+}
+
 async function github(url: URL, previous?: Extra[]): Promise<Extracted> {
   const [owner, repo] = url.pathname.split('/').filter(Boolean);
   const headers: Record<string, string> = { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' };
@@ -795,6 +844,8 @@ function factText(entry: Parameters<typeof detailRows>[0]): string {
 export async function extract(rawUrl: string, opts: { audio?: boolean; previous?: Extra[] } = {}): Promise<Extracted> {
   const url = assertPublicUrl(rawUrl);
   const c = classify(url);
+  const account = profileLink(url);
+  if (account) return profile(url, account, opts.previous);
   if (c.source === 'YouTube') return youtube(url, c.kind);
   if (c.source === 'TikTok') return tiktok(url, opts);
   if (c.source === 'Instagram') return instagram(url, c.kind);

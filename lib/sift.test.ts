@@ -1425,3 +1425,72 @@ test('chat webhooks are only ever pointed at the production site, over https', a
   assert.deepEqual(hookState('https://a/x', 'https://a/x'), { state: 'here' });
   assert.deepEqual(hookState('https://other.example/api/telegram?k=secret', 'https://a/x'), { state: 'elsewhere', host: 'other.example' });
 });
+
+test('profileLink finds accounts, not posts or site pages', async () => {
+  const { profileLink } = await import('./enrichments/profile.ts');
+  const at = (u: string) => profileLink(new URL(u));
+  assert.deepEqual(at('https://x.com/levelsio?s=21'), { site: 'X', handle: 'levelsio' });
+  assert.deepEqual(at('https://www.instagram.com/natgeo/'), { site: 'Instagram', handle: 'natgeo' });
+  assert.deepEqual(at('https://www.tiktok.com/@cook.daily'), { site: 'TikTok', handle: 'cook.daily' });
+  assert.deepEqual(at('https://www.threads.com/@zuck'), { site: 'Threads', handle: 'zuck' });
+  assert.deepEqual(at('https://github.com/webshark'), { site: 'GitHub', handle: 'webshark' });
+  assert.deepEqual(at('https://bsky.app/profile/jay.bsky.team'), { site: 'Bluesky', handle: 'jay.bsky.team' });
+  assert.deepEqual(at('https://www.youtube.com/@veritasium'), { site: 'YouTube', handle: 'veritasium' });
+  for (const u of ['https://x.com/levelsio/status/123456789', 'https://x.com/explore', 'https://www.instagram.com/reel/abc123/',
+    'https://www.instagram.com/explore/', 'https://www.tiktok.com/@a/video/1234567890123', 'https://github.com/webshark/siftlater',
+    'https://github.com/trending', 'https://www.linkedin.com/in/someone', 'https://www.facebook.com/someone', 'https://example.com/@x'])
+    assert.equal(at(u), null, u);
+});
+
+test('profileExtra shows counts only for public-facing accounts and nothing but the name for private ones', async () => {
+  const { profileExtra, profileFields } = await import('./enrichments/profile.ts');
+  const x = { site: 'X' as const, handle: 'levelsio' };
+  const verified = profileExtra(x, profileFields('X', {
+    core: { name: 'Pieter', screen_name: 'levelsio' }, is_blue_verified: true,
+    avatar: { image_url: 'https://pbs.twimg.com/profile_images/1/a.jpg' },
+    legacy: { description: 'Maker', followers_count: 812345, statuses_count: 9000,
+      entities: { url: { urls: [{ expanded_url: 'https://levels.io' }] } } },
+  })!)!;
+  assert.equal(verified.type, 'profile');
+  assert.equal(verified.name, 'Pieter');
+  assert.equal(verified.provider, 'X');
+  assert.equal(verified.image, 'https://pbs.twimg.com/profile_images/1/a.jpg');
+  const rows = Object.fromEntries(verified.facts.map(f => [f.label, f]));
+  assert.equal(rows.Handle.value, '@levelsio');
+  assert.equal(rows.Handle.href, 'https://x.com/levelsio');
+  assert.equal(rows.Followers.value, '812.3K');
+  assert.equal(rows.Website.href, 'https://levels.io/');
+
+  const person = profileExtra({ site: 'Instagram', handle: 'someone' }, profileFields('Instagram', { data: { user: {
+    full_name: 'Some One', username: 'someone', biography: 'hi', follower_count: 120, is_verified: false,
+    bio_links: [{ url: 'javascript:alert(1)' }, { url: 'https://a.example' }], profile_pic_url: 'https://scontent.cdninstagram.com/x.jpg',
+  } } })!)!;
+  const labels = person.facts.map(f => f.label);
+  assert.ok(!labels.includes('Followers'));
+  assert.deepEqual(person.facts.filter(f => f.label === 'Website').map(f => f.href), ['https://a.example/']);
+  assert.equal(person.image, undefined); // Instagram's picture addresses expire
+
+  const closed = profileExtra({ site: 'Instagram', handle: 'quiet' }, profileFields('Instagram', { data: { user: {
+    full_name: 'Quiet', username: 'quiet', biography: 'secret-ish', follower_count: 5, is_verified: true, is_private: true,
+    external_url: 'https://q.example',
+  } } })!)!;
+  assert.deepEqual(closed.facts.map(f => f.label), ['Handle', 'Verified', 'Account']);
+
+  // Shapes as ScrapeCreators sent them (Dec 2026): TikTok's organization flag, exact counts and a bare bio link.
+  const tiktok = profileExtra({ site: 'TikTok', handle: 'nasa' }, profileFields('TikTok', {
+    user: { uniqueId: 'nasa', nickname: 'NASA', signature: 'Making it possible', verified: false, isOrganization: 1,
+      privateAccount: false, bioLink: { link: 'go.nasa.gov/3WyvlQi' } },
+    stats: { followerCount: 2400000, videoCount: 71 }, statsV2: { followerCount: '2396270', videoCount: '71' },
+  })!)!;
+  const t = Object.fromEntries(tiktok.facts.map(f => [f.label, f]));
+  assert.equal(t.Followers.value, '2.4M');
+  assert.equal(t.Website.href, 'https://go.nasa.gov/3WyvlQi');
+  assert.equal(profileFields('X', { avatar: { image_url: 'https://pbs.twimg.com/profile_images/1/a_normal.jpg' } })!.avatar,
+    'https://pbs.twimg.com/profile_images/1/a_400x400.jpg');
+  assert.equal(profileFields('Instagram', { data: { user: { account_type: 3 } } })!.business, true);
+
+  // A hostile or failed answer still names only the saved handle.
+  const junk = profileExtra(x, profileFields('X', { core: { screen_name: '<b>evil</b>' }, legacy: { followers_count: 'lots' } })!)!;
+  assert.equal(junk.name, '@levelsio');
+  assert.equal(profileFields('X', null), null);
+});

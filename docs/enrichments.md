@@ -4,7 +4,7 @@ An enrichment adds structured details to a saved item. A recipe gets ingredients
 stars and a license, and a place mentioned in a guide gets a map link. SiftLater stores public source details in
 `items.extras` and uses them on item pages, share pages and Telegram cards.
 
-SiftLater supports 32 Enrichments. The catalog below lists the facts each can show and where they come from.
+SiftLater supports 33 Enrichments. The catalog below lists the facts each can show and where they come from.
 Details depend on the saved link and the information its publisher or catalog provides. Re-read an older
 item to check it for Enrichments.
 
@@ -129,6 +129,7 @@ Open an issue before starting one of these, so two people do not build it twice.
 | `game` | Header image, platform, store price and Metacritic score when available | Steam store data or schema.org |
 | `company` | Description and official site when known | Main entity from a publisher, Wikipedia or Wikidata |
 | `person` | Name, public role or description, and official site when known | Person profile metadata, Wikipedia or Wikidata |
+| `profile` | A saved X, Instagram, TikTok, Threads, GitHub, Bluesky or YouTube account: name, handle, bio, picture and the links it lists. Follower and post counts only for verified, business or organization accounts; a private account shows its name and handle only. Never looked up from a video or post that mentions it | The site's public API (GitHub, Bluesky), the channel page (YouTube), or ScrapeCreators with the transcript key (about $0.002) |
 | `product` | Price, availability, rating | schema.org |
 | `job` | Company, location, salary range, closing date | schema.org |
 | `course` | Provider, length, price, level | schema.org |

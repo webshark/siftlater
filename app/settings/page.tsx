@@ -106,6 +106,13 @@ export default async function SettingsPage() {
             : `${transcribeMode(user) === 'ask' && tp === 'treg' ? 'Subtitles automatically; watching the video after you tap' : 'Automatic, watching videos included'}, through ${tp === 'treg' ? 'treg' : 'ScrapeCreators'}`,
           'SIFT_TRANSCRIBE, SIFT_TRANSCRIPT_PROVIDER',
         ],
+        [
+          'Saved profiles',
+          transcribeMode() === 'off'
+            ? 'GitHub, Bluesky and YouTube accounts (X, Instagram, TikTok and Threads use the transcript key)'
+            : `GitHub, Bluesky and YouTube, plus X, Instagram, TikTok and Threads through ${tp === 'treg' ? 'treg' : 'ScrapeCreators'} (about $0.002 each)`,
+          'SIFT_TRANSCRIBE, SIFT_TRANSCRIPT_PROVIDER',
+        ],
         ['Places', placesKey() ? 'Map links open the exact place (Google id lookups, free)' : 'Map links search Google Maps by name and area', 'GOOGLE_MAPS_API_KEY'],
         ['Movies', tmdbToken() ? `TMDB movie details and watch availability for ${watchRegion()}` : 'Public movie page metadata', 'TMDB_READ_ACCESS_TOKEN, SIFT_WATCH_REGION'],
         ['Papers', scholarKey() ? 'Semantic Scholar with a configured key' : 'Public Semantic Scholar and arXiv lookups', 'SEMANTIC_SCHOLAR_API_KEY'],

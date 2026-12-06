@@ -107,7 +107,7 @@ when listed. A tutorial can give you steps to follow and exact snippets to copy.
 Most Enrichments work with public data and your existing AI setup. Add a TMDB token for movie ratings and
 where to watch. A Semantic Scholar key is optional for paper lookups.
 
-[All 32 Enrichments and supported links](docs/enrichments.md) · [Provider settings](docs/configuration.md)
+[All 33 Enrichments and supported links](docs/enrichments.md) · [Provider settings](docs/configuration.md)
 
 ## Why I built this
 

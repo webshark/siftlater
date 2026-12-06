@@ -48,8 +48,8 @@ API Read Access Token. Semantic Scholar accepts an optional key for authenticate
 
 | Setting | Values | Default | Notes |
 |---|---|---|---|
-| `SIFT_TRANSCRIBE` | `off`, `ask`, `auto` | `auto` | Video transcripts. Subtitles are always fetched. A video that has none is watched (its speech and on-screen text, about 1 cent, through treg): `auto` does it straight away, `ask` asks in the initiating chat first. Each user can choose `auto` or `ask` for themselves in Settings; `off` turns transcripts off for everyone |
-| `SIFT_TRANSCRIPT_PROVIDER` | `treg`, `scrapecreators` | whichever key is set | `TREG_TOKEN` or `SCRAPECREATORS_API_KEY`. No key means transcripts are off. Watching TikToks without subtitles, and a second YouTube source, need treg |
+| `SIFT_TRANSCRIBE` | `off`, `ask`, `auto` | `auto` | Video transcripts. Subtitles are always fetched. A video that has none is watched (its speech and on-screen text, about 1 cent, through treg): `auto` does it straight away, `ask` asks in the initiating chat first. Each user can choose `auto` or `ask` for themselves in Settings; `off` turns transcripts off for everyone, and with them the profile lookups below |
+| `SIFT_TRANSCRIPT_PROVIDER` | `treg`, `scrapecreators` | whichever key is set | `TREG_TOKEN` or `SCRAPECREATORS_API_KEY`. No key means transcripts are off. Watching TikToks without subtitles, and a second YouTube source, need treg. The same key reads a saved X, Instagram, TikTok or Threads profile (about $0.002 each); GitHub, Bluesky and YouTube profiles need no key |
 | `SIFT_SEARCH_MEANING` | `on`, `off` | `on` | Off: word search only, no embedding calls |
 | `SIFT_SEARCH_CUTOFF` | between 0 and 1 | `0.35` (`0.2` for OpenAI's `text-embedding-3`, `0.55` for `nomic-embed-text`) | How close a meaning match must be. Models score on different scales; set it by hand for models other than the two defaults |
 | `SIFT_LISTEN` | `on`, `off` | `on` | The paid voice in Telegram. The site's Listen button is free and always there |

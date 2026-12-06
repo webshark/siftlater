@@ -23,6 +23,7 @@ const detailLooks: Record<DetailType, [IconName, Tint, Shape?]> = {
   movie: ['film', 'pink', 'poster'], music: ['music', 'pink', 'square'], podcast: ['mic', 'pink', 'square'],
   game: ['gamepad', 'pink', 'wide'],
   company: ['building', 'yellow'], person: ['user', 'yellow'], job: ['briefcase', 'yellow'], course: ['graduation', 'yellow'],
+  profile: ['user', 'yellow', 'square'],
   product: ['bag', 'lime'], listing: ['house', 'lime'], drink: ['wine', 'lime'],
 };
 
@@ -36,7 +37,7 @@ const rowIcons: Record<string, IconName> = {
   'Host or publisher': 'building', Authors: 'user', Artist: 'user', 'Artist or show': 'user', Director: 'user', Guests: 'user', Role: 'user',
   'Downloads last week': 'download', Version: 'code', 'Latest version': 'code', Registry: 'package', Code: 'code',
   Paper: 'file', 'Open access': 'file', Genre: 'music', Album: 'music', Show: 'mic', Episode: 'mic',
-  'Where to watch': 'film', Availability: 'film', Tickets: 'tag',
+  'Where to watch': 'film', Availability: 'film', Tickets: 'tag', Handle: 'user', Link: 'globe',
 };
 
 // Deadlines get a countdown beside the date; the words are what a past one says instead.
