@@ -1,4 +1,4 @@
-import { logout, retry } from '@/app/actions.ts';
+import { retry } from '@/app/actions.ts';
 import { requireUser, uiText } from '@/lib/session.ts';
 import type { Strings } from '@/lib/i18n/index.ts';
 import { counts as getCounts, listItems, topics as getTopics, type Item, type Tab } from '@/lib/items.ts';
@@ -204,7 +204,7 @@ function InboxFooter({ t }: { t: Strings }) {
     <footer className="foot">
       <div className="foot__links">
         <a className="linklike" href="/settings">{t.common.settings}</a>
-        <form action={logout}>
+        <form method="post" action="/logout">
           <button type="submit" className="linklike">{t.common.signOut}</button>
         </form>
         <a className="linklike" href={SOURCE_URL} target="_blank" rel="noopener" aria-label={t.common.poweredByLabel}>

@@ -4,9 +4,9 @@ import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
-import { OWNER_ID, SESSION_COOKIE, SESSION_DAYS, isCorrectPassword, newSessionToken, outlivesSignOut, readSession, safeNext } from '@/lib/auth.ts';
+import { OWNER_ID, SESSION_COOKIE, SESSION_DAYS, isCorrectPassword, newSessionToken, safeNext } from '@/lib/auth.ts';
 import { requireUser, uiText } from '@/lib/session.ts';
-import { endSessions, getUser, parsePrefs, setPrefs } from '@/lib/users.ts';
+import { parsePrefs, setPrefs } from '@/lib/users.ts';
 import { forgetAttempts, LOCK_MINUTES, recordAttempt, tooManyAttempts } from '@/lib/attempts.ts';
 import * as items from '@/lib/items.ts';
 import { disconnectWhatsApp as unlinkWhatsApp, requestWaConnection } from '@/lib/wa-storage.ts';
@@ -67,19 +67,6 @@ export async function login(_prev: { error?: string } | undefined, form: FormDat
     maxAge: 60 * 60 * 24 * SESSION_DAYS,
   });
   redirect(safeNext(form.get('next')));
-}
-
-export async function logout() {
-  const jar = await cookies();
-  // Ends this user's sessions on every device, so a copy of the cookie stops working too. Decided from the
-  // cookie alone, so it also holds for a disabled account; a failure still signs this browser out.
-  const session = await readSession(jar.get(SESSION_COOKIE)?.value);
-  // Only a cookie still in force moves the time: an old one that was already ended cannot sign the owner out again.
-  const user = session ? await getUser(session.userId).catch(() => null) : null;
-  if (session && user && outlivesSignOut(session.issued, user.sessions_after))
-    await endSessions(session.userId).catch((e) => console.error('logout: sessions not ended:', (e as Error)?.message));
-  jar.delete(SESSION_COOKIE);
-  redirect('/login');
 }
 
 /** Called from the browser once an item's page is actually on screen. */
