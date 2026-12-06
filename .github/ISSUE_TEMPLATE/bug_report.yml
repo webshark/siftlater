@@ -1,0 +1,29 @@
+name: Bug report
+description: Something that should work does not.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Steps to reproduce help most. For a link that was read badly, include the link.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it happen?
+      options: [The site, Telegram, WhatsApp, A scheduled run (morning pick, digest, last call), Setup or deploy, Other]
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Your setup
+      description: The AI provider (SIFT_AI), the host (Vercel or other), and the version or commit you run.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error messages or logs
+      description: Remove tokens, keys and anything private first.
+      render: text

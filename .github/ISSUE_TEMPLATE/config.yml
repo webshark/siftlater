@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ask a question or share an idea
+    url: https://github.com/webshark/siftlater/discussions
+    about: Questions, ideas and "would this fit how I save things?" belong in Discussions.
+  - name: Report a security problem
+    url: https://github.com/webshark/siftlater/security/policy
+    about: Please do not open a public issue for a vulnerability. SECURITY.md says how to report it privately.
