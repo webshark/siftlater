@@ -709,9 +709,10 @@ async function profile(url: URL, link: ProfileLink, previous?: Extra[]): Promise
     // is copied when the item is stored, so it may be the thumbnail.
     thumbnail: fields?.hidden === true ? undefined
       : card.image ?? page.thumbnail ?? (typeof fields?.avatar === 'string' ? httpsImage(fields.avatar) : undefined),
-    // When the lookup answered, the card is all the model reads: the summary is shared, and the page's own text
-    // repeats the counts the card leaves out for a private person ("has 13 repositories", "1,234 followers").
-    content: looked ? factText(card) : [factText(card), page.content.replace(THIN, '').trim()].filter(Boolean).join('\n\n'),
+    // The card is all the model reads: the summary is shared, and a page's own text repeats the counts the card
+    // leaves out for a private person ("has 13 repositories", "1,234 followers"). A YouTube channel (always public,
+    // never looked up) is the one whose page text is read too.
+    content: link.site === 'YouTube' && !looked ? [factText(card), page.content.replace(THIN, '').trim()].filter(Boolean).join('\n\n') : factText(card),
     extras: [card],
   };
 }
