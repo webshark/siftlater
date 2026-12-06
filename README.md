@@ -39,6 +39,35 @@ signing in to Vercel, creating the Telegram bot or linking the WhatsApp number, 
 anything that costs money. It runs on Vercel's free plan. To do it by hand, see
 [Setup](#setup).
 
+### Deploy button
+
+No coding agent and no terminal: this sets SiftLater up with a Telegram bot, from the browser.
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fwebshark%2Fsiftlater&project-name=siftlater&repository-name=siftlater&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22neon%22%2C%22productSlug%22%3A%22neon%22%2C%22protocol%22%3A%22storage%22%7D%5D&env=SIFT_PASSWORD%2CSESSION_SECRET%2CTELEGRAM_BOT_TOKEN%2CTELEGRAM_BOT_USERNAME%2CTELEGRAM_WEBHOOK_SECRET%2CTELEGRAM_LINK_CODE%2CSIFT_MIGRATE_ON_BUILD&envDefaults=%7B%22SIFT_MIGRATE_ON_BUILD%22%3A%22on%22%7D&envDescription=A%20password%20for%20the%20site%2C%20three%20random%20values%2C%20and%20your%20Telegram%20bot%20from%20%40BotFather.%20The%20link%20explains%20each%20one.&envLink=https%3A%2F%2Fgithub.com%2Fwebshark%2Fsiftlater%23deploy-button)
+
+Before pressing it, create a bot with @BotFather in Telegram (send it `/newbot`) and keep the token and the
+username it gives you. Vercel then copies the code to your GitHub account, adds a Neon database, and asks for:
+
+| Name | What to enter |
+|---|---|
+| `SIFT_PASSWORD` | The password you will sign in with: 12 or more random characters |
+| `SESSION_SECRET` | 32 or more random characters |
+| `TELEGRAM_BOT_TOKEN` | The token from @BotFather |
+| `TELEGRAM_BOT_USERNAME` | The bot's username, without the @ |
+| `TELEGRAM_WEBHOOK_SECRET` | 24 or more random letters and digits |
+| `TELEGRAM_LINK_CODE` | 24 to 64 random letters and digits |
+| `SIFT_MIGRATE_ON_BUILD` | Leave it `on`: each build then creates or updates the database tables |
+
+Make each random value with a password manager's generator (letters and digits only), or with
+`openssl rand -hex 24`. Use a different one each time.
+
+When the deploy is done: open the site, sign in, open **Settings** (link at the bottom of the inbox), and press
+**Connect** under **Chat webhooks**. Then press **Connect Telegram** and send the bot a link.
+
+For WhatsApp, or another AI provider than the Vercel AI Gateway, add the settings from
+[Configuration](docs/configuration.md) to the Vercel project afterwards and redeploy. To update later, bring this
+repository's new commits into your copy on GitHub; the build updates the tables.
+
 ## What it does
 
 <table>
@@ -94,7 +123,7 @@ piling up. It had to run on my own server with the AI model I picked, so it is o
 Three things are required; everything else is optional and can be turned on later.
 
 1. **A database.** Neon Postgres (free plan is enough). On Vercel, add it from the Marketplace and `DATABASE_URL` is set for you. Then run `npm run db:migrate`. When updating SiftLater, run it again **before** deploying the new version: new code can need new columns. Updating from a version without users (before every item had a `user_id`): run `npm run db:migrate -- --before-deploy`, deploy, then `npm run db:migrate` once more, and sign in again (older sign-in cookies stop working).
-2. **A chat.** For WhatsApp, follow [Green-API setup](docs/configuration.md#whatsapp). For Telegram, create a bot with @BotFather, then set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, a random `TELEGRAM_WEBHOOK_SECRET` and a random `TELEGRAM_LINK_CODE` (24+ characters). Point the bot at the site with `npm run webhook -- https://your-site` (it registers the webhook with the secret and the updates the bot needs), sign in to the site, and press **Connect Telegram**.
+2. **A chat.** For WhatsApp, follow [Green-API setup](docs/configuration.md#whatsapp). For Telegram, create a bot with @BotFather, then set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, a random `TELEGRAM_WEBHOOK_SECRET` and a random `TELEGRAM_LINK_CODE` (24+ characters). Point the bot at the site with `npm run webhook -- https://your-site` (it registers the webhook with the secret and the updates the bot needs), or sign in and press **Connect** under **Chat webhooks** on the Settings page. Then press **Connect Telegram**.
 3. **An AI model.** Pick one provider with `SIFT_AI` and give it its key: the gateway (the default, no key needed on Vercel), OpenAI, Anthropic, OpenRouter or Ollama.
 
 Plus `SIFT_PASSWORD` (12+ random characters) and `SESSION_SECRET` (32+). `.env.example` lists every setting. The site's **Settings** page (link at the bottom of the inbox) shows what is on, what is off, and which key is missing.

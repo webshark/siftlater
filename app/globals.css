@@ -2707,6 +2707,11 @@ summary.prefs-app__row::-webkit-details-marker { display: none; }
 .prefs-app[open] .prefs-app__row .btn { background: var(--ink); color: #fff; }
 .prefs-app .connect-whatsapp { max-width: none; padding: 0 16px 16px; }
 
+.prefs-hook { flex-wrap: wrap; }
+.prefs-hook .prefs-app__name { flex: 0 0 110px; }
+.prefs-hook__state { flex: 1 1 220px; color: var(--muted); font-size: 14px; }
+.prefs-hook__form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 14px; }
+
 .prefs-app__icon {
   display: grid;
   place-items: center;

@@ -17,7 +17,7 @@ import {
   speechSetup,
   transcribeMode,
   transcriptProvider,
-  placesKey, whatsAppSetup, whatsAppOwnerOnly, whatsAppSchedules, whatsAppSecretShort, tmdbToken, scholarKey, watchRegion,
+  placesKey, migrateOnBuild, whatsAppSetup, whatsAppOwnerOnly, whatsAppSchedules, whatsAppSecretShort, tmdbToken, scholarKey, watchRegion,
 } from '@/lib/config.ts';
 import { ChatConnection, chatLinked } from '@/app/_components/ChatConnection.tsx';
 import { missingKeys } from '@/lib/models.ts';
@@ -30,6 +30,8 @@ import { Icon } from '@/app/_components/Icon.tsx';
 import { Credit } from '@/app/_components/Credit.tsx';
 import { Logo } from '@/app/_components/Logo.tsx';
 import { bookmarklet } from '@/app/_components/format.ts';
+import { WebhookButton } from '@/app/_components/WebhookButton.tsx';
+import { webhookStatus, type Hook } from '@/lib/webhooks.ts';
 
 export const generateMetadata = async () => ({ title: `${(await uiText()).settings.title} · SiftLater` });
 
@@ -58,7 +60,7 @@ export default async function SettingsPage() {
   const embed = embedSetup();
   const speech = speechSetup();
   const limit = monthlySaves();
-  const [[stats], profile, goals, tgLink, monthSaves] = await Promise.all([
+  const [[stats], profile, goals, tgLink, monthSaves, hooks] = await Promise.all([
     sql`select (select count(*)::int from notes where user_id = ${uid}) as notes,
                (select count(*)::int from items where user_id = ${uid}) as total,
                (select count(*)::int from items where user_id = ${uid} and status = 'ready') as ready,
@@ -71,6 +73,7 @@ export default async function SettingsPage() {
     getSetting(uid, 'goals').catch(() => null),
     connectLink(user).catch(() => null),
     limit && !user.is_admin ? readsThisMonth(uid, timeZone(user.timezone)) : null,
+    admin ? webhookStatus().catch(() => null) : null,
   ]);
   const wa = whatsAppSetup();
   const missing = missingKeys();
@@ -90,6 +93,7 @@ export default async function SettingsPage() {
         ['AI model', `${PROVIDER_NAME[aiProvider()]}, ${aiModel()}${missing.length ? `. Missing: ${missing.join(', ')}` : ''}`, 'SIFT_AI, SIFT_MODEL'],
         ['Monthly saves', limit == null || monthSaves == null ? 'No limit' : `${monthSaves} of ${limit} this month`, 'SIFT_MONTHLY_SAVES'],
         ['Database', stats.db_can_change ? `Connected as ${stats.db_role}, which can also change tables` : `Connected as ${stats.db_role}: rows only, tables cannot be changed`, 'DATABASE_APP_URL'],
+        ['Tables', migrateOnBuild() ? 'Created and updated by each production build on Vercel' : 'Updated by hand: npm run db:migrate', 'SIFT_MIGRATE_ON_BUILD'],
       ],
     },
     {
@@ -117,6 +121,37 @@ export default async function SettingsPage() {
       ],
     },
   ];
+
+  // Whether each chat app sends its messages to this site, with a button that makes it so. Until it does the
+  // bot cannot answer, so the panel comes first; once all is well it sits above Technical settings.
+  const APP = { telegram: 'Telegram', whatsapp: 'WhatsApp' } as const;
+  const hookText = (h: Hook) =>
+    h.state === 'here' ? 'Sends its messages to this site.'
+    : h.state === 'none' ? 'Not connected to this site yet, so the bot cannot answer.'
+    : h.state === 'elsewhere' ? `Sends its messages to ${h.host}, not to this site.`
+    : 'Could not be checked just now.';
+  // A check that timed out is not a reason to move the panel to the top.
+  const hooksOk = !hooks?.some((h) => h.state === 'none' || h.state === 'elsewhere');
+  const webhooks = hooks?.length ? (
+    <section className="panel panel--sm" id="webhooks" lang="en" dir="ltr">
+      <div className="prefs-head">
+        <span className="prefs-tile prefs-tile--ink"><Icon name="code" /></span>
+        <h2>Chat webhooks</h2>
+      </div>
+      <p className="muted">A chat app has to be told this site&apos;s address before the bot can answer. Connect it here, or again after changing a webhook secret.</p>
+      <div className="prefs-apps">
+        {hooks.map((h) => (
+          <div className="prefs-app prefs-app__row prefs-hook" key={h.app}>
+            <span className="prefs-app__name">{APP[h.app]}</span>
+            <span className="prefs-hook__state">{hookText(h)}</span>
+            {h.app === 'whatsapp' && h.state === 'elsewhere'
+              ? <code>npm run webhook:whatsapp</code>
+              : <WebhookButton app={h.app} label={h.state === 'here' ? 'Reconnect' : h.state === 'elsewhere' ? 'Send here instead' : 'Connect'} />}
+          </div>
+        ))}
+      </div>
+    </section>
+  ) : null;
 
   const linked = chatLinked(user);
   const chat = <ChatConnection user={user} telegramLink={tgLink} showGuideLink={stats.total === 0} settings />;
@@ -159,6 +194,7 @@ export default async function SettingsPage() {
           <Logo size={56} />
         </section>
         {/* Until a chat is linked, connecting it comes first; after that it sits beside Ways to save. */}
+        {!hooksOk && webhooks}
         {!linked && chat}
         <form className="panel panel--sm prefs-goals" action={saveGoals}>
           <div className="prefs-goals__intro">
@@ -274,6 +310,7 @@ export default async function SettingsPage() {
             </p>
           </div>
         </section>
+        {hooksOk && webhooks}
         {admin && (
           // For whoever runs this SiftLater: English, like the variable names it shows.
           <details className="panel panel--sm prefs-tech" lang="en" dir="ltr">

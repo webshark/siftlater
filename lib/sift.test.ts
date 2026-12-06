@@ -1396,3 +1396,32 @@ test('the monthly save limit is a positive whole number, or none', async () => {
   }
   if (was === undefined) delete process.env.SIFT_MONTHLY_SAVES; else process.env.SIFT_MONTHLY_SAVES = was;
 });
+
+test('chat webhooks are only ever pointed at the production site, over https', async () => {
+  const { hookState, telegramWebhook, webhookSite } = await import('./webhooks.ts');
+  const { waWebhookSettings } = await import('./whatsapp.ts');
+  const keys = ['SITE_URL', 'VERCEL_ENV', 'VERCEL_URL', 'VERCEL_PROJECT_PRODUCTION_URL'] as const;
+  const before = keys.map((k) => process.env[k]);
+  const site = (env: Partial<Record<(typeof keys)[number], string>>) => {
+    for (const k of keys) delete process.env[k];
+    Object.assign(process.env, env);
+    return webhookSite();
+  };
+  try {
+    assert.equal(site({}), null); // a local server
+    assert.equal(site({ SITE_URL: 'http://sift.example' }), null);
+    assert.equal(site({ SITE_URL: 'https://localhost:3000' }), null);
+    assert.equal(site({ SITE_URL: 'https://user:pw@sift.example' }), null);
+    assert.equal(site({ SITE_URL: 'https://sift.example/' }), 'https://sift.example');
+    assert.equal(site({ VERCEL_ENV: 'production', VERCEL_PROJECT_PRODUCTION_URL: 'sift.vercel.app' }), 'https://sift.vercel.app');
+    // A preview would take the bot away from production, whatever address it has.
+    assert.equal(site({ VERCEL_ENV: 'preview', VERCEL_URL: 'sift-abc.vercel.app', SITE_URL: 'https://sift.example' }), null);
+  } finally {
+    keys.forEach((k, i) => (before[i] === undefined ? delete process.env[k] : (process.env[k] = before[i])));
+  }
+  assert.deepEqual(telegramWebhook('https://sift.example', 's'), { url: 'https://sift.example/api/telegram', secret_token: 's', allowed_updates: ['message', 'callback_query'] });
+  assert.equal(waWebhookSettings('https://sift.example', 's').webhookUrl, 'https://sift.example/api/whatsapp');
+  assert.deepEqual(hookState('', 'https://a/x'), { state: 'none' });
+  assert.deepEqual(hookState('https://a/x', 'https://a/x'), { state: 'here' });
+  assert.deepEqual(hookState('https://other.example/api/telegram?k=secret', 'https://a/x'), { state: 'elsewhere', host: 'other.example' });
+});

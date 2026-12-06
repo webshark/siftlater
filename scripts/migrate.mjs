@@ -1,6 +1,12 @@
 // Creates or updates the schema. Safe to run repeatedly: npm run db:migrate
 import { neon } from '@neondatabase/serverless';
 
+// `--on-build` is how a Vercel build runs this (vercel.ts), for a SiftLater set up with the Deploy button and no
+// clone to run commands from. It does nothing unless SIFT_MIGRATE_ON_BUILD is on, and only for production: a
+// preview build of a branch must never change the tables production is using.
+const onBuild = process.argv.includes('--on-build');
+if (onBuild && !(process.env.SIFT_MIGRATE_ON_BUILD === 'on' && process.env.VERCEL_ENV === 'production')) process.exit(0);
+
 const sql = neon(process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL);
 
 const statements = [
@@ -213,6 +219,10 @@ const finish = [
 
 // `npm run db:migrate -- --before-deploy` runs only the first step: use it when upgrading a live SiftLater,
 // then run `npm run db:migrate` once the new code is deployed. A new install runs both at once.
-const beforeDeploy = process.argv.includes('--before-deploy');
+// A build of an existing SiftLater also runs only the first step, because the older code is still serving.
+// ponytail: so a second step is never run by a build. When a release has one, run `npm run db:migrate` from a
+// clone after deploying it. Recording which release is live would let the next build do it.
+const existing = onBuild && (await sql.query(`select to_regclass('public.items') as t`))[0].t !== null;
+const beforeDeploy = existing || process.argv.includes('--before-deploy');
 for (const s of [...statements, ...(beforeDeploy ? [] : finish)]) await sql.query(s);
 console.log(`migrated: ${statements.length + (beforeDeploy ? 0 : finish.length)} statements ok${beforeDeploy ? ' (first step only)' : ''}`);

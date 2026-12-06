@@ -9,6 +9,8 @@ import type { VercelConfig } from '@vercel/config/v1';
 // a redeploy. The WhatsApp retry runs every 10 minutes and does nothing when WhatsApp is not set up.
 export const config: VercelConfig = {
   framework: 'nextjs',
+  // Creates or updates the tables first, only where SIFT_MIGRATE_ON_BUILD is on (scripts/migrate.mjs).
+  buildCommand: 'node scripts/migrate.mjs --on-build && npm run build',
   regions: ['fra1'],
   functions: {
     'app/api/digest/route.ts': { experimentalTriggers: [{ type: 'schedule/v1beta' }] },

@@ -170,6 +170,9 @@ function greenOrigin(key: string): string | null {
   return null;
 }
 
+/** Whether a production build on Vercel creates and updates the tables itself (scripts/migrate.mjs --on-build). */
+export const migrateOnBuild = () => env('SIFT_MIGRATE_ON_BUILD') === 'on';
+
 export const WEBHOOK_SECRET_MIN = 24;
 export function whatsAppSetup() {
   const api = greenOrigin('GREEN_API_URL');

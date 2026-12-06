@@ -2,7 +2,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { green } from '../lib/whatsapp.ts';
+import { green, waWebhookSettings } from '../lib/whatsapp.ts';
 import { whatsAppSetup } from '../lib/config.ts';
 const cfg = whatsAppSetup();
 if (!cfg) throw new Error('Set the Green-API credentials first.');
@@ -15,20 +15,9 @@ if (restore) settings = JSON.parse(await readFile(previous ? file + '.previous' 
 else {
   const url = new URL(process.argv[2] || process.env.SITE_URL);
   if (url.protocol !== 'https:' || url.username || url.password) throw new Error('A public HTTPS site is required.');
-  url.pathname = '/api/whatsapp';
-  url.search = url.hash = '';
   if ((await green('getStateInstance')).stateInstance !== 'authorized') throw new Error('Link the bot number in Green-API first.');
   const old = await green('getSettings');
-  settings = {
-    webhookUrl: url.href,
-    webhookUrlToken: cfg.secret,
-    incomingWebhook: 'yes',
-    stateWebhook: 'yes',
-    outgoingWebhook: 'yes',
-    outgoingAPIMessageWebhook: 'yes',
-    outgoingMessageWebhook: 'yes',
-    delaySendMessagesMilliseconds: 1000,
-  };
+  settings = waWebhookSettings(url.origin, cfg.secret);
   const backup = Object.fromEntries(Object.keys(settings).map((k) => [k, old[k] ?? '']));
   await mkdir(dir, { recursive: true, mode: 0o700 });
   // Keep the original rollback, including settings introduced after the pilot. On a

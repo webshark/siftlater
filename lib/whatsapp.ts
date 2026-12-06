@@ -33,6 +33,18 @@ export async function green(method: Method, body?: Record<string, unknown> | For
   });
 }
 
+/** What Green-API is told so the number's messages, state and delivery receipts reach `site`. */
+export const waWebhookSettings = (site: string, secret: string) => ({
+  webhookUrl: `${site}/api/whatsapp`,
+  webhookUrlToken: secret,
+  incomingWebhook: 'yes',
+  stateWebhook: 'yes',
+  outgoingWebhook: 'yes',
+  outgoingAPIMessageWebhook: 'yes',
+  outgoingMessageWebhook: 'yes',
+  delaySendMessagesMilliseconds: 1000,
+});
+
 // "done" is no longer offered, but cards sent before that still carry it. A tap is read by its id, never its
 // label, so the labels follow the user's language (lib/i18n/bot.ts).
 export type ButtonId = keyof BotStrings['buttons'];

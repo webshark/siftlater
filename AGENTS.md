@@ -89,6 +89,7 @@ Run `npm run typecheck && npm test` before you finish any change, and `npm run t
 | `vercel.ts` | Region and the scheduled functions (daily, digest, WhatsApp retry) |
 | `app/manifest.ts`, `public/icons/` | Home-screen install |
 | `scripts/export-notes.mjs` | Favorites to Markdown notes |
+| `lib/webhooks.ts`, `app/_components/WebhookButton.tsx` | The admin's **Chat webhooks** panel in Settings: where each chat app sends now, and a button that points it at this site (`siteUrl()`, production and https only). WhatsApp is only connected when it sends nowhere yet; moving a number stays with the command, which keeps a rollback file |
 | `scripts/set-webhook.mjs` | `npm run webhook`: points the Telegram bot at the site, with the secret and `callback_query` |
 | `SETUP-WITH-AN-AGENT.md` | Step-by-step Vercel setup written for a coding agent; keep it true when setup changes |
 | `docs/configuration.md` | Every optional setting, the AI provider table and switching providers; the README links to it |
@@ -215,6 +216,9 @@ Behavior:
 - Local imports use explicit `.ts` extensions (`import { sql } from './db.ts'`).
 - Comments explain why, in plain sentences. Keep user-facing copy plain and short.
 - Non-trivial logic gets one small test in `lib/sift.test.ts` (WhatsApp logic: `lib/whatsapp.test.ts`); keep tests pure (no database, no network).
+- A Vercel build runs `scripts/migrate.mjs --on-build` first (`buildCommand` in `vercel.ts`). It does nothing unless
+  `SIFT_MIGRATE_ON_BUILD` is `on` and the build is for production; on a database that already has tables it runs
+  the first step only. Keep that gate above the database connection, so a build without a database still passes.
 - Schema changes go in `scripts/migrate.mjs` as additive statements, then `npm run db:migrate`. Local and
   production share one database here, so migrate BEFORE the deploy that needs the new columns. A change that
   would break the code still running (dropping a default, changing a key) goes in the `finish` list, which

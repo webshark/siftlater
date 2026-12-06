@@ -19,6 +19,7 @@ import { setSetting } from '@/lib/db.ts';
 import { GOALS_MAX } from '@/lib/ai.ts';
 import { dateFromInput, timeZone } from '@/lib/when.ts';
 import { DAYS, sharing } from '@/lib/config.ts';
+import { registerWebhook } from '@/lib/webhooks.ts';
 
 // Server actions are reachable by direct POST, so each one checks the session itself, and acts only on the
 // signed-in user's own items (every function in lib/items.ts takes the user first).
@@ -36,6 +37,15 @@ export async function connectWhatsApp(_prev: string, form: FormData) {
   } catch {
     return 'failed';
   }
+}
+
+/** Points a chat app's webhook at this site. Only for whoever runs this SiftLater; the address is the site's own, never the form's. */
+export async function connectWebhook(_prev: string, form: FormData) {
+  const user = await requireUser();
+  if (!user.is_admin) return '';
+  const result = await registerWebhook(form.get('app') === 'whatsapp' ? 'whatsapp' : 'telegram');
+  revalidatePath('/settings');
+  return result;
 }
 
 /** Unlinks the signed-in user's own WhatsApp chat. What was saved stays. */

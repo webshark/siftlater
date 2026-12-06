@@ -283,6 +283,9 @@ It should say `Registered the WhatsApp webhook.` It tells Green-API to send the 
 delivery receipts to `https://<site>/api/whatsapp`, and keeps the instance's earlier settings in a private
 file under `~/.siftlater`. If it says to link the bot number first, the phone is not linked: go back to step 5.
 
+Both can also be done from the site: signed in, **Settings** shows **Chat webhooks** with a **Connect** button
+for each chat app that is set up. Use the commands here; the button is for a person without this folder.
+
 ### 10. Hand over
 
 Tell the person, in this order:
@@ -333,7 +336,7 @@ A setting changed in Vercel applies only from the next deploy: after changing on
 
 | What happens | Likely cause |
 |---|---|
-| The bot does not answer at all | Before **Connect Telegram** is pressed, that is on purpose. After: the webhook is not set or points elsewhere, or the secrets differ between `.env.local` and Vercel. Run step 9 again; if step 6 was run twice, run steps 7 to 9. |
+| The bot does not answer at all | Before **Connect Telegram** is pressed, that is on purpose. After: the webhook is not set or points elsewhere, or the secrets differ between `.env.local` and Vercel. Run step 9 again, or press **Connect** under **Chat webhooks** in Settings; if step 6 was run twice, run steps 7 to 9. |
 | Buttons under the bot's messages do nothing | `allowed_updates` is missing `callback_query`. Run step 9 again. |
 | "Connect Telegram" is missing on the site | It disappears once a chat is linked, on purpose. Otherwise `TELEGRAM_BOT_USERNAME` or `TELEGRAM_LINK_CODE` is not set in Vercel, or the code is not 24 to 64 letters, digits, `-` or `_`. |
 | The site refuses the password | `SIFT_PASSWORD` or `SESSION_SECRET` is missing in Vercel or too short (12 and 32 characters), or differs from `.env.local`. Run step 7, then deploy again. |
