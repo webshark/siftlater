@@ -115,13 +115,15 @@ export async function runScheduleQueue(instance: string) {
         and (u.tg_chat_id is null or ${preferredChat() === 'whatsapp'})
         and not exists(select from wa_instance_state where instance=s.instance and state<>'authorized')
       order by s.created_at limit 1 for update of s skip locked)
-      update wa_schedule s set started_at=now() from job where s.nonce=job.nonce returning s.*`;
+      update wa_schedule s set started_at=now() from job where s.nonce=job.nonce
+      returning s.*, (select language from users where id=s.user_id) as language`;
     if (!r) break;
     const c = { instance, chat: r.chat, uid: Number(r.user_id) };
     try {
       const actions = cards.has(r.kind) ? (['keep','later','drop'] as const) : [];
       if (actions.length) await recordCard(c, 'pending:' + r.nonce, { kind:'item', id:Number(r.item_ids[0]), actions:[...actions], nonce:r.nonce });
-      const id = await waSend(c.chat, r.body, [...actions], r.nonce);
+      // Sent later, outside the user's own work, so the buttons take their language from the row, like the body did.
+      const id = await waSend(c.chat, r.body, [...actions], r.nonce, botStrings(language({ language: r.language })));
       await bindScheduled(c, r.nonce, id);
     } catch { console.warn('Scheduled WhatsApp send awaiting reconciliation.'); }
   }
