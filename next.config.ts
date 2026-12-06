@@ -14,7 +14,10 @@ const config: NextConfig = {
         headers: [
           { key: 'X-Frame-Options', value: 'DENY' },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
-          { key: 'Referrer-Policy', value: 'no-referrer' },
+          // same-origin, not no-referrer: other sites still get no referrer, but with no-referrer browsers send
+          // "Origin: null" on the app's own posts over plain http (a self-hosted LAN address), and Next refuses
+          // every server action, sign-in included, as a possible CSRF.
+          { key: 'Referrer-Policy', value: 'same-origin' },
           { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
           // The Content-Security-Policy is set per request in proxy.ts (it carries a nonce); see lib/embed.ts.
         ],
