@@ -34,7 +34,7 @@ export async function POST(request: Request) {
       return ok();
     }
     const user = own ? await userByChat(chat) : null;
-    if (user) after(() => forUser(user.id, () => handleTap(user, tap)));
+    if (user) after(() => forUser(user, () => handleTap(user, tap)));
     return ok();
   }
 
@@ -50,6 +50,6 @@ export async function POST(request: Request) {
   }
 
   // Answer Telegram right away, then do the slow work. Paid calls it makes are charged to this user.
-  after(() => forUser(user.id, () => handleMessage(user, msg)));
+  after(() => forUser(user, () => handleMessage(user, msg)));
   return ok();
 }

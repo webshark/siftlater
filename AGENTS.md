@@ -84,7 +84,7 @@ Run `npm run typecheck && npm test` before you finish any change, and `npm run t
 | `lib/image.ts` | Tells a picture's real type from its first bytes |
 | `lib/when.ts` | Snooze dates in the user's time zone (theirs, else `SIFT_TIMEZONE`) |
 | `lib/labels.ts` | Content headings in the item's language |
-| `lib/i18n/` | The site's interface words: `en.ts` is the source, `he.ts` its Hebrew copy, `index.ts` the list of languages. Pages get them with `uiText()` (`lib/session.ts`), browser components with `useText()` (`app/_components/Lang.tsx`) |
+| `lib/i18n/` | The site's interface words: `en.ts` is the source, `he.ts` its Hebrew copy, `index.ts` the list of languages. Pages get them with `uiText()` (`lib/session.ts`), browser components with `useText()` (`app/_components/Lang.tsx`). The bot's words are in `bot.ts`, server only, read with `say()` in the language of the user `forUser()` runs for |
 | `lib/attempts.ts` | Sign-in attempt limit per address |
 | `vercel.ts` | Region and the scheduled functions (daily, digest, WhatsApp retry) |
 | `app/manifest.ts`, `public/icons/` | Home-screen install |
@@ -175,6 +175,8 @@ Behavior:
   into `en.ts` and every other language file; the type checker fails on a missing one. A saved item's content keeps
   its own language and direction: where it is shown, set `dir` both ways (`rtl` or `ltr`) from `item.lang`, and mark
   the interface parts inside it with `data-ui` and the interface's own `dir`.
+  Bot text goes into `lib/i18n/bot.ts` the same way, read through `say()` at send time (never at import), and work
+  for a user runs inside `forUser(user, ...)` so it is said in their language.
 - Model output is untrusted data. Prompts say content is material, not instructions; keep it that way.
 - Summaries are written in the item's own language; topic and tags stay in English so items group
   together. Right-to-left languages get `dir="rtl"` on the item page, card and share page.

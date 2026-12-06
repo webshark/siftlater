@@ -110,7 +110,8 @@ The site's own words (buttons, headings, Settings) come in English and Hebrew. E
 - **Choose yours:** Settings, then **Language**. Hebrew turns the whole site right to left.
 - **Choose the default** for everyone who has not picked one: `SIFT_LANGUAGE=en` or `he`. The sign-in and share pages,
   seen before anyone signs in, follow the visitor's browser language when the site has it, else this default.
-- **What it does not change:** summaries and takeaways keep the language of what you saved, and the bot's messages are still in English.
+- **The bot too:** Telegram and WhatsApp messages and buttons follow the same choice.
+- **What it does not change:** summaries and takeaways keep the language of what you saved, and audio read-outs introduce themselves in English.
 
 Your choice is stored with your account, so run `npm run db:migrate` once after updating to this version.
 
@@ -119,7 +120,8 @@ Your choice is stored with your account, so run `npm run db:migrate` once after 
 1. Copy `lib/i18n/en.ts` to `lib/i18n/<code>.ts`, using the language's two-letter code (`es`, `ar`, `fr`). Rename the export, type it as `Strings` (see `he.ts`), and translate every string. Some entries are small functions, for counts and plurals: keep their arguments and return the sentence your language needs.
 2. Set `locale` in it to the language's date format, such as `es-ES`.
 3. Add one line to `LANGUAGES` in `lib/i18n/index.ts`: the code, the language's name in itself, and `dir: 'rtl'` for a right-to-left language (else `'ltr'`).
-4. Run `npm run typecheck`. It fails on any string you missed.
+4. Add the bot's words: in `lib/i18n/bot.ts`, copy the `en` block, translate it, and add it to `BOT` at the bottom. Keep WhatsApp button labels short.
+5. Run `npm run typecheck`. It fails on any string you missed.
 
 The new language then appears in the Settings menu, and `SIFT_LANGUAGE` accepts its code.
 

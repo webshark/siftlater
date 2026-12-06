@@ -9,28 +9,20 @@ import { waEffect } from './wa-events.ts';
 import { acknowledge, itemCard, send, sendAudio, update, type Chat } from './chat.ts';
 import { OWNER_ID, safeEqual } from './auth.ts';
 import { connects, counts } from './items.ts';
-import { KIND_LABEL } from './topics.ts';
 import { sharing, speechSetup, whatsAppSetup, transcribeMode } from './config.ts';
 import { labels } from './labels.ts';
 import { badges } from './extras.ts';
-import { LATER_LABEL, laterDate, shortDate, timeZone, type LaterChoice } from './when.ts';
+import { laterDate, shortDate, timeZone, type LaterChoice } from './when.ts';
 import { chatTaken, getUser, linkByCode, linkChat, userByLinkCode, type User } from './users.ts';
-
-const HELP =
-  'Send me a link and I will save, summarize and sort it. Add a few words next to the link and I keep them as your note.\n' +
-  'Send a screenshot and I read it.\nAsk a question in plain words and I answer from what you saved.\n' +
-  '/digest sends what is still waiting. /next goes through it here, one at a time.\n' +
-  'Reply to any of my cards with a few words to add them as your note.';
+import { botStrings, say, sayLanguage } from './i18n/bot.ts';
+import { strings } from './i18n/index.ts';
+import { language } from './config.ts';
 
 // The instant reply while the real work runs; it is edited into the "Saved." card when done.
-const SIFTING = [
-  'Got it. Sifting through it now…',
-  'In the sifter. Back in under a minute.',
-  'Sifting the gold from the gravel…',
-  'Shaking it through the sieve…',
-  'Got it. Separating the signal from the noise…',
-];
-export const sifting = () => `🔍 <i>${SIFTING[Math.floor(Math.random() * SIFTING.length)]}</i>`;
+export const sifting = () => {
+  const lines = say().sifting;
+  return `🔍 <i>${lines[Math.floor(Math.random() * lines.length)]}</i>`;
+};
 
 /** Sends the sifting note and returns its id, or undefined if it could not be sent (the save goes on regardless). */
 const ack = (chat: Chat) => acknowledge(chat, sifting());
@@ -126,7 +118,7 @@ async function saveLink(uid: number, chatId: Chat, raw: string, note: string, se
     const save = async () => {
       const dup = await findByUrl(uid, url);
       if (dup?.status === 'ready') {
-        await send(chatId, `Already saved: ${safe(dup.title ?? url)}`, [[{ text: 'Open in SiftLater', url: `${siteUrl()}/item/${dup.id}` }]],
+        await send(chatId, say().alreadySaved(safe(dup.title ?? url)), [[{ text: say().open, url: `${siteUrl()}/item/${dup.id}` }]],
           typeof chatId === 'number' ? undefined : itemCard(dup.id, true));
         return;
       }
@@ -140,15 +132,15 @@ async function saveLink(uid: number, chatId: Chat, raw: string, note: string, se
       const existing = await findByUrl(uid, url);
       if (!existing) return save(); // No item exists, so extraction could not have started.
       const item = await getItem(uid, existing.id);
-      if (item?.status === 'ready') await sendCard(chatId, item, 'Saved.');
+      if (item?.status === 'ready') await sendCard(chatId, item, say().saved);
       else await waEffect(chatId, 'interrupted ' + url, () => send(chatId,
-        'The save was interrupted. Open this item to check its status and retry.',
-        [[{ text: 'Open in SiftLater', url: `${siteUrl()}/item/${existing.id}` }]]));
+        say().interrupted,
+        [[{ text: say().open, url: `${siteUrl()}/item/${existing.id}` }]]));
     });
   } catch (e) {
     const reason = e instanceof Error ? e.message.slice(0, 200) : 'unknown error';
     console.error('saveLink failed:', reason);
-    await update(chatId, ackId, `Something went wrong with ${safe(raw.slice(0, 80))}: ${safe(reason)}`).catch(() => {});
+    await update(chatId, ackId, say().wentWrongWith(safe(raw.slice(0, 80)), safe(reason))).catch(() => {});
   }
 }
 
@@ -165,16 +157,16 @@ async function ownerFor(code: string): Promise<User | null> {
   return owner?.status === 'active' && !owner.chat_id ? owner : null;
 }
 
-const CONNECTED = 'Connected. Send me any link and I will save it to SiftLater.';
-
 // A user's own code is a link that can be passed on, so it never links by itself: the chat is asked first,
 // and told which account it would join. Otherwise anyone could send you their link and receive what you save.
 // The whole address is shown, since a lookalike account would pass a masked one; inside <code> Telegram never
 // makes it a link, so esc() is enough here (safe() would replace it with "[email]").
+// The prompt is in the account's own language: it is that account's owner who pressed Connect.
 async function askToLink(chatId: number, code: string, who: User) {
-  const account = who.email ? `the SiftLater account <code>${esc(who.email)}</code>` : 'this SiftLater';
-  await send(chatId, `Connect this chat to ${account}?\n\nOnly do this if that is your own address and you pressed Connect Telegram in SiftLater.`, [
-    [{ text: 'Connect', callback_data: `link:${code}` }, { text: 'Cancel', callback_data: 'link:no' }],
+  const t = botStrings(language(who));
+  const account = who.email ? t.theAccount(`<code>${esc(who.email)}</code>`) : t.thisSiftLater;
+  await send(chatId, t.connectAsk(account), [
+    [{ text: t.connect, callback_data: `link:${code}` }, { text: t.cancel, callback_data: 'link:no' }],
   ]);
 }
 
@@ -183,21 +175,26 @@ async function askToLink(chatId: number, code: string, who: User) {
  * (an old prompt must not move it), and the code is spent in the statement that links it (linkByCode).
  */
 export async function confirmLink(chatId: number, tap: any) {
-  let text = 'Something went wrong. Press Connect Telegram in SiftLater again.';
+  // Before linking, the only hint of a language is the prompt's own account, which this tap may no longer name.
+  let t = say();
+  let text = t.linkFailed;
   let linked = false;
   try {
     const code = linkTap(String(tap.data));
-    if (await chatTaken(chatId)) text = 'This chat is already connected.';
-    else if (!code) text = 'Not connected.';
+    if (await chatTaken(chatId)) text = t.alreadyConnected;
+    else if (!code) text = t.notConnected;
     else {
-      linked = Boolean(await linkByCode(code, chatId));
-      text = linked ? CONNECTED : (await chatTaken(chatId)) ? 'This chat is already connected.' : 'This link no longer works. Press Connect Telegram in SiftLater again.';
+      const who = await linkByCode(code, chatId);
+      linked = Boolean(who);
+      const user = who ? await getUser(who).catch(() => null) : null;
+      if (user) t = botStrings(language(user));
+      text = linked ? t.connected : (await chatTaken(chatId)) ? t.alreadyConnected : t.linkExpired;
     }
   } catch (e) {
     console.error('linking a chat failed:', (e as Error)?.message);
   }
   await answerTap(tap.id).catch(() => {});
-  await update(chatId, tap.message?.message_id, text, linked ? [[{ text: 'Open SiftLater', url: siteUrl() }]] : undefined).catch(() => {});
+  await update(chatId, tap.message?.message_id, text, linked ? [[{ text: t.openApp, url: siteUrl() }]] : undefined).catch(() => {});
 }
 
 /** "/start <code>" from a chat that is not linked yet (the webhook checks that, and that the chat is private). */
@@ -207,7 +204,8 @@ export async function startLink(chatId: number, code: string): Promise<void> {
   const owner = await ownerFor(code);
   if (!owner) return; // anyone can find a bot by name: codes that claim nothing get no reply
   await linkChat(owner.id, chatId);
-  await send(chatId, CONNECTED, [[{ text: 'Open SiftLater', url: siteUrl() }]]);
+  const t = botStrings(language(owner));
+  await send(chatId, t.connected, [[{ text: t.openApp, url: siteUrl() }]]);
 }
 
 export async function handleMessage(user: User, msg: any): Promise<void> {
@@ -229,15 +227,16 @@ export type ChatMessage = {
 
 export async function handleChatMessage(user: User, chatId: Chat, input: ChatMessage): Promise<void> {
   const uid = user.id;
+  const t = say();
   const { text, urls, note, about } = input;
   let ackId: number | undefined; // the sifting note, if one was sent, so an error replaces it too
   try {
     if (text === '/start' || text.startsWith('/start ') || text === '/help') {
-      await send(chatId, `You are connected.\n\n${esc(HELP)}${typeof chatId === 'number' ? '' : '\nTap a button on a card, or react to it with 👍 for done. /listen reads the top five. /disconnect unlinks this chat.'}`, [[{ text: 'Open SiftLater', url: siteUrl() }]]);
+      await send(chatId, `${t.youAreConnected}\n\n${esc(t.help)}${typeof chatId === 'number' ? '' : `\n${t.helpWhatsApp}`}`, [[{ text: t.openApp, url: siteUrl() }]]);
       return;
     }
     if (text === '/listen' && typeof chatId !== 'number') {
-      if (!speechSetup() || !whatsAppSetup()?.media) return void (await send(chatId, 'Audio messages are unavailable.'));
+      if (!speechSetup() || !whatsAppSetup()?.media) return void (await send(chatId, t.audioUnavailable));
       return void (await listen(uid, chatId, 'digest'));
     }
     if (text === '/digest') return void (await sendDigest(uid, chatId));
@@ -248,7 +247,7 @@ export async function handleChatMessage(user: User, chatId: Chat, input: ChatMes
       const seen = new Set<string>();
       await Promise.all(urls.slice(0, MAX_LINKS).map((u) => saveLink(uid, chatId, u, note, seen)));
       if (urls.length > MAX_LINKS)
-        await send(chatId, `That message had ${urls.length} links. I saved the first ${MAX_LINKS}; send the others again.`);
+        await send(chatId, t.tooManyLinks(urls.length, MAX_LINKS));
       return;
     }
 
@@ -257,23 +256,23 @@ export async function handleChatMessage(user: User, chatId: Chat, input: ChatMes
       const receipt = typeof chatId !== 'number' && chatId.incoming
         ? { instance: chatId.instance, chat: chatId.chat, key: 'note:' + chatId.incoming } : undefined;
       const noted = await addNote(uid, about, text, receipt);
-      const open: Keyboard = [[{ text: 'Open in SiftLater', url: `${siteUrl()}/item/${about}` }]];
+      const open: Keyboard = [[{ text: t.open, url: `${siteUrl()}/item/${about}` }]];
       if (!noted && receipt) {
         // Nothing comes back for a repeated delivery as well as for a missing item. Only the second gets an answer, once.
         if (typeof chatId !== 'number' && !(await getItem(uid, about)))
-          await waEffect(chatId, 'note gone', () => send(chatId, 'That item is no longer in SiftLater.'));
+          await waEffect(chatId, 'note gone', () => send(chatId, t.itemGone));
         return;
       }
-      if (!noted) await send(chatId, 'That item is no longer in SiftLater.');
-      else if (!noted.added) await send(chatId, `The note on "${safe(noted.title ?? 'Untitled')}" is full (2,000 characters). Edit it in SiftLater to make room.`, open);
-      else await send(chatId, `Note added to: ${safe(noted.title ?? 'Untitled')}`, open);
+      if (!noted) await send(chatId, t.itemGone);
+      else if (!noted.added) await send(chatId, t.noteFull(safe(noted.title ?? t.untitled)), open);
+      else await send(chatId, t.noteAdded(safe(noted.title ?? t.untitled)), open);
       return;
     }
 
     if (input.image) {
       ackId = await ack(chatId);
       const file = await input.image();
-      const id = await createItem(uid, { image: file.data, imageMime: file.mime, note: input.imageNote ?? input.note, kind: 'image', source: 'Image you sent', chatId: typeof chatId === 'number' ? chatId : undefined });
+      const id = await createItem(uid, { image: file.data, imageMime: file.mime, note: input.imageNote ?? input.note, kind: 'image', source: t.imageSource, chatId: typeof chatId === 'number' ? chatId : undefined });
       return await processItem(id, { notify: true, chat: chatId, ackId });
     }
 
@@ -283,35 +282,34 @@ export async function handleChatMessage(user: User, chatId: Chat, input: ChatMes
       const a = await answer(text, pool);
       const byId = new Map(pool.map((i) => [i.id, i]));
       const refs = a.itemIds
-        .map((id) => `• <a href="${siteUrl()}/item/${id}">${esc(noLinks(byId.get(id)!.title ?? 'Untitled').slice(0, 120))}</a>`)
+        .map((id) => `• <a href="${siteUrl()}/item/${id}">${esc(noLinks(byId.get(id)!.title ?? t.untitled).slice(0, 120))}</a>`)
         .join('\n');
       await send(chatId, `${esc(noLinks(a.answer))}${refs ? `\n\n${refs}` : ''}`,
-        typeof chatId === 'number' ? undefined : a.itemIds.map(id => [{ text: 'Open item', url: `${siteUrl()}/item/${id}` } ]));
+        typeof chatId === 'number' ? undefined : a.itemIds.map(id => [{ text: t.openItem, url: `${siteUrl()}/item/${id}` } ]));
       return;
     }
 
-    await send(chatId, 'I can save links and images, and answer questions about what you saved. Send me a link to start.');
+    await send(chatId, t.cannotDo);
   } catch (e) {
     const reason = e instanceof Error ? e.message.slice(0, 200) : 'unknown error';
     console.error('handleMessage failed:', reason);
-    await update(chatId, ackId, `Something went wrong: ${safe(reason)}`).catch(() => {});
+    await update(chatId, ackId, t.wentWrong(safe(reason))).catch(() => {});
   }
 }
 
 type DigestItem = { id: number; title: string | null; topic: string | null };
 
 /** The digest text, built line by line so it always fits in one Telegram message with its tags intact. */
-export function buildDigest(items: DigestItem[], site: string, total = items.length): string {
-  const count = `${total} ${total === 1 ? 'thing' : 'things'} you saved and have not opened`;
-  const head = `<b>Your week in SiftLater</b>\n${count}\n`;
+export function buildDigest(items: DigestItem[], site: string, total = items.length, t = say()): string {
+  const head = `<b>${t.week}</b>\n${t.unopened(total)}\n`;
   const lines: string[] = [];
   let length = head.length;
   let shown = 0;
   let topic: string | null | undefined;
   for (const i of items) {
     const add: string[] = [];
-    if (i.topic !== topic) add.push(`\n<b>${safe(i.topic ?? 'Unsorted')}</b>`);
-    add.push(`• <a href="${site}/item/${i.id}">${esc(noLinks(i.title ?? 'Untitled').slice(0, 120))}</a>`);
+    if (i.topic !== topic) add.push(`\n<b>${safe(i.topic ?? t.unsorted)}</b>`);
+    add.push(`• <a href="${site}/item/${i.id}">${esc(noLinks(i.title ?? t.untitled).slice(0, 120))}</a>`);
     const size = add.join('\n').length + 1;
     if (shown >= 25 || length + size > 3600) break;
     lines.push(...add);
@@ -319,20 +317,21 @@ export function buildDigest(items: DigestItem[], site: string, total = items.len
     length += size;
     shown++;
   }
-  const more = total > shown ? `\n\nand ${total - shown} more` : '';
+  const more = total > shown ? `\n\n${t.andMore(total - shown)}` : '';
   return `${head}${lines.join('\n')}${more}`;
 }
 
 export async function sendDigest(uid: number, chatId: Chat): Promise<number> {
+  const t = say();
   const items = await unviewed(uid);
   if (!items.length) {
-    await send(chatId, '<b>Your week in SiftLater</b>\nNothing is waiting. Everything you saved has been opened.');
+    await send(chatId, `<b>${t.week}</b>\n${t.nothingWaiting}`);
     return 0;
   }
-  await send(chatId, buildDigest(items, siteUrl(), (await counts(uid)).new) + (typeof chatId === 'number' ? '' : '\nSend /next to open a card.'), [
-    [{ text: 'Go through them here', callback_data: 'next' }],
-    ...(speechSetup() ? [[{ text: '🔊 Listen to the top five', callback_data: 'listen:digest' }]] : []),
-    [{ text: 'Open New in SiftLater', url: siteUrl() }],
+  await send(chatId, buildDigest(items, siteUrl(), (await counts(uid)).new, t) + (typeof chatId === 'number' ? '' : `\n${t.sendNext}`), [
+    [{ text: t.goThrough, callback_data: 'next' }],
+    ...(speechSetup() ? [[{ text: t.listenTop, callback_data: 'listen:digest' }]] : []),
+    [{ text: t.openNew, url: siteUrl() }],
   ]);
   return items.length;
 }
@@ -373,37 +372,38 @@ export function parseTap(data: string): Tap | null {
 
 export function cardButtons(id: number, run = false): Keyboard {
   const r = run ? ':r' : '';
+  const t = say();
   return [
     [
-      { text: '★ Favorite', callback_data: `t:keep:${id}${r}` },
-      { text: '⏰ Later', callback_data: `later:${id}${r}` },
-      { text: '✓ Done', callback_data: `t:done:${id}${r}` },
-      { text: '✕ Drop', callback_data: `t:drop:${id}${r}` },
+      { text: t.favorite, callback_data: `t:keep:${id}${r}` },
+      { text: t.later, callback_data: `later:${id}${r}` },
+      { text: t.done, callback_data: `t:done:${id}${r}` },
+      { text: t.drop, callback_data: `t:drop:${id}${r}` },
     ],
     [
-      ...(speechSetup() ? [{ text: '🔊 Listen', callback_data: `listen:${id}` }] : []),
-      ...(sharing() ? [{ text: '🔗 Share', callback_data: `share:${id}` }] : []),
-      { text: speechSetup() || sharing() ? 'Open' : 'Open in SiftLater', url: `${siteUrl()}/item/${id}` },
+      ...(speechSetup() ? [{ text: t.listen, callback_data: `listen:${id}` }] : []),
+      ...(sharing() ? [{ text: t.share, callback_data: `share:${id}` }] : []),
+      { text: speechSetup() || sharing() ? t.openShort : t.open, url: `${siteUrl()}/item/${id}` },
     ],
   ];
 }
 
 const laterButtons = (id: number, run: boolean): Keyboard => {
   const r = run ? ':r' : '';
+  const t = say();
   return [
-    LATER.map((c) => ({ text: LATER_LABEL[c], callback_data: `l:${c}:${id}${r}` })),
-    [{ text: '← Back', callback_data: `back:${id}${r}` }],
+    LATER.map((c) => ({ text: t.laterChoice[c], callback_data: `l:${c}:${id}${r}` })),
+    [{ text: t.back, callback_data: `back:${id}${r}` }],
   ];
 };
 
-const DONE_TEXT: Record<Triage, string> = { keep: '★ Favorited', done: '✓ Done', drop: '✕ Dropped to Archive', later: '⏰ Later' };
-
 /** The text of a card: what it is, why it matters, in a few lines. */
 export function cardText(item: Item, heading?: string): string {
-  const meta = [item.topic, KIND_LABEL[item.kind] ?? item.kind, item.length, ...badges(item.extras)].filter(Boolean).join(' · ');
+  const kinds = strings(sayLanguage()).kinds;
+  const meta = [item.topic, kinds[item.kind] ?? item.kind, item.length, ...badges(item.extras)].filter(Boolean).join(' · ');
   return [
     heading && `<i>${esc(heading)}</i>`,
-    `<b>${safe(item.title ?? 'Untitled').slice(0, 260)}</b>`,
+    `<b>${safe(item.title ?? say().untitled).slice(0, 260)}</b>`,
     meta && `<i>${safe(meta)}</i>`,
     item.summary && safe(item.summary.slice(0, 700)),
     item.score && labels(item.lang).matters(item.score),
@@ -418,7 +418,7 @@ export const sendCard = (chatId: Chat, item: Item, heading?: string, run = false
 /** The next waiting item, most relevant first, as part of a go-through. */
 export async function sendNext(uid: number, chatId: Chat) {
   const item = await nextWaiting(uid);
-  if (!item) return send(chatId, 'That is everything waiting. Nothing left in New.');
+  if (!item) return send(chatId, say().allDone);
   return sendCard(chatId, item, undefined, true);
 }
 
@@ -429,13 +429,13 @@ const spoken = (i: Item) =>
 export async function listen(uid: number, chatId: Chat, which: number | 'digest') {
   if (which === 'digest') {
     const top = (await unviewed(uid)).sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, 5);
-    if (!top.length) return send(chatId, 'Nothing is waiting, so there is nothing to read.');
+    if (!top.length) return send(chatId, say().nothingToRead);
     // Two words here: this string is read aloud, and "SiftLater" as one word can be mispronounced.
     const text = `Your top ${top.length} in Sift Later.\n\n${top.map((i, n) => `${n + 1}. ${i.title ?? 'Untitled'}. ${i.summary ?? ''}`).join('\n\n')}`;
-    return sendAudio(chatId, await speak(text), 'Your top five in SiftLater');
+    return sendAudio(chatId, await speak(text), say().topFive);
   }
   const item = await getItem(uid, which);
-  if (!item?.summary) return send(chatId, 'That item has no summary to read yet.');
+  if (!item?.summary) return send(chatId, say().noSummaryToRead);
   return sendAudio(chatId, await speak(spoken(item)), item.title ?? 'SiftLater item');
 }
 
@@ -449,6 +449,7 @@ export async function handleTap(user: User, q: any): Promise<void> {
   const chatId: number = q.message?.chat?.id;
   const messageId: number = q.message?.message_id;
   const tap = parseTap(String(q.data ?? ''));
+  const t = say();
   if (!chatId || !tap) return void (await answerTap(q.id).catch(() => {}));
   try {
     if (tap.kind === 'next') {
@@ -457,25 +458,25 @@ export async function handleTap(user: User, q: any): Promise<void> {
     }
     if (tap.kind === 'listen') {
       // An old card can still carry the button after Listen was turned off.
-      if (!speechSetup()) return void (await answerTap(q.id, 'Listen is turned off.'));
-      await answerTap(q.id, 'Making the audio. It takes a few seconds.');
+      if (!speechSetup()) return void (await answerTap(q.id, t.listenOff));
+      await answerTap(q.id, t.makingAudio);
       return void (await listen(uid, chatId, tap.id));
     }
     if (tap.kind === 'share') {
-      if (!sharing()) return void (await answerTap(q.id, 'Sharing is turned off.'));
+      if (!sharing()) return void (await answerTap(q.id, t.sharingOff));
       // A public link to the summary, sent on its own so it is easy to forward. Stop sharing on the item page in SiftLater.
       await setShared(uid, tap.id, true);
       const token = (await getItem(uid, tap.id))?.share_token;
-      await answerTap(q.id, token ? 'Public link ready' : 'That item is no longer in SiftLater.');
-      if (token) await send(chatId, `${siteUrl()}/s/${token}`, [[{ text: 'Stop sharing in SiftLater', url: `${siteUrl()}/item/${tap.id}` }]]);
+      await answerTap(q.id, token ? t.linkReady : t.itemGone);
+      if (token) await send(chatId, `${siteUrl()}/s/${token}`, [[{ text: t.stopSharing, url: `${siteUrl()}/item/${tap.id}` }]]);
       return;
     }
     if (tap.kind === 'audio') {
       // The user said yes to paying for the audio: read it, then turn this message into the "Saved." card.
       // Only for their own item, still waiting for its audio.
-      if (transcribeMode(user) === 'off' || !(await claimAudio(uid, tap.id))) return void (await answerTap(q.id, 'This video is no longer waiting for approval.'));
-      await answerTap(q.id, 'Watching the video…');
-      await update(chatId, messageId, `🎬 <i>Watching the video. This takes up to a minute…</i>`);
+      if (transcribeMode(user) === 'off' || !(await claimAudio(uid, tap.id))) return void (await answerTap(q.id, t.notWaitingApproval));
+      await answerTap(q.id, t.watching);
+      await update(chatId, messageId, `🎬 <i>${t.watchingLong}</i>`);
       return void (await processItem(tap.id, { notify: true, chat: chatId, ackId: messageId, audio: true }));
     }
     if (tap.kind === 'later') {
@@ -487,17 +488,17 @@ export async function handleTap(user: User, q: any): Promise<void> {
       return void (await setKeyboard(chatId, messageId, cardButtons(tap.id, tap.run)));
     }
     const until = laterDate(tap.later ?? 'saturday', new Date(), tz);
-    if (!(await triage(uid, tap.id, tap.action, until))) return void (await answerTap(q.id, 'That item is no longer in SiftLater.'));
-    const label = tap.action === 'later' ? `⏰ Back ${shortDate(until.toISOString(), tz)}` : DONE_TEXT[tap.action];
+    if (!(await triage(uid, tap.id, tap.action, until))) return void (await answerTap(q.id, t.itemGone));
+    const label = tap.action === 'later' ? t.backOn(shortDate(until.toISOString(), tz, strings(sayLanguage()).locale)) : t.decided[tap.action];
     await answerTap(q.id, label);
     // The card keeps a note of what was decided, and a way to open it.
     // A double tap makes Telegram refuse the edit ("not modified"); the decision itself already stands.
-    await setKeyboard(chatId, messageId, [[{ text: label, callback_data: 'noop' }, { text: 'Open in SiftLater', url: `${siteUrl()}/item/${tap.id}` }]]).catch(() => {});
+    await setKeyboard(chatId, messageId, [[{ text: label, callback_data: 'noop' }, { text: t.open, url: `${siteUrl()}/item/${tap.id}` }]]).catch(() => {});
     if (tap.run) await sendNext(uid, chatId);
   } catch (e) {
     const reason = e instanceof Error ? e.message.slice(0, 200) : 'unknown error';
     console.error('handleTap failed:', reason);
     await answerTap(q.id).catch(() => {});
-    await send(chatId, `Something went wrong: ${safe(reason)}`).catch(() => {});
+    await send(chatId, t.wentWrong(safe(reason))).catch(() => {});
   }
 }

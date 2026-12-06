@@ -3,6 +3,7 @@
 import { embed, embedAll, embedKey } from './ai.ts';
 import { cardText, sendCard } from './bot.ts';
 import { forUser } from './usage.ts';
+import { say } from './i18n/bot.ts';
 import {
   archiveExpired,
   counts,
@@ -35,7 +36,7 @@ export async function forMorningUsers(label: string, now: Date, fn: (user: User)
   for (const user of await activeUsers()) {
     if (localHour(now, timeZone(user.timezone)) !== MORNING_HOUR) continue;
     try {
-      await forUser(user.id, () => fn(user));
+      await forUser(user, () => fn(user));
     } catch (e) {
       console.error(`${label} for user ${user.id} failed:`, (e as Error)?.message);
     }
@@ -70,17 +71,18 @@ export async function runDaily(user: User, now = new Date()): Promise<string[]> 
 
   {
     let cards = 0;
+    const t = say();
     // Snoozes end first, so an item coming back is never warned or archived on its return morning.
     await step('wake', async () => {
       const woken = await wakeSnoozed(uid, typeof owner === 'number');
       wokenIds.push(...woken.map(i => i.id));
       if (!owner) return;
       for (const item of woken.slice(0, MAX_CARDS)) {
-        if (typeof owner === 'number') await sendCard(owner, item, 'Back from Later');
-        else await queueSchedule(owner, day, 'wake', [item.id], waText(cardText(item, 'Back from Later')), 'wake:' + item.id);
+        if (typeof owner === 'number') await sendCard(owner, item, t.backFromLater);
+        else await queueSchedule(owner, day, 'wake', [item.id], waText(cardText(item, t.backFromLater)), 'wake:' + item.id);
         cards++;
       }
-      if (typeof owner === 'number' && woken.length > MAX_CARDS) await send(owner, `And ${woken.length - MAX_CARDS} more are back in New.`);
+      if (typeof owner === 'number' && woken.length > MAX_CARDS) await send(owner, t.moreBack(woken.length - MAX_CARDS));
       if (woken.length) log.push(`woke ${woken.length}`);
     });
 
@@ -91,11 +93,11 @@ export async function runDaily(user: User, now = new Date()): Promise<string[]> 
       log.push(`archived ${archived}`);
       if (!owner) return;
       if (typeof owner !== 'number') {
-        await queueSchedule(owner, day, 'notice', [], `Moved ${archived} unopened items to Archive. You can still find them in SiftLater.`);
+        await queueSchedule(owner, day, 'notice', [], t.archivedShort(archived));
         return;
       }
-      await send(owner, `Moved ${archived} ${archived === 1 ? 'item' : 'items'} you did not open in ${days} days to Archive. Search still finds ${archived === 1 ? 'it' : 'them'}.`, [
-        [{ text: 'Open Archive', url: `${siteUrl()}/?tab=archive` }],
+      await send(owner, t.archived(archived, days), [
+        [{ text: t.openArchive, url: `${siteUrl()}/?tab=archive` }],
       ]);
     });
 
@@ -104,17 +106,17 @@ export async function runDaily(user: User, now = new Date()): Promise<string[]> 
       const warn = (await dueForLastCall(uid, days)).slice(0, WARN_LIST);
       if (typeof owner !== 'number') {
         if (!warn.length) return;
-        const lines = warn.map(i => '• ' + waText(esc(i.title ?? 'Untitled')).slice(0, 100));
-        const head = `Last call\nThese items move to Archive in ${warnDays(days)} days unless you open, favorite or snooze them.`;
-        await queueSchedule(owner, day, 'warn', warn.map(i => i.id), [head, ...lines, 'Send /next to go through them.'].join('\n'));
+        const lines = warn.map(i => '• ' + waText(esc(i.title ?? t.untitled)).slice(0, 100));
+        const head = `${t.lastCall}\n${t.lastCallShort(warnDays(days))}`;
+        await queueSchedule(owner, day, 'warn', warn.map(i => i.id), [head, ...lines, t.lastCallSendNext].join('\n'));
         return;
       }
       if (!warn.length) return;
-      const lines = warn.map((i) => `• <a href="${siteUrl()}/item/${i.id}">${esc(noLinks(i.title ?? 'Untitled').slice(0, 100))}</a>`);
+      const lines = warn.map((i) => `• <a href="${siteUrl()}/item/${i.id}">${esc(noLinks(i.title ?? t.untitled).slice(0, 100))}</a>`);
       await send(
         owner,
-        `<b>Last call</b>\nThese have waited ${days - warnDays(days)} days. They move to Archive in ${warnDays(days)} ${warnDays(days) === 1 ? 'day' : 'days'} unless you open them, add them to Favorites or snooze them.\n\n${lines.join('\n')}`,
-        [[{ text: 'Go through them here', callback_data: 'next' }]],
+        `<b>${t.lastCall}</b>\n${t.lastCallLong(days - warnDays(days), warnDays(days))}\n\n${lines.join('\n')}`,
+        [[{ text: t.goThrough, callback_data: 'next' }]],
       );
       // Recorded only after the warning went out, and only for the items it named: no warning, no archiving.
       await markWarned(uid, warn.map((i) => i.id));
@@ -127,7 +129,7 @@ export async function runDaily(user: User, now = new Date()): Promise<string[]> 
         const n = Math.min(pickCount((await counts(uid)).new), MAX_CARDS - cards);
         const picks = n > 0 ? await pickForToday(uid, n, wokenIds) : [];
         for (const [i, item] of picks.entries()) {
-          const heading = picks.length > 1 ? `Today's pick, ${i + 1} of ${picks.length}` : "Today's pick";
+          const heading = picks.length > 1 ? t.pickOf(i + 1, picks.length) : t.pick;
           if (typeof owner !== 'number') {
             await queueSchedule(owner, day, 'pick', [item.id], waText(cardText(item, heading)), 'pick:' + i);
             continue;

@@ -137,3 +137,19 @@ test('WhatsApp pairing requires an international phone number', async () => {
   for (const bad of [null, '', '0525550123', '+01234567890', '+14155550123 ext 9', '+1234567890123456'])
     assert.equal(internationalNumber(bad), null);
 });
+
+test('the bot speaks the language of the user whose work is running', async () => {
+  const { forUser } = await import('./usage.ts');
+  const { say } = await import('./i18n/bot.ts');
+  assert.equal(say().saved, 'Saved.', 'outside any user, the default (English)');
+  // Two users' work interleaved: each keeps its own language across awaits.
+  const [he, en] = await Promise.all([
+    forUser({ id: 1, language: 'he' }, async () => { await new Promise((r) => setTimeout(r, 5)); return say().saved; }),
+    forUser({ id: 2, language: 'en' }, async () => { await new Promise((r) => setTimeout(r, 1)); return say().saved; }),
+  ]);
+  assert.equal(he, 'נשמר.');
+  assert.equal(en, 'Saved.');
+  // Hebrew passes through the WhatsApp text cleaner unchanged.
+  assert.equal(waText(say().buttons.keep), say().buttons.keep);
+  await forUser({ id: 1, language: 'he' }, async () => assert.equal(waText(`<b>${say().week}</b>`), '*השבוע שלך ב־SiftLater*'));
+});

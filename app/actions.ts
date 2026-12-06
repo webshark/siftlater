@@ -109,12 +109,13 @@ export async function saveNote(form: FormData) {
 }
 
 export async function retry(form: FormData) {
-  const { id: uid } = await requireUser();
+  const user = await requireUser();
+  const uid = user.id;
   const id = idOf(form);
   // Flip to "working" before the page re-renders, so the click visibly does something. Not this user's item: nothing.
   if (!(await items.markPending(uid, id))) return;
   // Retry is a deliberate tap, so it may pay to watch a video that has no subtitles.
-  after(() => forUser(uid, () => processItem(id, { notify: false, audio: true })));
+  after(() => forUser(user, () => processItem(id, { notify: false, audio: true })));
   revalidatePath('/', 'layout');
 }
 
@@ -182,7 +183,7 @@ export async function saveLinks(form: FormData) {
   // Ticks off the inbox's setup step for saving from the browser or phone; never fails the save.
   await setSetting(user.id, 'saved_from_web', '1').catch(() => {});
   // A save from the site sends its card to the selected linked chat.
-  after(() => forUser(user.id, () => Promise.all(ids.map((id) => processItem(id, { notify: true, chat: notificationChat(user) })))));
+  after(() => forUser(user, () => Promise.all(ids.map((id) => processItem(id, { notify: true, chat: notificationChat(user) })))));
   revalidatePath('/', 'layout');
   redirect(`/save?saved=${ids.length}`);
 }

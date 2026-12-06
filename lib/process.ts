@@ -16,6 +16,7 @@ import { noteWithoutGift, sourceExtras } from './enrichments/source.ts';
 import { checklistExtra, placeList, recipeExtra, type Extra, type PlaceExtra } from './extras.ts';
 import { googlePlaceId } from './extract.ts';
 import { getUser } from './users.ts';
+import { say } from './i18n/bot.ts';
 
 // Postgres text columns reject NUL characters, which turn up in scraped pages and READMEs.
 const clean = (s: string | null | undefined) => (s ?? '').replace(/\u0000/g, '').trim();
@@ -23,11 +24,12 @@ const clean = (s: string | null | undefined) => (s ?? '').replace(/\u0000/g, '')
 function plainError(e: unknown, isImage: boolean): string {
   const msg = e instanceof Error ? e.message : String(e);
   // The free model cannot look at images; say so instead of showing a bare API error.
-  if (isImage && /Bad Request|image|file|vision/i.test(msg))
-    return 'The current AI model cannot read images. Switch SIFT_MODEL to a Claude model, then press Retry.';
-  if (/timeout|timed out|aborted/i.test(msg)) return 'That took too long. Press Retry to try again.';
-  if (/Free tier|credits/i.test(msg)) return 'The AI model is not available on the current plan.';
-  if (/No (object|output) generated|did not match schema/i.test(msg)) return 'The AI model gave an answer that could not be read. Try again.';
+  // Stored on the item, so in the language of its owner when it failed.
+  const t = say().errors;
+  if (isImage && /Bad Request|image|file|vision/i.test(msg)) return t.images;
+  if (/timeout|timed out|aborted/i.test(msg)) return t.slow;
+  if (/Free tier|credits/i.test(msg)) return t.plan;
+  if (/No (object|output) generated|did not match schema/i.test(msg)) return t.unreadable;
   return clean(msg).slice(0, 300);
 }
 
@@ -100,11 +102,11 @@ export async function processItem(id: number, opts: { notify: boolean; chat?: Ch
     const user = await getUser(uid);
     const limit = monthlySaves();
     if (limit && !user?.is_admin && !(await takeRead(uid, timeZone(user?.timezone), limit)))
-      throw new Error(`This month's ${limit} saves are used up. The link is kept: press Retry on it next month.`);
+      throw new Error(say().errors.monthly(limit));
     const image = row.has_image ? await getImage(uid, id) : null;
     const previous: Extra[] = row.extras ?? [];
     const ex: Extracted = image
-      ? { kind: 'image', source: 'Image you sent', content: '' }
+      ? { kind: 'image', source: say().imageSource, content: '' }
       : await extract(row.url, { previous, audio: opts.audio || transcribeMode(user ?? {}) === 'auto' });
 
     const readable = ex.content.replace(NO_TRANSCRIPT, '').replace(THIN, '').trim();
@@ -187,12 +189,13 @@ export async function processItem(id: number, opts: { notify: boolean; chat?: Ch
         .catch((e) => console.error(`embedding ${id} not saved:`, (e as Error)?.message));
 
     if (opts.notify && chatId) {
-      const name = safe(title ?? 'Untitled');
-      const filed = topic ? `Filed under ${safe(topic)}${row.note ? ', with your note' : ''}` : '';
+      const t = say();
+      const name = safe(title ?? t.untitled);
+      const filed = topic ? t.filed(safe(topic), Boolean(row.note)) : '';
       // A WhatsApp card is one block of text over its buttons, so the title leads there, in bold.
       const text = typeof chatId === 'number'
-        ? `<b>Saved.</b> ${name}\n<i>${filed ? filed + '.' : 'Saved without a topic.'}</i>`
-        : `<b>${name}</b>\nSaved ✓ · <i>${filed || 'No topic'}</i>`;
+        ? `<b>${t.saved}</b> ${name}\n<i>${filed ? filed + '.' : t.savedNoTopic}</i>`
+        : `<b>${name}</b>\n${t.savedTick} · <i>${filed || t.noTopic}</i>`;
       // A failed confirmation must not undo a successful save.
       await update(chatId, opts.ackId, text, cardButtons(id), itemCard(id, true)).catch((e) =>
         console.error('confirmation not sent:', (e as Error)?.message),
@@ -208,13 +211,14 @@ export async function processItem(id: number, opts: { notify: boolean; chat?: Ch
     if (wasReady) await bust(itemTag(id));
     if (opts.notify && chatId && failed?.[0] && e instanceof NeedsAudio) {
       // Saved, and waiting for a yes before spending on the audio.
-      await update(chatId, opts.ackId, `Saved, but this video has no subtitles. I can watch it instead, reading its speech and the text on screen, for about 1 cent.`, [
-        [{ text: '🎬 Watch the video', callback_data: `audio:${id}` }],
-        [{ text: 'Open in SiftLater', url: link }],
+      const t = say();
+      await update(chatId, opts.ackId, t.noSubtitles, [
+        [{ text: t.watchVideo, callback_data: `audio:${id}` }],
+        [{ text: t.open, url: link }],
       ], { kind: 'audio', id, actions: ['audio'], revision: failed[0].revision }).catch(() => {});
     } else if (opts.notify && chatId) {
-      await update(chatId, opts.ackId, `Saved the link, but I could not read it: ${safe(reason)}\nYou can retry it in SiftLater.`, [
-        [{ text: 'Open in SiftLater', url: link }],
+      await update(chatId, opts.ackId, say().couldNotRead(safe(reason)), [
+        [{ text: say().open, url: link }],
       ]).catch(() => {});
     }
   }

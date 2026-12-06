@@ -5,6 +5,8 @@ import { sql } from './db.ts';
 import { esc, isLinkCode } from './telegram.ts';
 import type { User } from './users.ts';
 import { green, waSend, waText, type ButtonId } from './whatsapp.ts';
+import { botStrings, say } from './i18n/bot.ts';
+import { language } from './config.ts';
 
 export type WAChat = { uid: number; instance: string; chat: string; incoming?: string };
 export type WaCard = { kind: 'item' | 'audio'; id: number; actions: ButtonId[]; revision?: string; nonce?: string };
@@ -77,12 +79,12 @@ export function internationalNumber(input: unknown) {
   return digits?.[1] ?? null;
 }
 
-export async function sendConnectPrompt(c: WAChat, nonce: string, email: string | null) {
-  const account = email ? waText(esc(email)) : c.uid === OWNER_ID ? null : `SiftLater account #${c.uid}`;
-  const instruction = account ? `Tap Connect to link this chat to ${account}.` : 'Tap Connect to link your account.';
-  const message = await waSend(c.chat,
-    `Connect WhatsApp to SiftLater?\n\n${instruction} Then send articles or videos here whenever you want to come back to them.\n\nThis request expires in 10 minutes.`,
-    ['connect']);
+/** The prompt, and its button, in the account's own language: its owner asked for it. */
+export async function sendConnectPrompt(c: WAChat, nonce: string, who: Pick<User, 'email'> & Partial<Pick<User, 'language'>>) {
+  // Without the account's row at hand (a pairing message), the language of the work running for it (forUser).
+  const t = who.language === undefined ? say() : botStrings(language(who));
+  const account = who.email ? waText(esc(who.email)) : c.uid === OWNER_ID ? null : t.accountNumber(c.uid);
+  const message = await waSend(c.chat, t.connectWhatsApp(account), ['connect'], undefined, t);
   return bindPrompt(c, nonce, message);
 }
 
@@ -126,10 +128,10 @@ export async function requestWaConnection(user: User, input: unknown) {
     // The number already belongs to an account. The answer is the same as for any other number, so this
     // form cannot be used to look numbers up; the chat that holds it is told instead.
     if (r.taken)
-      await waSend(c.chat, 'Someone asked to connect this number to another SiftLater account. Nothing changed. To move this chat, send /disconnect here first.').catch(() => {});
+      await waSend(c.chat, say().numberTaken).catch(() => {});
     return 'sent';
   }
-  return await sendConnectPrompt(c, nonce, user.email) ? 'sent' : 'unavailable';
+  return await sendConnectPrompt(c, nonce, user) ? 'sent' : 'unavailable';
 }
 
 /** Unlinks a user's WhatsApp chat; with `chat`, only when that is the chat linked. Saved items stay. */

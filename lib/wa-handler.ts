@@ -1,4 +1,6 @@
 import { forUser } from './usage.ts';
+import { botStrings, say } from './i18n/bot.ts';
+import { language } from './config.ts';
 import { claimAudio, getItem, setShared, triage, type Triage } from './items.ts';
 import { processItem } from './process.ts';
 import { cardButtons, cardText, handleChatMessage, linksOf, listen } from './bot.ts';
@@ -7,7 +9,7 @@ import { safe, siteUrl } from './telegram.ts';
 import { itemCard, send } from './chat.ts';
 import { sharing, speechSetup, transcribeMode, whatsAppSetup } from './config.ts';
 import { laterDate, timeZone, type LaterChoice } from './when.ts';
-import { whatsAppUser, type User } from './users.ts';
+import { getUser, whatsAppUser, type User } from './users.ts';
 import {
   acceptChallenge,
   disconnectWhatsApp,
@@ -38,13 +40,6 @@ const decisions = new Set(['keep', 'done', 'later', 'drop', 'tomorrow', 'saturda
 // An event is started once by the webhook and then by the retry schedule. One that still has not finished
 // after this many starts is dropped, so it can neither hold up the queue nor keep repeating its work.
 const MAX_ATTEMPTS = 5;
-export const WELCOME = 'You’re connected to SiftLater! Send your first link here.\n\n'
-  + 'Each link comes back as a card with three buttons. Tapping one is optional:\n'
-  + '• Favorite keeps it for good.\n• Later hides it until Saturday.\n• Summary sends its summary here.\n'
-  + 'Tap nothing and it waits in your New list.\n\n'
-  + 'Save this number as SiftLater, so its messages show SiftLater instead of a number.\n\n'
-  + 'Connected by mistake? Send /disconnect.';
-const hint = 'Tap a button on the card you want to change. For other actions, open the item link or reply directly to its card.';
 
 export async function acceptWaEvent(instance: string, e: WaEvent) {
   const user = await whatsAppUser(instance, e.chat);
@@ -62,7 +57,7 @@ export async function acceptWaEvent(instance: string, e: WaEvent) {
 async function link(c: WAChat, e: WaEvent) {
   if (e.kind === 'button' && e.text === 'connect' && e.target) {
     if (await acceptChallenge(c, e.target)) {
-      await send(c, WELCOME);
+      await send(c, say().welcome);
       // The card is a convenience. The chat is linked and welcomed by now, so a refused card changes nothing.
       await waContact(c.chat).catch((error) => console.error('WhatsApp contact card failed:', error instanceof Error ? error.message.slice(0, 200) : 'unknown error'));
     }
@@ -72,7 +67,7 @@ async function link(c: WAChat, e: WaEvent) {
     const who = await linkCandidate(code, c.chat);
     if (who?.id !== c.uid) return;
     const nonce = await startChallenge(c, code);
-    await sendConnectPrompt(c, nonce, who.email);
+    await sendConnectPrompt(c, nonce, who);
   }
 }
 
@@ -105,27 +100,27 @@ async function dispatch(user: User, c: WAChat, e: WaEvent, received: Date) {
     }
     if (action === 'listen') {
       if (speechSetup() && whatsAppSetup()?.media) await listen(c.uid, c, card.id);
-      else await send(c, 'Audio messages are unavailable.');
+      else await send(c, say().audioUnavailable);
       return;
     }
     if (action === 'summary') {
       // A card takes one tap, so the summary comes as a card of its own, with the buttons to decide.
       const item = await getItem(c.uid, card.id);
-      if (item?.status !== 'ready') return void (await send(c, item ? 'That item has no summary yet.' : 'That item is no longer in SiftLater.'));
+      if (item?.status !== 'ready') return void (await send(c, item ? say().noSummaryYet : say().itemGone));
       const points = item.takeaways.slice(0, 6).map((t) => '• ' + safe(t.slice(0, 300)));
       await send(c, [cardText(item), ...points].join('\n'), cardButtons(item.id), itemCard(item.id));
       return;
     }
     if (action === 'share') {
-      if (!sharing()) return void (await send(c, 'Sharing is turned off.'));
+      if (!sharing()) return void (await send(c, say().sharingOff));
       await setShared(c.uid, card.id, true);
       const token = (await getItem(c.uid, card.id))?.share_token;
-      if (token) await send(c, 'Public link to this item', [[{ text: 'Share', url: `${siteUrl()}/s/${token}` }]]);
+      if (token) await send(c, say().publicLinkTo, [[{ text: say().shareButton, url: `${siteUrl()}/s/${token}` }]]);
       return;
     }
   }
   if (e.kind === 'button' || e.kind === 'reaction' || (e.target && card?.kind !== 'item')) return;
-  if (!card && action && (decisions.has(action) || ['share', 'listen', 'summary'].includes(action))) return void (await send(c, hint));
+  if (!card && action && (decisions.has(action) || ['share', 'listen', 'summary'].includes(action))) return void (await send(c, say().hint));
   const parsed = linksOf({ text: e.text });
   await handleChatMessage(user, c, {
     ...parsed,
@@ -152,12 +147,14 @@ export async function runWaJob(instance: string, event?: string) {
   const user = await whatsAppUser(instance, e.chat);
   if (job.attempts > MAX_ATTEMPTS) {
     if (user?.id === job.uid && !e.linking)
-      await waEffect(c, 'gave up', () => waSend(c.chat, 'Processing was interrupted. Check the item in SiftLater before trying again.').then(() => {}))
+      await waEffect(c, 'gave up', () => waSend(c.chat, botStrings(language(user)).processingInterrupted).then(() => {}))
         .catch(() => {});
     await finishWa(instance, e.id, job.lease);
     return true;
   }
-  await forUser(job.uid, async () => {
+  // In the account's language: the linked user's, or for a chat still linking, the account it is joining.
+  const account = user?.id === job.uid ? user : (await getUser(job.uid).catch(() => null)) ?? { id: job.uid };
+  await forUser(account, async () => {
     if (e.linking) {
       if (!user) await waEffect(c, 'link', () => link(c, e));
       return;
@@ -170,12 +167,12 @@ export async function runWaJob(instance: string, event?: string) {
       // The way out for whoever holds the phone, including someone who tapped Connect on another person's request.
       await waEffect(c, 'disconnect', async () => {
         if (await disconnectWhatsApp(c.uid, c.chat))
-          await waSend(c.chat, 'Disconnected. This chat no longer saves to SiftLater. To connect it again, open Settings in SiftLater.');
+          await waSend(c.chat, say().disconnected);
       });
       return;
     }
     if (e.kind === 'text' && !e.target && waPairingCode(e.text)) {
-      await waEffect(c, 'already linked', () => send(c, 'This chat is already connected. Send a link to save it.'));
+      await waEffect(c, 'already linked', () => send(c, say().alreadyConnectedSend));
       return;
     }
     // Save paths checkpoint independently so interruption on one URL cannot discard its siblings.
@@ -197,7 +194,7 @@ export async function runWaJob(instance: string, event?: string) {
       () => dispatch(user, c, e, job.received),
       () =>
         waEffect(c, 'interrupted notice', () =>
-          waSend(c.chat, 'Processing was interrupted. Check the item in SiftLater before trying again.').then(() => {}),
+          waSend(c.chat, say().processingInterrupted).then(() => {}),
         ),
     );
   });

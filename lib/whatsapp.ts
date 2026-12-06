@@ -1,5 +1,6 @@
 // Green-API puts the token in the URL. Keep requests here and expose only method and status on failure.
 import { whatsAppNumber, whatsAppSetup } from './config.ts';
+import { say, type BotStrings } from './i18n/bot.ts';
 
 type Method =
   | 'sendMessage'
@@ -32,17 +33,16 @@ export async function green(method: Method, body?: Record<string, unknown> | For
   });
 }
 
-// "done" is no longer offered, but cards sent before that still carry it.
-const buttons = { keep: '⭐ Favorite', later: '⏰ Later', summary: '📝 Summary', drop: '❌ Drop', done: '✅ Done',
-  connect: 'Connect', audio: 'Watch for about 1 cent' };
-export type ButtonId = keyof typeof buttons;
+// "done" is no longer offered, but cards sent before that still carry it. A tap is read by its id, never its
+// label, so the labels follow the user's language (lib/i18n/bot.ts).
+export type ButtonId = keyof BotStrings['buttons'];
 
-export async function waSend(chatId: string, body: string, actions: ButtonId[] = [], nonce?: string): Promise<string> {
+export async function waSend(chatId: string, body: string, actions: ButtonId[] = [], nonce?: string, t: BotStrings = say()): Promise<string> {
   const result = actions.length
     ? await green('sendInteractiveButtonsReply', {
         chatId,
         body,
-        buttons: actions.map((buttonId) => ({ buttonId: nonce ? `${buttonId}:${nonce}` : buttonId, buttonText: buttons[buttonId] })),
+        buttons: actions.map((buttonId) => ({ buttonId: nonce ? `${buttonId}:${nonce}` : buttonId, buttonText: t.buttons[buttonId] })),
       })
     : await green('sendMessage', { chatId, message: body, linkPreview: false });
   if (typeof result?.idMessage !== 'string' || !result.idMessage) throw new Error('Green-API did not return a message ID');

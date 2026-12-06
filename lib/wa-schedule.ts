@@ -9,6 +9,8 @@ import { send as telegramSend, siteUrl } from './telegram.ts';
 import { preferredChat, whatsAppSchedules } from './config.ts';
 import { confirmCard, recordCard, type WAChat } from './wa-storage.ts';
 import { green, waSend } from './whatsapp.ts';
+import { botStrings } from './i18n/bot.ts';
+import { language } from './config.ts';
 
 export type ScheduleKind = 'pick' | 'wake' | 'warn' | 'digest' | 'resurface' | 'notice';
 const cards = new Set<ScheduleKind>(['pick', 'wake', 'resurface']);
@@ -59,7 +61,7 @@ async function alertOwner(instance: string) {
   console.warn('WhatsApp instance unavailable. Scheduled sends paused.');
   const owner = await getUser(OWNER_ID);
   if (owner?.status === 'active' && owner.chat_id) {
-    try { await telegramSend(owner.chat_id, 'WhatsApp is disconnected. Check the linked number in Green-API. Scheduled WhatsApp messages are paused.'); }
+    try { await telegramSend(owner.chat_id, botStrings(language(owner)).whatsAppDown); }
     catch { await sql`update wa_instance_state set alerted=false,alert_pending=true where instance=${instance} and changed_at=${r.changed_at}`; }
   }
 }

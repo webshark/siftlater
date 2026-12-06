@@ -2,6 +2,7 @@ import { handleSchedule } from '@vercel/schedules';
 import { getSetting, setSetting } from '@/lib/db.ts';
 import { cardText, sendDigest } from '@/lib/bot.ts';
 import { forMorningUsers } from '@/lib/daily.ts';
+import { say } from '@/lib/i18n/bot.ts';
 import { counts, markResurfaced, resurfaceKept, unviewed } from '@/lib/items.ts';
 import { send, siteUrl } from '@/lib/telegram.ts';
 import { digestDay, speechSetup } from '@/lib/config.ts';
@@ -24,6 +25,7 @@ export const POST = handleSchedule(async () => {
     if (day === null || day !== localWeekday(now, timeZone(user.timezone))) return; // off, or not today
     const chat = scheduledChat(user);
     if (!chat) return;
+    const t = say();
     const last = Number((await getSetting(user.id, 'last_digest_at')) ?? 0);
     if (now.getTime() - last < 20 * 3_600_000) return;
     if (typeof chat !== 'number') {
@@ -31,13 +33,13 @@ export const POST = handleSchedule(async () => {
       const waiting = await unviewed(user.id);
       const shown = waiting.slice(0, 25);
       const total = (await counts(user.id)).new;
-      const lines = shown.map(i => '• ' + waText(esc(i.title ?? 'Untitled')).slice(0, 100));
-      const body = ['Your week in SiftLater', total ? `${total} waiting` : 'Nothing is waiting.', ...lines];
-      if (total > shown.length) body.push(`And ${total - shown.length} more.`);
-      if (shown.length) body.push('Send /next to open a card.');
+      const lines = shown.map(i => '• ' + waText(esc(i.title ?? t.untitled)).slice(0, 100));
+      const body = [t.week, total ? t.waiting(total) : t.nothingWaitingShort, ...lines];
+      if (total > shown.length) body.push(t.andMoreDot(total - shown.length));
+      if (shown.length) body.push(t.sendNext);
       await queueSchedule(chat, date, 'digest', shown.map(i => i.id), body.join('\n'));
       const kept = await resurfaceKept(user.id);
-      if (kept) await queueSchedule(chat, date, 'resurface', [kept.id], waText(cardText(kept, 'From your Favorites')));
+      if (kept) await queueSchedule(chat, date, 'resurface', [kept.id], waText(cardText(kept, t.fromFavorites)));
       return;
     }
     await sendDigest(user.id, chat);
@@ -46,8 +48,8 @@ export const POST = handleSchedule(async () => {
     // One thing you kept, brought back so kept items do not just pile up.
     const kept = await resurfaceKept(user.id);
     if (kept) {
-      await send(chat, cardText(kept, 'Remember this? You added it to Favorites a while ago'), [
-        [...(speechSetup() ? [{ text: '🔊 Listen', callback_data: `listen:${kept.id}` }] : []), { text: 'Open in SiftLater', url: `${siteUrl()}/item/${kept.id}` }],
+      await send(chat, cardText(kept, t.remember), [
+        [...(speechSetup() ? [{ text: t.listen, callback_data: `listen:${kept.id}` }] : []), { text: t.open, url: `${siteUrl()}/item/${kept.id}` }],
       ]);
       await markResurfaced(user.id, kept.id);
     }

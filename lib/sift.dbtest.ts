@@ -550,9 +550,9 @@ test('export: pages walk every item once, oldest first, and leave the secrets ou
 
 test('spend: a paid call is charged to the user whose work made it, and a failed write is only logged', async () => {
   const [{ id: b }] = await sql`insert into users (email) values ('spend-b@t.invalid') returning id`;
-  await forUser(Number(b), async () => {
+  await forUser({ id: Number(b) }, async () => {
     await spent('summary', 0.0012, 'openai/gpt-6-luna', 900);
-    await Promise.all([spent('embed', null, 'm', 8), forUser(U, () => spent('answer', 0.0001))]);
+    await Promise.all([spent('embed', null, 'm', 8), forUser({ id: U }, () => spent('answer', 0.0001))]);
   });
   await spent('transcript', 0.00188);
   const rows = await sql`select user_id, kind, cost::float as cost, tokens from spend order by kind`;

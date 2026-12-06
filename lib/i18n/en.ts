@@ -1,7 +1,7 @@
 // Every word of the site's own interface, in English. This file is the source: another language is a copy of it
 // with each string translated (see he.ts and "Languages" in the README). The type checker fails when a copy misses
 // a key. What an item says (its summary, the headings around it in lib/labels.ts) follows the item's own language;
-// bot messages, the admin's Technical settings and the enrichment facts on an item are still English only.
+// the admin's Technical settings and the enrichment facts on an item are still English only. The bot's words are in bot.ts.
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export const en = {

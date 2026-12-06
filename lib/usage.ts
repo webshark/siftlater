@@ -2,12 +2,20 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { sql } from './db.ts';
 import { localDate } from './when.ts';
+import { language } from './config.ts';
+import type { Prefs } from './users.ts';
+import type { Lang } from './i18n/index.ts';
 
-// Whose work is running, so a call deep inside a save is charged to its user without passing the id down.
-const payer = new AsyncLocalStorage<number>();
+// Whose work is running, so a call deep inside a save is charged to its user without passing the id down, and the
+// bot answers in that user's language (say() in lib/i18n/bot.ts).
+const payer = new AsyncLocalStorage<{ uid: number; lang: Lang }>();
 
-/** Runs `fn` with the paid calls it makes charged to user `uid`. */
-export const forUser = <T>(uid: number, fn: () => Promise<T>): Promise<T> => payer.run(uid, fn);
+/** Runs `fn` with the paid calls it makes charged to `user`, and the bot's words in their language. */
+export const forUser = <T>(user: Prefs & { id: number }, fn: () => Promise<T>): Promise<T> =>
+  payer.run({ uid: user.id, lang: language(user) }, fn);
+
+/** The language of the user whose work is running, if any. */
+export const workLanguage = (): Lang | undefined => payer.getStore()?.lang;
 
 /** A dollar amount a provider reported (a number, or a string like "0.00012"), or null when it gave none. */
 export function dollars(v: unknown): number | null {
@@ -80,7 +88,7 @@ export async function priced(meta: unknown, provider: string, model: string, use
 export async function spent(kind: string, cost: number | null, model?: string | null, tokens?: number | null): Promise<void> {
   try {
     await sql`insert into spend (user_id, kind, model, tokens, cost)
-              values (${payer.getStore() ?? null}, ${kind}, ${model ?? null}, ${Number.isFinite(tokens) ? tokens : null}, ${cost})`;
+              values (${payer.getStore()?.uid ?? null}, ${kind}, ${model ?? null}, ${Number.isFinite(tokens) ? tokens : null}, ${cost})`;
   } catch (e) {
     console.error('spend not recorded:', (e as Error)?.message);
   }
