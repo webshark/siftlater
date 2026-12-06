@@ -1,5 +1,6 @@
 // Who a request, a chat or a scheduled run is for. A self-hosted SiftLater has one user (id 1, made by the
 // migration); the hosted version has many. Every query about items, notes and settings is scoped to one.
+import { randomBytes } from 'node:crypto';
 import { sql } from './db.ts';
 import { isLang } from './i18n/index.ts';
 
@@ -89,6 +90,26 @@ export async function linkByCode(code: string, chatId: number): Promise<number |
 export async function linkChat(userId: number, chatId: number): Promise<void> {
   await sql`update users set tg_chat_id = null where tg_chat_id = ${chatId} and id <> ${userId}`;
   await sql`update users set tg_chat_id = ${chatId}, tg_link_code = null where id = ${userId}`;
+}
+
+/**
+ * Unlinks a user's Telegram chat; with `chatId`, only when that is the chat linked. Saved items stay. The user
+ * gets a new code of their own, so Settings can offer Connect again. For the self-hosted owner that code also
+ * retires TELEGRAM_LINK_CODE (ownerFor in lib/bot.ts): the chat just unlinked may still hold it.
+ * ponytail: work that already picked this chat (a save in progress, from the chat or the site, or a morning
+ * run or digest under way) can still write to it for a few minutes. To close that, check the link again
+ * before each Telegram send, as checkRecipient in lib/chat.ts does for WhatsApp.
+ */
+export async function disconnectTelegram(userId: number, chatId?: number): Promise<boolean> {
+  const code = randomBytes(24).toString('base64url'); // 32 characters, so it fits in the bot's Connect button
+  const rows = await sql`update users set tg_chat_id = null, tg_link_code = ${code} where id = ${userId} and tg_chat_id is not null
+                           and (${chatId ?? null}::bigint is null or tg_chat_id = ${chatId ?? null}) returning id`;
+  return rows.length > 0;
+}
+
+/** Whether a user holds a link code of their own (from the hosted sign-in, or from disconnecting). */
+export async function hasLinkCode(userId: number): Promise<boolean> {
+  return (await sql`select 1 from users where id = ${userId} and tg_link_code is not null`).length > 0;
 }
 
 /**

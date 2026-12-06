@@ -6,7 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
 import { OWNER_ID, SESSION_COOKIE, SESSION_DAYS, isCorrectPassword, newSessionToken, safeNext } from '@/lib/auth.ts';
 import { requireUser, uiText } from '@/lib/session.ts';
-import { parsePrefs, setPrefs } from '@/lib/users.ts';
+import { disconnectTelegram as unlinkTelegram, parsePrefs, setPrefs } from '@/lib/users.ts';
 import { forgetAttempts, LOCK_MINUTES, recordAttempt, tooManyAttempts } from '@/lib/attempts.ts';
 import * as items from '@/lib/items.ts';
 import { disconnectWhatsApp as unlinkWhatsApp, requestWaConnection } from '@/lib/wa-storage.ts';
@@ -52,6 +52,13 @@ export async function connectWebhook(_prev: string, form: FormData) {
 export async function disconnectWhatsApp() {
   const user = await requireUser();
   await unlinkWhatsApp(user.id);
+  revalidatePath('/settings');
+}
+
+/** Unlinks the signed-in user's own Telegram chat. What was saved stays, and Settings offers Connect again. */
+export async function disconnectTelegram() {
+  const user = await requireUser();
+  await unlinkTelegram(user.id);
   revalidatePath('/settings');
 }
 

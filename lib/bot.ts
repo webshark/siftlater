@@ -9,11 +9,11 @@ import { waEffect } from './wa-events.ts';
 import { acknowledge, itemCard, send, sendAudio, update, type Chat } from './chat.ts';
 import { OWNER_ID, safeEqual } from './auth.ts';
 import { connects, counts } from './items.ts';
-import { sharing, speechSetup, whatsAppSetup, transcribeMode } from './config.ts';
+import { botUsername, sharing, speechSetup, whatsAppSetup, transcribeMode } from './config.ts';
 import { labels } from './labels.ts';
 import { badges } from './extras.ts';
 import { laterDate, shortDate, timeZone, type LaterChoice } from './when.ts';
-import { chatTaken, getUser, linkByCode, linkChat, userByLinkCode, type User } from './users.ts';
+import { chatTaken, disconnectTelegram, getUser, hasLinkCode, linkByCode, linkChat, userByLinkCode, type User } from './users.ts';
 import { botStrings, say, sayLanguage } from './i18n/bot.ts';
 import { strings } from './i18n/index.ts';
 import { language } from './config.ts';
@@ -148,13 +148,16 @@ async function saveLink(uid: number, chatId: Chat, raw: string, note: string, se
 
 /**
  * The self-hosted owner's TELEGRAM_LINK_CODE. It links straight away: only the owner holds it, and it works
- * once (after that their chat is linked and it claims nothing).
+ * once (after that their chat is linked and it claims nothing). Disconnecting does not bring it back: the
+ * owner then holds a code of their own, and the chat that was unlinked, which may still know this one, has
+ * to be asked like any other. Without TELEGRAM_BOT_USERNAME the site has no Connect link to show that code
+ * in, so there this one keeps working, or the owner could never connect again.
  */
 async function ownerFor(code: string): Promise<User | null> {
   const expected = linkCode(); // null unless the configured code is long and random-looking
   if (!expected || !safeEqual(code, expected)) return null;
   const owner = await getUser(OWNER_ID);
-  return owner?.status === 'active' && !owner.chat_id ? owner : null;
+  return owner?.status === 'active' && !owner.chat_id && !(botUsername() && (await hasLinkCode(owner.id))) ? owner : null;
 }
 
 // A user's own code is a link that can be passed on, so it never links by itself: the chat is asked first,
@@ -210,6 +213,16 @@ export async function startLink(chatId: number, code: string): Promise<void> {
 
 export async function handleMessage(user: User, msg: any): Promise<void> {
   const text = String(msg.text ?? msg.caption ?? '').trim().replace(/^(\/\w+)@\w+/, '$1');
+  // A typed message only: a picture captioned "/disconnect" is still a picture to save.
+  if (msg.text && text.toLowerCase() === '/disconnect') {
+    try {
+      // Only the chat that is linked now unlinks; a message that arrives late from an older chat changes nothing.
+      if (await disconnectTelegram(user.id, msg.chat.id)) await send(msg.chat.id, say().disconnected).catch(() => {});
+    } catch (e) {
+      console.error('Telegram disconnect failed:', (e as Error)?.message);
+    }
+    return;
+  }
   const photo = msg.photo?.at(-1)?.file_id;
   const doc = msg.document?.mime_type?.startsWith('image/') ? msg.document : null;
   return handleChatMessage(user, msg.chat.id, {
@@ -232,7 +245,7 @@ export async function handleChatMessage(user: User, chatId: Chat, input: ChatMes
   let ackId: number | undefined; // the sifting note, if one was sent, so an error replaces it too
   try {
     if (text === '/start' || text.startsWith('/start ') || text === '/help') {
-      await send(chatId, `${t.youAreConnected}\n\n${esc(t.help)}${typeof chatId === 'number' ? '' : `\n${t.helpWhatsApp}`}`, [[{ text: t.openApp, url: siteUrl() }]]);
+      await send(chatId, `${t.youAreConnected}\n\n${esc(t.help)}${typeof chatId === 'number' ? '' : `\n${t.helpWhatsApp}`}\n${t.helpDisconnect}`, [[{ text: t.openApp, url: siteUrl() }]]);
       return;
     }
     if (text === '/listen' && typeof chatId !== 'number') {

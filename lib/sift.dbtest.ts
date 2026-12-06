@@ -479,6 +479,78 @@ test('connecting Telegram: the self-hosted owner\'s code links at once, and only
   }
 });
 
+test('disconnecting Telegram: only the linked chat unlinks, a new code connects it again, and the setup code stays retired', async () => {
+  const { startLink, confirmLink, handleMessage } = await import('./bot.ts');
+  const { disconnectTelegram, getUser, linkChat, userByChat } = await import('./users.ts');
+  const { connectLink, isLinkCode, linkTap } = await import('./telegram.ts');
+  const B = Number((await sql`insert into users (email) values ('dee@t.invalid') returning id`)[0].id);
+  const codeOf = async (id: number) => (await sql`select tg_link_code from users where id = ${id}`)[0].tg_link_code as string | null;
+  const linkFor = async (id: number) => connectLink((await getUser(id))!);
+  const tap = (id: string, data: string) => ({ id, data, message: { message_id: 9 } });
+  const setup = 'o'.repeat(30);
+  const saved = { code: process.env.TELEGRAM_LINK_CODE, bot: process.env.TELEGRAM_BOT_USERNAME };
+  process.env.TELEGRAM_LINK_CODE = setup;
+  process.env.TELEGRAM_BOT_USERNAME = 'sift_test_bot';
+  try {
+    await linkChat(B, 900);
+    await telegramCalls(() => startLink(901, setup));
+    assert.equal((await userByChat(901))?.id, U);
+
+    // From the site: the user's own chat, whichever it is. From a chat: only when it is the one linked.
+    assert.equal(await disconnectTelegram(B, 999), false, 'a chat that is not linked unlinks nothing');
+    assert.equal(await disconnectTelegram(B, 901), false, 'nor does another user\'s chat');
+    assert.equal((await userByChat(900))?.id, B);
+    assert.equal(await codeOf(B), null, 'and no code is handed out');
+    assert.equal(await disconnectTelegram(B), true);
+    assert.equal(await userByChat(900), null);
+    assert.equal((await userByChat(901))?.id, U, 'the other user stays linked');
+    const code = (await codeOf(B))!;
+    assert.equal(await disconnectTelegram(B), false, 'nothing is left to unlink');
+    assert.equal(await codeOf(B), code, 'so the code is not changed either');
+
+    // The new code fits the Connect button, is what Settings links to, and asks before it links.
+    assert.ok(isLinkCode(code) && linkTap(`link:${code}`) === code);
+    assert.equal(await linkFor(B), `https://t.me/sift_test_bot?start=${code}`);
+    await telegramCalls(() => startLink(902, code));
+    assert.equal(await userByChat(902), null);
+    await telegramCalls(() => confirmLink(902, tap('d1', `link:${code}`)));
+    assert.equal((await userByChat(902))?.id, B, 'the new code connects a chat again');
+
+    // From the chat. The unlinked chat still knows the owner's setup code, which must not link it straight back.
+    const owner = (await getUser(U))!;
+    assert.equal((await telegramCalls(() => handleMessage(owner, { chat: { id: 902 }, text: '/disconnect' }))).length, 0);
+    assert.equal((await userByChat(901))?.id, U, 'a message from a chat that is not the linked one changes nothing');
+    // A picture with that caption is handled as a picture (the recorder's reply is not an image, so nothing is saved).
+    const pictured = await telegramCalls(() => handleMessage(owner, { chat: { id: 901 }, caption: '/disconnect', photo: [{ file_id: 'p' }] }));
+    assert.ok(pictured.some((c) => c.method === 'getFile'));
+    assert.equal((await userByChat(901))?.id, U, 'a caption is not the command');
+    const said = await telegramCalls(() => handleMessage(owner, { chat: { id: 901 }, text: '/Disconnect@sift_test_bot' }));
+    assert.equal(await userByChat(901), null);
+    assert.deepEqual(said.map((c) => [c.method, c.body.chat_id]), [['sendMessage', 901]]);
+    assert.match(said[0].body.text, /^Disconnected\./);
+    assert.equal((await telegramCalls(() => startLink(901, setup))).length, 0, 'the setup code gets no reply');
+    assert.equal(await userByChat(901), null, 'and links nothing');
+    const ownerCode = (await codeOf(U))!;
+    assert.equal(await linkFor(U), `https://t.me/sift_test_bot?start=${ownerCode}`);
+    assert.equal((await telegramCalls(() => startLink(901, ownerCode))).length, 1, 'the owner\'s new code asks first');
+    assert.equal(await userByChat(901), null);
+    await telegramCalls(() => confirmLink(901, tap('d2', `link:${ownerCode}`)));
+    assert.equal((await userByChat(901))?.id, U);
+
+    // A second disconnect hands out a different code.
+    assert.equal(await disconnectTelegram(U), true);
+    assert.notEqual(await codeOf(U), ownerCode);
+    // With no bot name the site cannot show that code, so the setup code is the owner's only way back in.
+    delete process.env.TELEGRAM_BOT_USERNAME;
+    assert.equal(await linkFor(U), null);
+    await telegramCalls(() => startLink(903, setup));
+    assert.equal((await userByChat(903))?.id, U);
+  } finally {
+    saved.code === undefined ? delete process.env.TELEGRAM_LINK_CODE : (process.env.TELEGRAM_LINK_CODE = saved.code);
+    saved.bot === undefined ? delete process.env.TELEGRAM_BOT_USERNAME : (process.env.TELEGRAM_BOT_USERNAME = saved.bot);
+  }
+});
+
 test('a schedule saved in Settings is that user\'s alone', async () => {
   const { getUser, parsePrefs, setPrefs } = await import('./users.ts');
   const { DAYS } = await import('./config.ts');

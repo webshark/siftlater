@@ -34,7 +34,9 @@ const en = {
     'Send a screenshot and I read it.\nAsk a question in plain words and I answer from what you saved.\n' +
     '/digest sends what is still waiting. /next goes through it here, one at a time.\n' +
     'Reply to any of my cards with a few words to add them as your note.',
-  helpWhatsApp: 'Tap a button on a card, or react to it with 👍 for done. /listen reads the top five. /disconnect unlinks this chat.',
+  helpWhatsApp: 'Tap a button on a card, or react to it with 👍 for done. /listen reads the top five.',
+  /** The last line of the help in both chats. Telegram shows the command as a link, so it is one tap. */
+  helpDisconnect: '/disconnect unlinks this chat.',
   youAreConnected: 'You are connected.',
   audioUnavailable: 'Audio messages are unavailable.',
   tooManyLinks: (n: number, max: number) => `That message had ${n} links. I saved the first ${max}; send the others again.`,
@@ -180,7 +182,8 @@ const he: BotStrings = {
     'שלחו צילום מסך ואקרא אותו.\nשאלו שאלה במילים פשוטות ואענה ממה ששמרת.\n' +
     '/digest שולח את מה שעדיין מחכה. /next עובר עליו כאן, אחד אחד.\n' +
     'תשובה לאחד הכרטיסים שלי בכמה מילים תוסיף אותן כהערה.',
-  helpWhatsApp: 'אפשר להקיש על כפתור בכרטיס, או להגיב עליו ב־👍 כדי לסמן כבוצע. /listen מקריא את חמשת הראשונים. /disconnect מנתק את הצ׳אט הזה.',
+  helpWhatsApp: 'אפשר להקיש על כפתור בכרטיס, או להגיב עליו ב־👍 כדי לסמן כבוצע. /listen מקריא את חמשת הראשונים.',
+  helpDisconnect: '/disconnect מנתק את הצ׳אט הזה.',
   youAreConnected: 'החיבור פעיל.',
   audioUnavailable: 'הודעות קוליות לא זמינות.',
   tooManyLinks: (n, max) => `בהודעה היו ${n} קישורים. שמרתי את ${max} הראשונים; את השאר צריך לשלוח שוב.`,

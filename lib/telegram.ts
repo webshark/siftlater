@@ -128,7 +128,7 @@ export const isLinkCode = (code: string | null | undefined): code is string => /
 /** The code a "Connect" button carries back. Telegram allows 64 bytes of button data; our codes are 32 characters. */
 export const linkTap = (data: string): string | null => data.match(/^link:([A-Za-z0-9_-]{24,59})$/)?.[1] ?? null;
 
-/** The self-hosted owner's one-time code (TELEGRAM_LINK_CODE). Null unless it is a proper code. */
+/** The self-hosted owner's setup code (TELEGRAM_LINK_CODE), for the first link. Null unless it is a proper code. */
 export function linkCode(): string | null {
   const code = process.env.TELEGRAM_LINK_CODE ?? '';
   return isLinkCode(code) ? code : null;
@@ -136,7 +136,8 @@ export function linkCode(): string | null {
 
 /**
  * The link that ties the bot to this user's SiftLater, with their own code. Null once their chat is linked.
- * The owner of a self-hosted SiftLater uses TELEGRAM_LINK_CODE; other users get a code of their own.
+ * The owner of a self-hosted SiftLater uses TELEGRAM_LINK_CODE until they hold a code of their own (after a
+ * disconnect); other users always have their own.
  */
 export async function connectLink(user: { id: number; chat_id: number | null }): Promise<string | null> {
   if (user.chat_id) return null;

@@ -1,7 +1,7 @@
 import { botUsername, preferredChat, whatsAppNumber, whatsAppSetup } from '@/lib/config.ts';
 import type { User } from '@/lib/users.ts';
 import { canConnectWhatsApp } from '@/lib/wa-storage.ts';
-import { disconnectWhatsApp } from '@/app/actions.ts';
+import { disconnectTelegram, disconnectWhatsApp } from '@/app/actions.ts';
 import { AutoRefresh } from './AutoRefresh.tsx';
 import { ConnectWhatsApp, WhatsAppIcon } from './ConnectWhatsApp.tsx';
 import { FirstLinkGuide } from './FirstLinkGuide.tsx';
@@ -76,6 +76,7 @@ export async function ChatConnection({ user, telegramLink, inbox, firstVisit, sh
               <span className="prefs-app__icon"><TelegramIcon /></span>
               <span className="prefs-app__name">Telegram</span>
               <span className="prefs-badge"><Icon name="check" size={14} />{t.connected}</span>
+              <form action={disconnectTelegram}><button type="submit" className="linklike">{t.disconnect}</button></form>
             </div>
           ) : telegramLink && (
             <div className="prefs-app prefs-app__row">

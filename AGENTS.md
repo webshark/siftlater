@@ -63,7 +63,7 @@ Run `npm run typecheck && npm test` before you finish any change, and `npm run t
 | `lib/wa-storage.ts`, `lib/wa-events.ts` | WhatsApp linking requests and sent cards; the inbound event queue and its leases |
 | `app/api/whatsapp-retry/route.ts`, `scripts/whatsapp-retry.mjs` | Every 10 minutes (or by hand): reclaims WhatsApp work that was queued or interrupted |
 | `lib/wa-schedule.ts` | Scheduled WhatsApp sends, matched delivery receipts and state alerts. Queue acceptance never starts the archive clock. |
-| `lib/users.ts` | Users: lookup by id, chat and link code; linking a chat |
+| `lib/users.ts` | Users: lookup by id, chat and link code; linking and unlinking a Telegram chat |
 | `lib/bot.ts` | Messages (save, question, commands) and button taps (`parseTap`, `handleTap`), cards, digest text |
 | `lib/extract.ts` | Reads a link: per-site readers, SSRF-safe fetching, transcripts |
 | `lib/config.ts` | Every optional feature and provider choice, read from the environment |
@@ -121,6 +121,10 @@ Security and privacy:
   The one tap that counts from an unlinked chat is Connect: a user's link code never links a chat by itself,
   because a link can be passed on. The bot first asks, naming the account, and links on that chat's
   own tap (`startLink`, `confirmLink` in `lib/bot.ts`). Only the self-hosted owner's `TELEGRAM_LINK_CODE` links at once.
+  Either side can undo a link: the account on the Settings page, the chat with `/disconnect` (`disconnectTelegram`
+  in `lib/users.ts`). That gives the user a new code of their own, and while the owner holds one,
+  `TELEGRAM_LINK_CODE` links nothing: the chat that was unlinked may still know it. (With no
+  `TELEGRAM_BOT_USERNAME` there is no Connect link to carry the new code, so there it still links.)
 - A WhatsApp chat is linked only by its own tap on a Connect prompt that names the account (`requestWaConnection`,
   `acceptChallenge` in `lib/wa-storage.ts`). Each account holds its own request for a number, so one account can
   never block or replace another's, and an account can send only a few requests a day (`DAILY_REQUESTS`): every
