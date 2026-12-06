@@ -2,13 +2,14 @@
 import { sql, getSetting, setSetting } from './db.ts';
 import { expiringImage, extract, fetchImage, NeedsAudio, readCatalogJson, NO_TRANSCRIPT, THIN, type Extracted } from './extract.ts';
 import { buildProfile, profileFrom, cleanLang, cleanScore, embed, embedKey, scriptLanguage, summarize } from './ai.ts';
-import { getImage, itemPage, leastUsedColor, matchingNotes, setEmbedding, topics } from './items.ts';
+import { getImage, itemPage, leastUsedColor, matchingNotes, savesThisMonth, setEmbedding, topics } from './items.ts';
 import { bust, itemTag } from './cache.ts';
 import { itemCard, update, type Chat } from './chat.ts';
 import { safe, siteUrl } from './telegram.ts';
 import { cardButtons } from './bot.ts';
 import { PALETTE } from './topics.ts';
-import { transcribeMode } from './config.ts';
+import { monthlySaves, transcribeMode } from './config.ts';
+import { timeZone } from './when.ts';
 import { verifiedTools } from './enrichments/catalog.ts';
 import { noteWithoutGift, sourceExtras } from './enrichments/source.ts';
 import { checklistExtra, placeList, recipeExtra, type Extra, type PlaceExtra } from './extras.ts';
@@ -94,11 +95,16 @@ export async function processItem(id: number, opts: { notify: boolean; chat?: Ch
     // Only a finished item can be in the cache. Re-reading one (rare) must drop that entry; a new, failed
     // or stuck item has none, and dropping here would also discard the entry filled at the end.
     if (wasReady) await bust(itemTag(id));
+    // Checked before anything paid. The item stays, failed, so Retry reads it once the month turns.
+    const user = await getUser(uid);
+    const limit = monthlySaves();
+    if (limit && !user?.is_admin && (await savesThisMonth(uid, timeZone(user?.timezone), id)) >= limit)
+      throw new Error(`This month's ${limit} saves are used up. The link is kept: press Retry on it next month.`);
     const image = row.has_image ? await getImage(uid, id) : null;
     const previous: Extra[] = row.extras ?? [];
     const ex: Extracted = image
       ? { kind: 'image', source: 'Image you sent', content: '' }
-      : await extract(row.url, { previous, audio: opts.audio || transcribeMode((await getUser(uid)) ?? {}) === 'auto' });
+      : await extract(row.url, { previous, audio: opts.audio || transcribeMode(user ?? {}) === 'auto' });
 
     const readable = ex.content.replace(NO_TRANSCRIPT, '').replace(THIN, '').trim();
     if (!image && !ex.title && readable.length < 80) throw new Error('No text could be read from this link.');

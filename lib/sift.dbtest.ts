@@ -13,7 +13,7 @@ before(async () => {
 
 // These tests must not depend on what .env.local happens to say: every optional setting starts from its
 // default before each test, and the originals are put back at the end.
-const SETTINGS = ['SIFT_AI', 'SIFT_MODEL', 'SIFT_EMBED_AI', 'SIFT_EMBED_MODEL', 'SIFT_SEARCH_MEANING', 'SIFT_SEARCH_CUTOFF', 'SIFT_SHARING', 'SIFT_EXPIRE_DAYS',
+const SETTINGS = ['SIFT_AI', 'SIFT_MODEL', 'SIFT_EMBED_AI', 'SIFT_EMBED_MODEL', 'SIFT_SEARCH_MEANING', 'SIFT_SEARCH_CUTOFF', 'SIFT_SHARING', 'SIFT_EXPIRE_DAYS', 'SIFT_MONTHLY_SAVES',
   'SIFT_WHATSAPP_ACCESS', 'SIFT_WHATSAPP_SCHEDULES', 'SIFT_CHANNEL'];
 const original = Object.fromEntries(SETTINGS.map((k) => [k, process.env[k]]));
 after(() => {
@@ -1163,4 +1163,15 @@ test('a shared WhatsApp queue pauses on disconnect, alerts once and records pick
   assert.ok(Number(digest[0]?.value)>0);
   assert.ok(!(await sql`select from settings where user_id=${a.uid} and key='last_digest_at'`).length);
   await sql`delete from wa_instance_state where instance=${instance}`;
+});
+
+test('monthly limit: only this month\'s saves of that user count, and the item being read is left out', async () => {
+  const B = Number((await sql`insert into users (email) values ('b@t.invalid') returning id`)[0].id);
+  const a = await item('a');
+  await item('b');
+  await item('old', "created_at = date_trunc('month', now()) - interval '1 day'");
+  await item('theirs', '', B);
+  assert.equal(await I.savesThisMonth(U, 'UTC'), 2);
+  assert.equal(await I.savesThisMonth(U, 'UTC', a), 1);
+  assert.equal(await I.savesThisMonth(B, 'UTC'), 1);
 });

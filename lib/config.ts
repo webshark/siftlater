@@ -82,6 +82,15 @@ export function speechSetup(): { provider: AiProvider; model: string } | null {
  * Video transcripts: off, ask before paying to watch or listen to a video with no subtitles, or always (the
  * default). A user's own choice (ask or auto) wins, but cannot turn on what this deployment has off.
  */
+/**
+ * How many items each user may have read in a calendar month on their own clock, or null for no limit.
+ * Admins have none. A save over the limit is kept as a failed item with nothing paid for, to retry next month.
+ */
+export function monthlySaves(): number | null {
+  const n = Number(env('SIFT_MONTHLY_SAVES'));
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
 export function transcribeMode(p: Prefs = {}): TranscribeMode {
   if (!transcriptProvider()) return 'off';
   const m = env('SIFT_TRANSCRIBE').toLowerCase() as TranscribeMode;

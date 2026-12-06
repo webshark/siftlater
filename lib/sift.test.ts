@@ -1367,3 +1367,13 @@ test('shelves gather Enrichments across items and leave past dates off Coming up
   assert.deepEqual(s.media.map((m) => m.detail.name), ['Film']);
   assert.deepEqual(s.places.map((a) => [a.area, a.places.map((p) => p.place.name)]), [['Lisbon', ['Cafe A', 'Shop C']], ['Other places', ['Bar B']]]);
 });
+
+test('the monthly save limit is a positive whole number, or none', async () => {
+  const { monthlySaves } = await import('./config.ts');
+  const was = process.env.SIFT_MONTHLY_SAVES;
+  for (const [v, want] of [['300', 300], ['"300"', 300], ['', null], ['0', null], ['-5', null], ['ten', null], ['1.5', null]] as const) {
+    process.env.SIFT_MONTHLY_SAVES = v;
+    assert.equal(monthlySaves(), want, v);
+  }
+  if (was === undefined) delete process.env.SIFT_MONTHLY_SAVES; else process.env.SIFT_MONTHLY_SAVES = was;
+});

@@ -10,6 +10,7 @@ import {
   digestDay,
   embedSetup,
   expireDays,
+  monthlySaves,
   searchCutoff,
   sharing,
   speechSetup,
@@ -22,6 +23,7 @@ import { missingKeys } from '@/lib/models.ts';
 import { saveGoals, saveSchedule } from '@/app/actions.ts';
 import { GOALS_MAX } from '@/lib/ai.ts';
 import { timeZone } from '@/lib/when.ts';
+import { savesThisMonth } from '@/lib/items.ts';
 import { connectLink, siteUrl } from '@/lib/telegram.ts';
 import { Icon } from '@/app/_components/Icon.tsx';
 import { Credit } from '@/app/_components/Credit.tsx';
@@ -52,7 +54,8 @@ export default async function SettingsPage() {
   const env = (name: string) => admin && <> Default: <code>{name}</code></>;
   const embed = embedSetup();
   const speech = speechSetup();
-  const [[stats], profile, goals, tgLink] = await Promise.all([
+  const limit = monthlySaves();
+  const [[stats], profile, goals, tgLink, monthSaves] = await Promise.all([
     sql`select (select count(*)::int from notes where user_id = ${uid}) as notes,
                (select count(*)::int from items where user_id = ${uid}) as total,
                (select count(*)::int from items where user_id = ${uid} and status = 'ready') as ready,
@@ -64,6 +67,7 @@ export default async function SettingsPage() {
     getSetting(uid, 'career_profile').catch(() => null),
     getSetting(uid, 'goals').catch(() => null),
     connectLink(user).catch(() => null),
+    limit && !user.is_admin ? savesThisMonth(uid, timeZone(user.timezone)) : null,
   ]);
   const wa = whatsAppSetup();
   const missing = missingKeys();
@@ -80,6 +84,7 @@ export default async function SettingsPage() {
         ...(wa ? [['WhatsApp schedules', whatsAppSchedules() ? 'Enabled' : 'Paused', 'SIFT_CHANNEL, SIFT_WHATSAPP_SCHEDULES'],
           ['WhatsApp connections', whatsAppOwnerOnly() ? 'Owner only' : 'Active accounts', 'SIFT_WHATSAPP_ACCESS']] as [string,string,string][] : []),
         ['AI model', `${PROVIDER_NAME[aiProvider()]}, ${aiModel()}${missing.length ? `. Missing: ${missing.join(', ')}` : ''}`, 'SIFT_AI, SIFT_MODEL'],
+        ['Monthly saves', limit == null || monthSaves == null ? 'No limit' : `${monthSaves} of ${limit} this month`, 'SIFT_MONTHLY_SAVES'],
         ['Database', stats.db_can_change ? `Connected as ${stats.db_role}, which can also change tables` : `Connected as ${stats.db_role}: rows only, tables cannot be changed`, 'DATABASE_APP_URL'],
       ],
     },

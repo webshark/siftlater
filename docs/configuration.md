@@ -54,6 +54,7 @@ API Read Access Token. Semantic Scholar accepts an optional key for authenticate
 | `SIFT_SEARCH_CUTOFF` | between 0 and 1 | `0.35` (`0.2` for OpenAI's `text-embedding-3`, `0.55` for `nomic-embed-text`) | How close a meaning match must be. Models score on different scales; set it by hand for models other than the two defaults |
 | `SIFT_LISTEN` | `on`, `off` | `on` | The paid voice in Telegram. The site's Listen button is free and always there |
 | `SIFT_SHARING` | `on`, `off` | `on` | Off: no share links, and every existing link stops working |
+| `SIFT_MONTHLY_SAVES` | a number, unset | unset | Most links each user can have read in a calendar month, on their own clock. Admins have no limit. A save over it is kept as a failed item that costs nothing; Retry reads it once the month turns. Unset: no limit |
 | `SIFT_EXPIRE_DAYS` | days, `0` | `21` | Unopened items are archived after this, with a warning first. `0` turns it off |
 | `SIFT_DAILY_PICK` | `on`, `off` | `on` | The morning pick of 1 to 3 items |
 | `SIFT_DIGEST_DAY` | a weekday, `off` | `sunday` | The weekly digest |
