@@ -178,7 +178,9 @@ export default async function SettingsPage() {
           </div>
         </form>
         {linked && <div className="prefs-duo">{chat}{ways}</div>}
-        <form className="panel panel--sm" action={saveSchedule}>
+        {/* Keyed by what is saved: after Save, React resets a form to the defaults it first had, so a new key shows the new ones. */}
+        <form key={[user.language, user.timezone, user.daily_pick, user.digest_day, user.expire_days, user.transcribe].join('|')}
+          className="panel panel--sm" action={saveSchedule}>
           <div className="prefs-head">
             <span className="prefs-tile prefs-tile--yellow"><Icon name="sliders" /></span>
             <h2>{t.yours}</h2>
