@@ -180,6 +180,8 @@ const statements = [
   `alter table users add column if not exists wa_request_count int not null default 0`,
   // How many times an inbound WhatsApp event was started. One that never finishes is given up on.
   `alter table wa_seen add column if not exists attempts int not null default 0`,
+  // The language of the site's interface for this user ('en', 'he'), empty for SIFT_LANGUAGE.
+  `alter table users add column if not exists language text`,
 ];
 
 // Second step, once the code that knows about users is live (it would break older code still running):

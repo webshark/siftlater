@@ -2,13 +2,15 @@
 
 import { useActionState } from 'react';
 import { login } from '@/app/actions.ts';
+import { useText } from './Lang.tsx';
 
 export function LoginForm({ next }: { next: string }) {
   const [state, action, pending] = useActionState(login, undefined);
+  const t = useText().login;
   return (
     <form action={action} className="login__form">
       <input type="hidden" name="next" value={next} />
-      <label className="login__label" htmlFor="password">Password</label>
+      <label className="login__label" htmlFor="password">{t.password}</label>
       <input
         id="password"
         name="password"
@@ -25,7 +27,7 @@ export function LoginForm({ next }: { next: string }) {
         </p>
       )}
       <button type="submit" className="btn btn--dark btn--block" disabled={pending}>
-        {pending ? 'Checking...' : 'Sign in'}
+        {pending ? t.checking : t.signIn}
       </button>
     </form>
   );

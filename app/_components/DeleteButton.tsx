@@ -3,10 +3,12 @@
 import { useEffect, useState } from 'react';
 import { removeFromList } from '@/app/actions.ts';
 import { Icon } from '@/app/_components/Icon.tsx';
+import { useText } from '@/app/_components/Lang.tsx';
 
 // Two taps to delete: the first turns the button red, the second deletes. It turns back after 4 seconds.
 export function DeleteButton({ id, title }: { id: number; title: string }) {
   const [armed, setArmed] = useState(false);
+  const t = useText().controls;
   useEffect(() => {
     if (!armed) return;
     const t = setTimeout(() => setArmed(false), 4000);
@@ -19,12 +21,12 @@ export function DeleteButton({ id, title }: { id: number; title: string }) {
       <button
         type="submit"
         className={armed ? 'del del--confirm' : 'del'}
-        aria-label={armed ? `Tap again to delete ${title} for good` : `Delete ${title}`}
-        title={armed ? 'Tap again to delete for good' : 'Delete'}
+        aria-label={armed ? t.deleteAgain(title) : t.delete(title)}
+        title={armed ? t.deleteAgainTitle : t.deleteTitle}
       >
         <Icon name={armed ? 'check' : 'trash'} />
       </button>
-      <span className="sr-only" role="status">{armed ? 'Tap again to delete for good' : ''}</span>
+      <span className="sr-only" role="status">{armed ? t.deleteAgainTitle : ''}</span>
     </form>
   );
 }

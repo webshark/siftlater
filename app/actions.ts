@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
 import { OWNER_ID, SESSION_COOKIE, SESSION_DAYS, isCorrectPassword, newSessionToken, outlivesSignOut, readSession, safeNext } from '@/lib/auth.ts';
-import { requireUser } from '@/lib/session.ts';
+import { requireUser, uiText } from '@/lib/session.ts';
 import { endSessions, getUser, parsePrefs, setPrefs } from '@/lib/users.ts';
 import { forgetAttempts, LOCK_MINUTES, recordAttempt, tooManyAttempts } from '@/lib/attempts.ts';
 import * as items from '@/lib/items.ts';
@@ -54,8 +54,8 @@ export async function login(_prev: { error?: string } | undefined, form: FormDat
   // Record first, pause, then count: guesses fired at the same moment are all counted before any is judged.
   await recordAttempt(ip);
   await new Promise((r) => setTimeout(r, 600));
-  if (await tooManyAttempts(ip)) return { error: `Too many attempts. Try again in ${LOCK_MINUTES} minutes.` };
-  if (!isCorrectPassword(String(form.get('password') ?? ''))) return { error: 'That password is not right.' };
+  if (await tooManyAttempts(ip)) return { error: (await uiText()).login.tooMany(LOCK_MINUTES) };
+  if (!isCorrectPassword(String(form.get('password') ?? ''))) return { error: (await uiText()).login.wrong };
   await forgetAttempts(ip);
   // The password is the self-hosted owner's; it signs in user 1.
   const token = await newSessionToken(OWNER_ID);
@@ -204,6 +204,8 @@ export async function hideSetup() {
 
 export async function saveSchedule(form: FormData) {
   const user = await requireUser();
-  await setPrefs(user.id, parsePrefs(form, DAYS));
-  revalidatePath('/settings');
+  const prefs = parsePrefs(form, DAYS);
+  await setPrefs(user.id, prefs);
+  // A new language changes every page, not just this one.
+  revalidatePath(prefs.language === user.language ? '/settings' : '/', prefs.language === user.language ? undefined : 'layout');
 }

@@ -1,7 +1,5 @@
 import type { Tab } from '@/lib/items.ts';
-
-const LABELS: Record<Tab, string> = { new: 'New', viewed: 'Viewed', keep: 'Favorites', archive: 'Archive', all: 'Everything' };
-const SHORT: Record<Tab, string> = { new: 'New', viewed: 'Viewed', keep: 'Favorites', archive: 'Archive', all: 'All' };
+import type { Strings } from '@/lib/i18n/index.ts';
 
 export const tabParam = (tab: Tab) => tab === 'keep' ? 'favorites' : tab;
 
@@ -10,18 +8,20 @@ export function TabNav({
   active,
   counts,
   variant,
+  t,
 }: {
   active: Tab | null;
   counts: Record<Tab, number>;
   variant: 'bar' | 'dock';
+  t: Strings;
 }) {
   const order: Tab[] = ['new', 'viewed', 'keep', 'archive', 'all'];
   return (
-    <nav className={`tabs tabs--${variant}`} aria-label="Sections">
-      {order.map((t) => (
-        <a key={t} className="tab" href={`/?tab=${tabParam(t)}`} aria-current={active === t ? 'page' : undefined}>
-          <span>{variant === 'dock' ? SHORT[t] : LABELS[t]}</span>
-          <span className="tab__n">{counts[t]}</span>
+    <nav className={`tabs tabs--${variant}`} aria-label={t.tabs.label}>
+      {order.map((tab) => (
+        <a key={tab} className="tab" href={`/?tab=${tabParam(tab)}`} aria-current={active === tab ? 'page' : undefined}>
+          <span>{variant === 'dock' ? t.tabs.short[tab] : t.tabs.long[tab]}</span>
+          <span className="tab__n">{counts[tab]}</span>
         </a>
       ))}
     </nav>

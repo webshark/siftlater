@@ -2,6 +2,9 @@ import type { Metadata, Viewport } from 'next';
 import { Bricolage_Grotesque, Heebo, Inter, Noto_Sans_Arabic } from 'next/font/google';
 import './globals.css';
 import { NewVersion } from './_components/NewVersion.tsx';
+import { LangProvider } from './_components/Lang.tsx';
+import { uiLanguage } from '@/lib/session.ts';
+import { dirOf } from '@/lib/i18n/index.ts';
 
 const display = Bricolage_Grotesque({
   subsets: ['latin'],
@@ -45,12 +48,17 @@ export const viewport: Viewport = {
   themeColor: '#F5F4FA',
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+// The page reads in the signed-in user's language (Settings), else this SiftLater's (SIFT_LANGUAGE), and right to
+// left for Hebrew. Saved content sets its own direction where it is shown, so an English item stays left to right.
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const lang = await uiLanguage();
   return (
-    <html lang="en" className={`${display.variable} ${body.variable} ${hebrew.variable} ${arabic.variable}`}>
+    <html lang={lang} dir={dirOf(lang)} className={`${display.variable} ${body.variable} ${hebrew.variable} ${arabic.variable}`}>
       <body>
-        {children}
-        <NewVersion version={process.env.VERCEL_GIT_COMMIT_SHA} />
+        <LangProvider lang={lang}>
+          {children}
+          <NewVersion version={process.env.VERCEL_GIT_COMMIT_SHA} />
+        </LangProvider>
       </body>
     </html>
   );

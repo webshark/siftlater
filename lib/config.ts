@@ -3,6 +3,7 @@
 // turned off. Values are read on each call, so tests can change them and a redeploy picks them up.
 
 import type { Prefs } from './users.ts';
+import { isLang, type Lang } from './i18n/index.ts';
 
 export type AiProvider = 'gateway' | 'openai' | 'anthropic' | 'openrouter' | 'ollama';
 export type TranscribeMode = 'off' | 'ask' | 'auto';
@@ -113,6 +114,12 @@ export function expireDays(p: Prefs = {}): number {
   const n = Number(p.expire_days ?? (env('SIFT_EXPIRE_DAYS') || 21));
   if (!Number.isInteger(n) || n < 0) return 21; // not a number of days: the default
   return Math.min(n, 365); // "very long" stays long instead of snapping back to three weeks
+}
+
+/** The site's language: the user's choice, else SIFT_LANGUAGE, else English. */
+export function language(p: Prefs = {}): Lang {
+  const v = p.language ?? env('SIFT_LANGUAGE').toLowerCase();
+  return isLang(v) ? v : 'en';
 }
 
 export const dailyPick = (p: Prefs = {}) => p.daily_pick ?? on('SIFT_DAILY_PICK');

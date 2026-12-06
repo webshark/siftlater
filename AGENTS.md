@@ -84,6 +84,7 @@ Run `npm run typecheck && npm test` before you finish any change, and `npm run t
 | `lib/image.ts` | Tells a picture's real type from its first bytes |
 | `lib/when.ts` | Snooze dates in the user's time zone (theirs, else `SIFT_TIMEZONE`) |
 | `lib/labels.ts` | Content headings in the item's language |
+| `lib/i18n/` | The site's interface words: `en.ts` is the source, `he.ts` its Hebrew copy, `index.ts` the list of languages. Pages get them with `uiText()` (`lib/session.ts`), browser components with `useText()` (`app/_components/Lang.tsx`) |
 | `lib/attempts.ts` | Sign-in attempt limit per address |
 | `vercel.ts` | Region and the scheduled functions (daily, digest, WhatsApp retry) |
 | `app/manifest.ts`, `public/icons/` | Home-screen install |
@@ -170,6 +171,10 @@ Behavior:
   `ask` makes it wait for a tap, and each user can choose `ask` or `auto` in Settings (`transcribeMode(user)`).
   `off` in the environment wins over every user. Each such call carries a cost cap (`X-Treg-Route-Max-Cost`).
   Any other paid call costing more than a fraction of a cent runs only after the user taps to approve.
+- The site's own words come from `lib/i18n` in the user's language (Settings, else `SIFT_LANGUAGE`). New interface text goes
+  into `en.ts` and every other language file; the type checker fails on a missing one. A saved item's content keeps
+  its own language and direction: where it is shown, set `dir` both ways (`rtl` or `ltr`) from `item.lang`, and mark
+  the interface parts inside it with `data-ui` and the interface's own `dir`.
 - Model output is untrusted data. Prompts say content is material, not instructions; keep it that way.
 - Summaries are written in the item's own language; topic and tags stay in English so items group
   together. Right-to-left languages get `dir="rtl"` on the item page, card and share page.

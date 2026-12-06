@@ -2,6 +2,7 @@
 
 import { useId, useState } from 'react';
 import styles from './ChatConnection.module.css';
+import { useText } from './Lang.tsx';
 
 export function TelegramIcon() {
   return (
@@ -14,6 +15,7 @@ export function TelegramIcon() {
 export function TelegramConnect({ href }: { href: string }) {
   const hint = useId();
   const [show, setShow] = useState(false);
+  const t = useText().chat;
   return (
     <span className={styles.telegramOption}
       onMouseEnter={() => setShow(true)} onMouseLeave={() => setShow(false)}
@@ -21,9 +23,9 @@ export function TelegramConnect({ href }: { href: string }) {
       onKeyDown={e => { if (e.key === 'Escape') setShow(false); }}>
       <a className={`btn ${styles.button} ${styles.telegram}`} href={href} target="_blank" rel="noopener noreferrer" aria-describedby={hint}>
         <TelegramIcon />
-        Connect Telegram
+        {t.connectTelegram}
       </a>
-      <span role="tooltip" id={hint} className={styles.tooltip} hidden={!show}>Tap Start in Telegram to connect.</span>
+      <span role="tooltip" id={hint} className={styles.tooltip} hidden={!show}>{t.tgHint}</span>
     </span>
   );
 }

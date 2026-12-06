@@ -59,12 +59,13 @@ API Read Access Token. Semantic Scholar accepts an optional key for authenticate
 | `SIFT_DAILY_PICK` | `on`, `off` | `on` | The morning pick of 1 to 3 items |
 | `SIFT_DIGEST_DAY` | a weekday, `off` | `sunday` | The weekly digest |
 | `SIFT_TIMEZONE` | IANA name | `UTC` | For the 09:00 runs and snooze dates. Like every setting on Vercel, a change applies from the next deploy |
+| `SIFT_LANGUAGE` | `en`, `he` | `en` | The language of the site (not of summaries, which keep the item's own). See "Languages" in the README |
 | `SITE_URL` | address | the Vercel production address | Used in bot links |
 | `GITHUB_TOKEN` | token | none | Higher GitHub API limits for repo links. Private repos are never read, but a token with no repository access is enough (a classic token with no scopes, or a fine-grained one for public repositories only) |
 | `GOOGLE_MAPS_API_KEY` | key | none | Places named in an item get map links that open the exact place, not a search. Needs the Places API (New). Asks Google for the place's id only, which Google does not charge for |
 | `DATABASE_APP_URL` | database address | `DATABASE_URL` | A role for the running app that can read and write rows but not change tables. Migrations keep using `DATABASE_URL`. See below |
 
-`SIFT_EXPIRE_DAYS`, `SIFT_DAILY_PICK`, `SIFT_DIGEST_DAY` and `SIFT_TIMEZONE` are defaults: each user can choose their own on the Settings page.
+`SIFT_EXPIRE_DAYS`, `SIFT_DAILY_PICK`, `SIFT_DIGEST_DAY`, `SIFT_TIMEZONE` and `SIFT_LANGUAGE` are defaults: each user can choose their own on the Settings page.
 
 ### A database role that cannot change tables
 

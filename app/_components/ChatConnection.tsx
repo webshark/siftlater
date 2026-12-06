@@ -8,6 +8,7 @@ import { FirstLinkGuide } from './FirstLinkGuide.tsx';
 import { TelegramConnect, TelegramIcon } from './TelegramConnect.tsx';
 import { Icon } from './Icon.tsx';
 import styles from './ChatConnection.module.css';
+import { uiText } from '@/lib/session.ts';
 
 type Props = {
   user: User;
@@ -25,13 +26,12 @@ export function chatLinked(user: User): boolean {
   return Boolean(user.chat_id) || Boolean(user.wa_chat_id && user.wa_instance === whatsAppSetup()?.instance);
 }
 
-const INTRO = 'Send SiftLater the articles and videos you want to come back to. It organizes them by topic and helps you decide what’s worth reading or watching.';
-
-export function ChatConnection({ user, telegramLink, inbox, firstVisit, showGuideLink, refreshOnConnect = true, settings }: Props) {
+export async function ChatConnection({ user, telegramLink, inbox, firstVisit, showGuideLink, refreshOnConnect = true, settings }: Props) {
   const whatsapp = canConnectWhatsApp(user);
   const waLinked = Boolean(user.wa_chat_id && user.wa_instance === whatsAppSetup()?.instance);
   const tgLinked = Boolean(user.chat_id);
   const linked = chatLinked(user);
+  const t = (await uiText()).chat;
   if (inbox && !firstVisit && (linked || (!whatsapp && !telegramLink))) return null;
   if (!linked && !whatsapp && !telegramLink && !firstVisit) return null;
 
@@ -49,24 +49,24 @@ export function ChatConnection({ user, telegramLink, inbox, firstVisit, showGuid
       <section id="chat-apps" className="panel panel--sm" aria-labelledby="chat-heading">
         <div className="prefs-head">
           <span className="prefs-tile prefs-tile--coral"><Icon name="chat" /></span>
-          <h2 id="chat-heading">Your chat apps</h2>
+          <h2 id="chat-heading">{t.apps}</h2>
         </div>
-        <p className="muted">{INTRO}</p>
-        {showGuideLink && <a href="/">See how to send your first link</a>}
+        <p className="muted">{t.intro}</p>
+        {showGuideLink && <a href="/">{t.guideLink}</a>}
         <div className="prefs-apps">
           {waLinked ? (
             <div className="prefs-app prefs-app__row">
               <span className="prefs-app__icon prefs-app__icon--wa"><WhatsAppIcon /></span>
               <span className="prefs-app__name">WhatsApp</span>
-              <span className="prefs-badge"><Icon name="check" size={14} />Connected</span>
-              <form action={disconnectWhatsApp}><button type="submit" className="linklike">Disconnect</button></form>
+              <span className="prefs-badge"><Icon name="check" size={14} />{t.connected}</span>
+              <form action={disconnectWhatsApp}><button type="submit" className="linklike">{t.disconnect}</button></form>
             </div>
           ) : whatsapp && (
             <details className="prefs-app">
               <summary className="prefs-app__row">
                 <span className="prefs-app__icon prefs-app__icon--wa"><WhatsAppIcon /></span>
                 <span className="prefs-app__name">WhatsApp</span>
-                <span className="btn btn--whatsapp btn--sm">Connect</span>
+                <span className="btn btn--whatsapp btn--sm">{t.connect}</span>
               </summary>
               <ConnectWhatsApp number={whatsAppNumber()} refreshOnSend={refreshOnConnect && !telegramLink} />
             </details>
@@ -75,13 +75,13 @@ export function ChatConnection({ user, telegramLink, inbox, firstVisit, showGuid
             <div className="prefs-app prefs-app__row">
               <span className="prefs-app__icon"><TelegramIcon /></span>
               <span className="prefs-app__name">Telegram</span>
-              <span className="prefs-badge"><Icon name="check" size={14} />Connected</span>
+              <span className="prefs-badge"><Icon name="check" size={14} />{t.connected}</span>
             </div>
           ) : telegramLink && (
             <div className="prefs-app prefs-app__row">
               <span className="prefs-app__icon"><TelegramIcon /></span>
-              <span className="prefs-app__name">Telegram<small>Tap Start in Telegram to connect.</small></span>
-              <a className="btn btn--telegram btn--sm" href={telegramLink} target="_blank" rel="noopener noreferrer">Connect</a>
+              <span className="prefs-app__name">Telegram<small>{t.tgHint}</small></span>
+              <a className="btn btn--telegram btn--sm" href={telegramLink} target="_blank" rel="noopener noreferrer">{t.connect}</a>
             </div>
           )}
         </div>
@@ -92,10 +92,10 @@ export function ChatConnection({ user, telegramLink, inbox, firstVisit, showGuid
 
   const Heading = firstVisit ? 'h1' : 'h2';
   const both = Boolean(whatsapp && telegramLink);
-  let heading = 'Connect your chat to SiftLater';
-  if (linked) heading = 'Your chat apps';
-  else if (!whatsapp && !telegramLink) heading = 'Save your first link';
-  else if (!both) heading = whatsapp ? 'Connect WhatsApp to SiftLater' : 'Connect Telegram to SiftLater';
+  let heading = t.connectChat;
+  if (linked) heading = t.apps;
+  else if (!whatsapp && !telegramLink) heading = t.firstLink;
+  else if (!both) heading = t.connectApp(whatsapp ? 'WhatsApp' : 'Telegram');
   const sectionClass = firstVisit ? styles.welcome : 'panel panel--sm';
 
   return (
@@ -107,25 +107,25 @@ export function ChatConnection({ user, telegramLink, inbox, firstVisit, showGuid
         </div>
       ) : <Heading id="chat-heading">{heading}</Heading>}
       {!linked && !whatsapp && !telegramLink ? (
-        <a href="/settings#save">See how to save from your browser</a>
+        <a href="/settings#save">{t.browserLink}</a>
       ) : (
         <>
-          <p className={styles.intro}>{INTRO}</p>
+          <p className={styles.intro}>{t.intro}</p>
           {waLinked && (
             <form action={disconnectWhatsApp}>
-              <p><strong>WhatsApp</strong> · Connected <button type="submit" className="linklike">Disconnect</button></p>
+              <p><strong>WhatsApp</strong> · {t.connected} <button type="submit" className="linklike">{t.disconnect}</button></p>
             </form>
           )}
-          {tgLinked && <p><strong>Telegram</strong> · Connected</p>}
-          {linked && showGuideLink && <a href="/">See how to send your first link</a>}
+          {tgLinked && <p><strong>Telegram</strong> · {t.connected}</p>}
+          {linked && showGuideLink && <a href="/">{t.guideLink}</a>}
           <div className={`${styles.options} ${both ? styles.choices : ''}`}>
             {whatsapp && (
               <details className={styles.whatsapp}>
-                <summary className={`btn btn--whatsapp ${styles.button}`}><WhatsAppIcon />Connect WhatsApp</summary>
+                <summary className={`btn btn--whatsapp ${styles.button}`}><WhatsAppIcon />{t.connectWhatsApp}</summary>
                 <ConnectWhatsApp number={whatsAppNumber()} refreshOnSend={refreshOnConnect && !telegramLink} />
               </details>
             )}
-            {both && <span className={styles.or}>or</span>}
+            {both && <span className={styles.or}>{t.or}</span>}
             {telegramLink && <TelegramConnect href={telegramLink} />}
           </div>
           {telegramLink && refreshOnConnect && <AutoRefresh />}

@@ -3,14 +3,7 @@
 import { useActionState, useState } from 'react';
 import { AutoRefresh } from './AutoRefresh.tsx';
 import { connectWhatsApp } from '@/app/actions.ts';
-
-const feedback: Record<string, string> = {
-  invalid: 'Enter your own number with its country code, for example +1 415 555 0123.',
-  wait: 'Please wait a minute before sending another request.',
-  limit: 'You’ve reached today’s limit for connection requests. Try again tomorrow.',
-  unavailable: 'We couldn’t send a request to that number. Check the number and try again in a minute.',
-  failed: 'We couldn’t confirm the request was sent. Check WhatsApp, then try again in a minute if needed.',
-};
+import { useText } from './Lang.tsx';
 
 export function WhatsAppIcon() {
   return (
@@ -26,25 +19,27 @@ export function ConnectWhatsApp({ number, refreshOnSend = false }: { number: str
   const [result, submit, pending] = useActionState(connectWhatsApp, '');
   const [phone, setPhone] = useState('');
   const [edited, setEdited] = useState(false);
+  const text = useText();
+  const t = text.whatsapp;
   const status = edited || pending ? '' : result;
-  const from = number ? <> from <bdi dir="ltr">+{number}</bdi></> : null;
+  const from = number ? <>{t.from}<bdi dir="ltr">+{number}</bdi></> : null;
   return (
-    <form action={submit} className="connect-whatsapp" aria-label="Connect WhatsApp" onSubmit={() => setEdited(false)}>
-      <label htmlFor="whatsapp-phone">Your WhatsApp number</label>
-      <p id="whatsapp-phone-help">Include your country code. We’ll message you on WhatsApp{from}. Tap Connect in that message to finish.</p>
+    <form action={submit} className="connect-whatsapp" aria-label={text.chat.connectWhatsApp} onSubmit={() => setEdited(false)}>
+      <label htmlFor="whatsapp-phone">{t.label}</label>
+      <p id="whatsapp-phone-help">{t.help[0]}{from}{t.help[1]}</p>
       <input id="whatsapp-phone" name="phone" className="field" type="tel" autoComplete="tel" dir="ltr"
-        required readOnly={pending} maxLength={40} placeholder="+1 415 555 0123" value={phone}
+        required readOnly={pending} maxLength={40} placeholder={t.placeholder} value={phone}
         aria-describedby="whatsapp-phone-help whatsapp-request-status" aria-invalid={status === 'invalid' || undefined}
         onChange={(e) => { setPhone(e.target.value); setEdited(true); }} />
       <button type="submit" className="btn btn--whatsapp" disabled={pending}>
         <WhatsAppIcon />
-        {pending ? 'Sending…' : 'Send WhatsApp message'}
+        {pending ? t.sending : t.send}
       </button>
       {refreshOnSend && result === 'sent' && <AutoRefresh />}
       <span id="whatsapp-request-status" role="status">
         {status === 'sent'
-          ? <>Open WhatsApp and look for the message{from}. The sender shows as a number until you save it. Tap Connect in it within 10 minutes.</>
-          : feedback[status]}
+          ? <>{t.sent[0]}{from}{t.sent[1]}</>
+          : t.errors[status]}
       </span>
     </form>
   );

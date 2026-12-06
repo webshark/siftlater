@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { requireUser } from '@/lib/session.ts';
+import { requireUser, uiText } from '@/lib/session.ts';
 import { shelfItems, type Item } from '@/lib/items.ts';
 import { shelves } from '@/lib/shelves.ts';
 import { localDate, timeZone } from '@/lib/when.ts';
@@ -14,9 +14,7 @@ import { DateTile } from '@/app/_components/CatalogSection.tsx';
 import { ItemLink } from '@/app/_components/ItemLink.tsx';
 import { displayTitle } from '@/app/_components/format.ts';
 
-export const metadata = { title: 'Shelves · SiftLater' };
-
-const PAST = { Event: 'Happened', 'Deal ends': 'Expired', 'Apply by': 'Closed' } as const;
+export const generateMetadata = async () => ({ title: `${(await uiText()).shelves.title} · SiftLater` });
 
 /** One saved thing on a shelf: its picture (a cover, else the item's own tile), its name and a line about it. */
 function ShelfCard({ item, image, shape = 'poster', name, meta }: {
@@ -50,13 +48,16 @@ function Shelf({ id, icon, title, count, children }: { id: string; icon: IconNam
 
 export default async function ShelvesPage() {
   const user = await requireUser();
+  const ui = await uiText();
+  const t = ui.shelves;
+  const title = (item: Item) => displayTitle(item, ui);
   const s = shelves(await shelfItems(user.id), localDate(new Date(), timeZone(user.timezone)));
   const nav: [string, string, number][] = [
-    ['coming-up', 'Coming up', s.comingUp.length],
-    ['cookbook', 'Cookbook', s.cookbook.length],
-    ['reading', 'Reading list', s.reading.length],
-    ['watch', 'Watch and listen', s.media.length],
-    ['places', 'Places', s.places.reduce((n, a) => n + a.places.length, 0) + s.trips.length],
+    ['coming-up', t.comingUp, s.comingUp.length],
+    ['cookbook', t.cookbook, s.cookbook.length],
+    ['reading', t.reading, s.reading.length],
+    ['watch', t.watch, s.media.length],
+    ['places', t.places, s.places.reduce((n, a) => n + a.places.length, 0) + s.trips.length],
   ];
   const shown = nav.filter(([, , n]) => n > 0);
 
@@ -66,21 +67,21 @@ export default async function ShelvesPage() {
         <header className="bar bar--item">
           <a className="btn btn--soft back" href="/">
             <Icon name="back" size={18} />
-            <span className="back__text">Back</span>
+            <span className="back__text">{ui.common.back}</span>
           </a>
         </header>
         <section className="head">
-          <h1>Shelves</h1>
-          <p>Your saves, sorted by what they are.</p>
+          <h1>{t.title}</h1>
+          <p>{t.sub}</p>
         </section>
 
         {shown.length === 0 ? (
           <div className="empty">
-            <h2>Nothing on your shelves yet</h2>
-            <p>Recipes, books, films, places and dates from your saves gather here.</p>
+            <h2>{t.emptyTitle}</h2>
+            <p>{t.emptyText}</p>
           </div>
         ) : (
-          <nav className="topics" aria-label="Shelves">
+          <nav className="topics" aria-label={t.title}>
             {shown.map(([id, label, n]) => (
               <a key={id} className="chip" href={`#${id}`} style={{ '--tint': '#ECEAF5' } as React.CSSProperties}>
                 <span>{label}</span>
@@ -91,17 +92,17 @@ export default async function ShelvesPage() {
         )}
 
         {s.comingUp.length > 0 && (
-          <Shelf id="coming-up" icon="calendar" title="Coming up" count={s.comingUp.length}>
+          <Shelf id="coming-up" icon="calendar" title={t.comingUp} count={s.comingUp.length}>
             <ul className="shelf-dates">
               {s.comingUp.map((d, i) => (
                 <li key={i}>
                   <DateTile at={d.at} />
                   <ItemLink className="shelf-dates__text" href={`/item/${d.item.id}`}>
-                    <span className="eyebrow">{d.what}</span>
+                    <span className="eyebrow">{t.what[d.what] ?? d.what}</span>
                     <b dir="auto">{d.name}</b>
-                    <span className="muted" dir="auto">{displayTitle(d.item)}</span>
+                    <span className="muted" dir="auto">{title(d.item)}</span>
                   </ItemLink>
-                  <Countdown at={d.at} end={d.end} past={PAST[d.what]} />
+                  <Countdown at={d.at} end={d.end} past={t.past[d.what]} />
                 </li>
               ))}
             </ul>
@@ -109,18 +110,18 @@ export default async function ShelvesPage() {
         )}
 
         {s.cookbook.length > 0 && (
-          <Shelf id="cookbook" icon="utensils" title="Cookbook" count={s.cookbook.length}>
+          <Shelf id="cookbook" icon="utensils" title={t.cookbook} count={s.cookbook.length}>
             <div className="shelf-grid">
               {s.cookbook.map(({ item, recipe }, i) => (
-                <ShelfCard key={i} item={item} name={recipe.name ?? displayTitle(item)}
-                  meta={[recipe.time, recipe.servings && `Serves ${recipe.servings}`, `${recipe.ingredients.length} ingredients`].filter(Boolean).join(' · ')} />
+                <ShelfCard key={i} item={item} name={recipe.name ?? title(item)}
+                  meta={[recipe.time, recipe.servings && t.serves(recipe.servings), t.ingredients(recipe.ingredients.length)].filter(Boolean).join(' · ')} />
               ))}
             </div>
           </Shelf>
         )}
 
         {s.reading.length > 0 && (
-          <Shelf id="reading" icon="book" title="Reading list" count={s.reading.length}>
+          <Shelf id="reading" icon="book" title={t.reading} count={s.reading.length}>
             <div className="shelf-grid">
               {s.reading.map(({ item, book }, i) => (
                 <ShelfCard key={i} item={item} image={coverUrl(book)} name={book.name} meta={book.authors.join(', ')} />
@@ -130,7 +131,7 @@ export default async function ShelvesPage() {
         )}
 
         {s.media.length > 0 && (
-          <Shelf id="watch" icon="film" title="Watch and listen" count={s.media.length}>
+          <Shelf id="watch" icon="film" title={t.watch} count={s.media.length}>
             <div className="shelf-grid">
               {s.media.map(({ item, detail }, i) => (
                 <ShelfCard key={i} item={item} image={detail.image} shape={detail.type === 'movie' ? 'poster' : 'square'}
@@ -141,7 +142,7 @@ export default async function ShelvesPage() {
         )}
 
         {(s.places.length > 0 || s.trips.length > 0) && (
-          <Shelf id="places" icon="pin" title="Places" count={nav[4][2]}>
+          <Shelf id="places" icon="pin" title={t.places} count={nav[4][2]}>
             {s.places.map(({ area, places }) => (
               <div key={area} className="shelf-area">
                 <h3 dir="auto">{area}</h3>
@@ -152,7 +153,7 @@ export default async function ShelvesPage() {
                         <Icon name="pin" size={14} />{place.name}
                       </a>
                       <ItemLink className="shelf-places__from" href={`/item/${item.id}`}>
-                        {place.kind && <>{place.kind[0].toUpperCase() + place.kind.slice(1)} · </>}from {displayTitle(item)}
+                        {place.kind && ui.locale.startsWith('en') && <>{place.kind[0].toUpperCase() + place.kind.slice(1)} · </>}{t.from(title(item))}
                       </ItemLink>
                     </li>
                   ))}
@@ -161,11 +162,11 @@ export default async function ShelvesPage() {
             ))}
             {s.trips.length > 0 && (
               <div className="shelf-area">
-                <h3>Trips</h3>
+                <h3>{t.trips}</h3>
                 <div className="shelf-grid">
                   {s.trips.map(({ item, itinerary }, i) => (
-                    <ShelfCard key={i} item={item} name={displayTitle(item)}
-                      meta={`${itinerary.days.length} ${itinerary.days.length === 1 ? 'day' : 'days'}`} />
+                    <ShelfCard key={i} item={item} name={title(item)}
+                      meta={t.days(itinerary.days.length)} />
                   ))}
                 </div>
               </div>

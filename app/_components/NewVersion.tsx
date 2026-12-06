@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useText } from '@/app/_components/Lang.tsx';
 
 const EVERY = 60_000;
 
@@ -10,6 +11,7 @@ const EVERY = 60_000;
 // ponytail: polling. Not worth a push for something this rare.
 export function NewVersion({ version }: { version?: string }) {
   const [stale, setStale] = useState(false);
+  const t = useText().controls;
   useEffect(() => {
     if (!version || stale) return;
     let last = 0;
@@ -39,7 +41,7 @@ export function NewVersion({ version }: { version?: string }) {
   if (!stale) return null;
   return (
     <button type="button" className="new-version" onClick={() => location.reload()}>
-      New version · Refresh
+      {t.newVersion}
     </button>
   );
 }

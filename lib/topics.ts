@@ -1,4 +1,6 @@
 // Colors and labels shared by the site and the bot. A topic always gets the same color.
+import { en, type Strings } from './i18n/en.ts';
+
 export const PALETTE = [
   { tile: '#FF5C39', ink: '#14121F', tint: '#FFE4DD', dot: '#FF5C39' }, // coral
   { tile: '#5B3DF5', ink: '#FFFFFF', tint: '#EAE5FF', dot: '#5B3DF5' }, // violet
@@ -45,11 +47,11 @@ export const KIND_ICON: Record<string, string> = {
   image: 'M3 5h18v14H3z M3 16l5-5 4 4 3-3 6 6',
 };
 
-export function savedAgo(iso: string, now = Date.now()): string {
+export function savedAgo(iso: string, now = Date.now(), t: Strings = en): string {
   const days = Math.floor((now - new Date(iso).getTime()) / 86_400_000);
-  if (days <= 0) return 'Today';
-  if (days === 1) return 'Yesterday';
-  if (days < 7) return `${days} days ago`;
-  if (days < 14) return 'Last week';
-  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  if (days <= 0) return t.time.today;
+  if (days === 1) return t.time.yesterday;
+  if (days < 7) return t.time.daysAgo(days);
+  if (days < 14) return t.time.lastWeek;
+  return new Date(iso).toLocaleDateString(t.locale, { day: 'numeric', month: 'short', year: 'numeric' });
 }

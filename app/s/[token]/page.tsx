@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getShared } from '@/lib/items.ts';
-import { KIND_LABEL, topicColor } from '@/lib/topics.ts';
+import { topicColor } from '@/lib/topics.ts';
+import { uiLanguage } from '@/lib/session.ts';
+import { dirOf, strings } from '@/lib/i18n/index.ts';
 import { Icon } from '@/app/_components/Icon.tsx';
 import { Logo } from '@/app/_components/Logo.tsx';
 import { Thumb } from '@/app/_components/Thumb.tsx';
@@ -23,7 +25,7 @@ type Props = { params: Promise<{ token: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const item = await getShared((await params).token);
   if (!item) return { title: 'SiftLater' };
-  const title = item.title ?? 'Shared from SiftLater';
+  const title = item.title ?? strings(await uiLanguage()).share.shared;
   // Link previews in chat apps use these. Stored screenshots stay out of the preview.
   return {
     title,
@@ -36,9 +38,12 @@ export default async function SharedPage({ params }: Props) {
   const { token } = await params;
   const item = await getShared(token);
   if (!item) notFound();
+  // A visitor is not signed in: the words around the item are in this SiftLater's default language.
+  const uiLang = await uiLanguage();
+  const ui = strings(uiLang);
   const c = topicColor(item.topic, item.topic_color);
-  const kind = KIND_LABEL[item.kind] ?? item.kind;
-  const title = item.title ?? 'Untitled';
+  const kind = ui.kinds[item.kind] ?? item.kind;
+  const title = item.title ?? ui.common.untitled;
   const t = labels(item.lang);
   const recipe = recipeOf(item.extras);
   const places = placesOf(item.extras);
@@ -47,8 +52,8 @@ export default async function SharedPage({ params }: Props) {
   return (
     <div className="page">
       {/* The page follows the item's language: right to left for Hebrew, Arabic and the like. */}
-      <div className="wrap wrap--item" lang={item.lang ?? undefined} dir={isRtl(item.lang) ? 'rtl' : undefined}>
-        <header className="bar bar--item" dir="ltr">
+      <div className="wrap wrap--item" lang={item.lang ?? undefined} dir={item.lang ? (isRtl(item.lang) ? 'rtl' : 'ltr') : undefined}>
+        <header className="bar bar--item" lang={uiLang} dir={dirOf(uiLang)} data-ui>
           <div className="brand">
             <Logo />
             <span className="brand__name">Sift<span>Later</span></span>
@@ -56,7 +61,7 @@ export default async function SharedPage({ params }: Props) {
           {isHttp(item.url) && (
             <div className="bar__actions">
               <a className="btn btn--cta" href={item.url} target="_blank" rel="noopener noreferrer">
-                <span>Open original</span>
+                <span>{ui.common.open}{ui.common.openRest}</span>
                 <Icon name="external" />
               </a>
             </div>
@@ -120,7 +125,7 @@ export default async function SharedPage({ params }: Props) {
 
           {item.transcript && (
             <details className="more">
-              <summary>Show transcript</summary>
+              <summary>{ui.share.transcript}</summary>
               <div className="transcript" dir="auto" tabIndex={0}>{item.transcript}</div>
             </details>
           )}
@@ -136,8 +141,8 @@ export default async function SharedPage({ params }: Props) {
           )}
         </article>
 
-        <footer className="foot" dir="ltr">
-          <p className="muted">Summarized with <a href={SOURCE_URL} target="_blank" rel="noopener">SiftLater</a>.</p>
+        <footer className="foot" lang={uiLang} dir={dirOf(uiLang)} data-ui>
+          <p className="muted">{ui.share.summarized[0]}<a href={SOURCE_URL} target="_blank" rel="noopener">SiftLater</a>{ui.share.summarized[1]}</p>
           <Credit />
         </footer>
       </div>

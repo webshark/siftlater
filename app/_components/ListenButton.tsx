@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import { Icon } from '@/app/_components/Icon.tsx';
+import { useText } from '@/app/_components/Lang.tsx';
 
 // Reads the summary aloud with the phone's or computer's own voice: free, nothing is sent anywhere.
 // ponytail: voice quality depends on the device. The Telegram button uses a paid voice instead.
 export function ListenButton({ text, lang, className = 'btn btn--soft' }: { text: string; lang?: string | null; className?: string }) {
   const [speaking, setSpeaking] = useState(false);
+  const t = useText().controls;
   const [supported, setSupported] = useState(false);
   useEffect(() => {
     setSupported('speechSynthesis' in window);
@@ -32,7 +34,7 @@ export function ListenButton({ text, lang, className = 'btn btn--soft' }: { text
   return (
     <button type="button" className={className} onClick={toggle} aria-pressed={speaking}>
       <Icon name={speaking ? 'stop' : 'speaker'} />
-      <span>{speaking ? 'Stop' : 'Listen'}</span>
+      <span>{speaking ? t.stop : t.listen}</span>
     </button>
   );
 }

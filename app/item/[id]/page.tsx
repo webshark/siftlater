@@ -1,9 +1,10 @@
 import { Fragment, Suspense } from 'react';
 import { notFound } from 'next/navigation';
 import { archiveItem, changeTopic, markAsNew, remove, retry, saveNote, shareItem, snoozeItem } from '@/app/actions.ts';
-import { requireUser } from '@/lib/session.ts';
+import { requireUser, uiLanguage } from '@/lib/session.ts';
+import { dirOf, strings, type Strings } from '@/lib/i18n/index.ts';
 import { connects, itemPage, related, topics as getTopics, type Item } from '@/lib/items.ts';
-import { CATEGORIES, KIND_LABEL, savedAgo, topicColor } from '@/lib/topics.ts';
+import { CATEGORIES, savedAgo, topicColor } from '@/lib/topics.ts';
 import { Icon } from '@/app/_components/Icon.tsx';
 import { KeepButton } from '@/app/_components/KeepButton.tsx';
 import { ListenButton } from '@/app/_components/ListenButton.tsx';
@@ -33,6 +34,10 @@ export const maxDuration = 300;
 
 export default async function ItemPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireUser();
+  const uiLang = await uiLanguage();
+  const ui = strings(uiLang);
+  const ti = ui.item;
+  const ago = (iso: string) => savedAgo(iso, undefined, ui);
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) notFound();
   // The main part comes from the cache when it can (a new item is put there as soon as it is ready), so
@@ -49,8 +54,8 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   const transcript = page.content?.trim() ? page.content : null;
 
   const c = topicColor(item.topic, item.topic_color);
-  const title = displayTitle(item);
-  const kind = KIND_LABEL[item.kind] ?? item.kind;
+  const title = displayTitle(item, ui);
+  const kind = ui.kinds[item.kind] ?? item.kind;
   const pending = item.status === 'pending' && !item.stale;
   const failed = item.status === 'failed' || item.stale;
   const hasImage = item.has_image;
@@ -61,7 +66,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
   // Videos, posts and audio from sites with their own player can be played right here.
   const embed = item.status === 'ready' ? embedFor(item.url, new URL(siteUrl()).hostname) : null;
   const isVideo = item.kind === 'video' || item.kind === 'short' || embed?.shape === 'wide' || embed?.shape === 'tall';
-  const markAsNewLabel = isVideo ? 'Mark as unwatched' : 'Mark as unread';
+  const markAsNewLabel = isVideo ? ti.markUnwatched : ti.markUnread;
   const poster = (
     <Thumb item={item} contain={hasImage} working={pending} iconSize={40}>
       {item.source && <span className="pill pill--dark pill--tl pill--lg">{item.source}</span>}
@@ -86,12 +91,13 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
     <div className="page">
       {pending && <AutoRefresh busy />}
       {justViewed && <MarkViewed id={item.id} />}
-      {/* The page follows the item's language: right to left for Hebrew, Arabic and the like. */}
-      <div className="wrap wrap--item" lang={item.lang ?? undefined} dir={isRtl(item.lang) ? 'rtl' : undefined}>
-        <header className="bar bar--item" dir="ltr">
+      {/* The page follows the item's language: right to left for Hebrew, Arabic and the like, left to right for
+          the rest, whatever the interface's. The bar and the footer keep the interface's own direction. */}
+      <div className="wrap wrap--item" lang={item.lang ?? undefined} dir={item.lang ? (isRtl(item.lang) ? 'rtl' : 'ltr') : undefined}>
+        <header className="bar bar--item" lang={uiLang} dir={dirOf(uiLang)} data-ui>
           <BackLink className="btn btn--soft back">
             <Icon name="back" size={18} />
-            <span className="back__text">Back</span>
+            <span className="back__text">{ui.common.back}</span>
           </BackLink>
           <div className="bar__actions">
             <form action={markAsNew} className="hide-phone">
@@ -102,7 +108,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
               </button>
             </form>
             {item.summary && <span className="hide-phone"><ListenButton text={spoken} lang={item.lang} /></span>}
-            <KeepButton id={item.id} kept={item.kept} />
+            <KeepButton id={item.id} kept={item.kept} t={ui.controls} />
             {/* Icon only on phones, where the bar has no room for another word. */}
             <form action={archiveItem}>
               <input type="hidden" name="id" value={item.id} />
@@ -111,10 +117,10 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
                 type="submit"
                 className={`btn btn--soft icon-phone${item.archived_at ? ' btn--on' : ''}`}
                 aria-pressed={Boolean(item.archived_at)}
-                title={item.archived_at ? 'Archived. Tap to take it out of Archive' : 'Archive'}
+                title={item.archived_at ? ti.archivedTitle : ti.archive}
               >
                 <Icon name="archive" />
-                <span>{item.archived_at ? 'Archived' : 'Archive'}</span>
+                <span>{item.archived_at ? ui.common.archived : ti.archive}</span>
               </button>
             </form>
             {item.status === 'ready' && sharing() && (
@@ -123,7 +129,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
             {isHttp(item.url) && (
               <a className="btn btn--cta" href={item.url} target="_blank" rel="noopener noreferrer">
                 {/* On phones only "Open" is shown, so the bar stays on one line. */}
-                <span>Open<span className="narrow-hide"> original</span></span>
+                <span>{ui.common.open}<span className="narrow-hide">{ui.common.openRest}</span></span>
                 <Icon name="external" />
               </a>
             )}
@@ -149,12 +155,12 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
                 </span>
               )}
               <span className="hero__kind">{kind}</span>
-              <span>Saved {lower(savedAgo(item.created_at))}</span>
+              <span>{ui.time.saved(ago(item.created_at))}</span>
             </div>
             <h1 dir="auto">{title}</h1>
             {item.note && (
               <p className="note note--lg" dir="auto">
-                <span className="note__label">Your note: </span>
+                <span className="note__label">{ui.common.yourNote}</span>
                 {item.note}
               </p>
             )}
@@ -170,18 +176,18 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
               ) : pending ? (
                 <p className="status status--lg" role="status">
                   <span className="status__dot" aria-hidden="true" />
-                  Still reading this. Check back in a minute.
+                  {ti.stillReading}
                 </p>
               ) : failed ? (
                 <div className="fail fail--lg">
-                  <p dir="auto">{item.stale ? 'This has been working for a while and was probably interrupted.' : item.error || 'SiftLater could not read this one.'}</p>
+                  <p dir="auto">{item.stale ? ui.common.interrupted : item.error || ui.common.couldNotRead}</p>
                   <form action={retry}>
                     <input type="hidden" name="id" value={item.id} />
-                    <button type="submit" className="btn btn--white">{item.error?.includes('no subtitles') ? 'Watch the video' : 'Retry'}</button>
+                    <button type="submit" className="btn btn--white">{item.error?.includes('no subtitles') ? ui.common.watchVideo : ui.common.retry}</button>
                   </form>
                 </div>
               ) : (
-                <p className="muted">No summary yet.</p>
+                <p className="muted">{ti.noSummary}</p>
               )}
             </section>
 
@@ -207,8 +213,8 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
             <CatalogSection extras={item.extras} scope={'item-' + item.id} />
             {recipient && (
               <section className="panel">
-                <h2 className="eyebrow">Gift idea</h2>
-                <p dir="auto">For {recipient}</p>
+                <h2 className="eyebrow">{ti.giftIdea}</h2>
+                <p dir="auto">{ti.giftFor(recipient)}</p>
               </section>
             )}
 
@@ -221,7 +227,7 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
                 <p className="connects__body" dir="auto">{relevance}</p>
                 {item.related_notes.length > 0 && (
                   <div className="connects__notes">
-                    <span>From your notes:</span>
+                    <span>{ti.fromNotes}</span>
                     {item.related_notes.map((n, i) => (
                       <span key={i} className="chip-white" dir="auto">{n}</span>
                     ))}
@@ -236,18 +242,18 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
 
             {transcript && (
               <details className="more">
-                <summary>Show full transcript / text</summary>
+                <summary>{ti.transcript}</summary>
                 <div className="transcript" dir="auto" tabIndex={0}>{transcript}</div>
               </details>
             )}
 
-            <section className="panel">
+            <section className="panel" lang={uiLang} dir={dirOf(uiLang)} data-ui>
               <form action={saveNote} className="notes">
-                <label className="eyebrow" htmlFor="note">Your note</label>
-                <textarea id="note" name="note" className="field" rows={3} maxLength={2000} dir="auto" defaultValue={item.note ?? ''} placeholder="Why did you save this?" />
+                <label className="eyebrow" htmlFor="note">{ti.note}</label>
+                <textarea id="note" name="note" className="field" rows={3} maxLength={2000} dir="auto" defaultValue={item.note ?? ''} placeholder={ti.notePlaceholder} />
                 <div>
                   <input type="hidden" name="id" value={item.id} />
-                  <button type="submit" className="btn btn--dark">Save note</button>
+                  <button type="submit" className="btn btn--dark">{ti.saveNote}</button>
                 </div>
               </form>
             </section>
@@ -266,23 +272,24 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
               </button>
             </form>
 
-            <details className="danger">
-              <summary>Delete this item</summary>
+            <details className="danger" lang={uiLang} dir={dirOf(uiLang)} data-ui>
+              <summary>{ti.deleteTitle}</summary>
               <form action={remove}>
-                <p>This removes it from SiftLater for good.</p>
+                <p>{ti.deleteText}</p>
                 <input type="hidden" name="id" value={item.id} />
-                <button type="submit" className="btn btn--danger">Delete permanently</button>
+                <button type="submit" className="btn btn--danger">{ti.deleteButton}</button>
               </form>
             </details>
           </article>
 
-          <aside className="side">
+          {/* The side panels are the interface's own controls, in its language and direction. */}
+          <aside className="side" lang={uiLang} dir={dirOf(uiLang)} data-ui>
             <section className="panel panel--sm">
-              <h2 className="eyebrow">Details</h2>
+              <h2 className="eyebrow">{ti.details}</h2>
               <dl className="facts">
-                {item.source && (<><dt>Source</dt><dd>{item.source}</dd></>)}
-                {item.author && (<><dt>Author</dt><dd>{item.author}</dd></>)}
-                {item.length && (<><dt>{item.kind === 'repo' ? 'Repo' : 'Length'}</dt><dd>{item.length}</dd></>)}
+                {item.source && (<><dt>{ti.source}</dt><dd dir="auto">{item.source}</dd></>)}
+                {item.author && (<><dt>{ti.author}</dt><dd dir="auto">{item.author}</dd></>)}
+                {item.length && (<><dt>{item.kind === 'repo' ? ti.repo : ti.length}</dt><dd dir="auto">{item.length}</dd></>)}
                 {/* Facts from enrichments (lib/extras.ts), such as a repository's stars. */}
                 {(item.extras ?? []).filter(e => e.type === 'repo').flatMap(factRows).map((r, i) => (
                   <Fragment key={i}>
@@ -290,11 +297,11 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
                     <dd>{isHttp(r.href ?? null) ? <a href={r.href} target="_blank" rel="noopener noreferrer">{r.value}</a> : r.value}</dd>
                   </Fragment>
                 ))}
-                <dt>Saved</dt>
-                <dd>{savedAgo(item.created_at)}</dd>
-                <dt>Status</dt>
+                <dt>{ti.saved}</dt>
+                <dd>{ago(item.created_at)}</dd>
+                <dt>{ti.status}</dt>
                 <dd>
-                  {pending ? 'Being read' : failed ? 'Could not be read' : justViewed ? 'Viewed just now' : `Viewed ${lower(savedAgo(item.viewed_at!))}`}
+                  {pending ? ti.beingRead : failed ? ti.notRead : justViewed ? ti.viewedNow : ui.time.viewed(ago(item.viewed_at!))}
                 </dd>
               </dl>
               {item.tags.length > 0 && (
@@ -307,43 +314,43 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
               {item.status === 'ready' && (
                 <form action={changeTopic} className="later">
                   <input type="hidden" name="id" value={item.id} />
-                  <label className="eyebrow" htmlFor="topic">Category</label>
+                  <label className="eyebrow" htmlFor="topic">{ti.category}</label>
                   {/* A plain field with suggestions: pick one in use or type a new one. */}
                   <input id="topic" className="field" name="topic" list="topics" required maxLength={40} defaultValue={item.topic ?? ''} autoComplete="off" dir="auto" />
                   {/* The suggestions arrive a moment after the page; the field works without them. */}
                   <Suspense fallback={<datalist id="topics">{CATEGORIES.map((t) => <option key={t} value={t} />)}</datalist>}>
                     <TopicSuggestions uid={user.id} />
                   </Suspense>
-                  <button type="submit" className="btn btn--soft">Change category</button>
+                  <button type="submit" className="btn btn--soft">{ti.changeCategory}</button>
                 </form>
               )}
             </section>
 
             {item.status === 'ready' && sharing() && (
               <section className="panel panel--sm" id="share">
-                <h2 className="eyebrow">Share</h2>
+                <h2 className="eyebrow">{ti.share}</h2>
                 {item.share_token ? (
                   <>
-                    <p className="muted">Anyone with this link can see the title, summary and takeaways{transcript && ['video', 'short', 'post'].includes(item.kind) ? ', and the transcript' : ''}. Your note and work notes stay private.{hasImage && (item.share_include_screenshot ? ' The screenshot is included.' : ' The screenshot stays private.')}</p>
+                    <p className="muted">{ti.shareOn(Boolean(transcript && ['video', 'short', 'post'].includes(item.kind)))}{hasImage && (item.share_include_screenshot ? ti.screenshotIn : ti.screenshotOut)}</p>
                     <ShareLink url={`${siteUrl()}/s/${item.share_token}`} title={title} />
                   </>
                 ) : (
-                  <p className="muted">Make a public link to the summary. Your note and your work notes stay private.</p>
+                  <p className="muted">{ti.shareOff}</p>
                 )}
                 <form action={shareItem}>
                   <input type="hidden" name="id" value={item.id} />
                   <input type="hidden" name="shared" value={String(!item.share_token)} />
                   {item.share_token ? (
-                    <button type="submit" className="linklike">Stop sharing (the link stops working)</button>
+                    <button type="submit" className="linklike">{ti.stopSharing}</button>
                   ) : (
                     <>
                       {hasImage && (
                         <label className="share-screenshot">
                           <input type="checkbox" name="includeScreenshot" value="true" />
-                          Include screenshot
+                          {ti.includeScreenshot}
                         </label>
                       )}
-                      <button type="submit" className="btn btn--dark">Create public link</button>
+                      <button type="submit" className="btn btn--dark">{ti.createLink}</button>
                     </>
                   )}
                 </form>
@@ -351,46 +358,46 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
             )}
 
             <section className="panel panel--sm">
-              <h2 className="eyebrow">Later</h2>
+              <h2 className="eyebrow">{ti.later}</h2>
               {item.archived_at ? (
-                <p className="muted">Archived {lower(savedAgo(item.archived_at))}. It stays here and in search.</p>
+                <p className="muted">{ui.time.archived(ago(item.archived_at))}</p>
               ) : snoozed ? (
-                <p className="muted">Back in New on {shortDate(snoozed, tz)}.</p>
+                <p className="muted">{ti.backOn(shortDate(snoozed, tz, ui.locale))}</p>
               ) : null}
               {reminder && reminder >= day(1) && reminder <= day(365) && (
                 <form action={snoozeItem}>
                   <input type="hidden" name="id" value={item.id} />
                   <input type="hidden" name="until" value={reminder} />
-                  <button type="submit" className="btn btn--soft">Remind me a week before the event</button>
+                  <button type="submit" className="btn btn--soft">{ti.remindEvent}</button>
                 </form>
               )}
               {discountReminder && discountReminder >= day(1) && discountReminder <= day(365) && (
                 <form action={snoozeItem}>
                   <input type="hidden" name="id" value={item.id} />
                   <input type="hidden" name="until" value={discountReminder} />
-                  <button type="submit" className="btn btn--soft">Remind me the day before the deal expires</button>
+                  <button type="submit" className="btn btn--soft">{ti.remindDeal}</button>
                 </form>
               )}
               <form action={snoozeItem} className="later">
                 <input type="hidden" name="id" value={item.id} />
-                <label className="sr-only" htmlFor="until">Bring it back on</label>
+                <label className="sr-only" htmlFor="until">{ti.bringBack}</label>
                 <input id="until" className="field" type="date" name="until" required min={day(1)} max={day(365)} defaultValue={day(7)} />
-                <button type="submit" className="btn btn--dark">Remind me</button>
+                <button type="submit" className="btn btn--dark">{ti.remindMe}</button>
               </form>
               <form action={archiveItem}>
                 <input type="hidden" name="id" value={item.id} />
                 <input type="hidden" name="archived" value={String(!item.archived_at)} />
-                <button type="submit" className="linklike">{item.archived_at ? 'Take out of Archive' : 'Archive it'}</button>
+                <button type="submit" className="linklike">{item.archived_at ? ti.unarchive : ti.archiveIt}</button>
               </form>
             </section>
 
             {/* Loaded after the main part, so a slow lookup here never holds up the page. */}
             <Suspense fallback={null}>
-              <RelatedPanel uid={user.id} item={item} />
+              <RelatedPanel uid={user.id} item={item} t={ui} />
             </Suspense>
           </aside>
         </div>
-        <footer className="foot" dir="ltr">
+        <footer className="foot" dir={dirOf(uiLang)} data-ui>
           <Credit />
         </footer>
       </div>
@@ -399,20 +406,20 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
 }
 
 /** Other saved things in the same category. Its own lookup, streamed in after the page. */
-async function RelatedPanel({ uid, item }: { uid: number; item: Item }) {
+async function RelatedPanel({ uid, item, t }: { uid: number; item: Item; t: Strings }) {
   const more = await related(uid, item);
   if (!more.length) return null;
   return (
     <section className="panel panel--sm">
-      <h2 className="eyebrow">Related things you saved</h2>
+      <h2 className="eyebrow">{t.item.related}</h2>
       <ul className="rels">
         {more.map((r) => (
           <li key={r.id}>
             <ItemLink className="rel" href={`/item/${r.id}`}>
               <span className="rel__thumb"><Thumb item={r} iconSize={28} /></span>
               <span className="rel__text">
-                <span className="rel__meta">{KIND_LABEL[r.kind] ?? r.kind}, {lower(savedAgo(r.created_at))}</span>
-                <span className="rel__title" dir="auto">{displayTitle(r)}</span>
+                <span className="rel__meta">{t.kinds[r.kind] ?? r.kind}, {lower(savedAgo(r.created_at, undefined, t))}</span>
+                <span className="rel__title" dir="auto">{displayTitle(r, t)}</span>
               </span>
             </ItemLink>
           </li>

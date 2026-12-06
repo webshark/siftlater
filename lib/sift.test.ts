@@ -10,6 +10,7 @@ import { buildDigest, linkOf } from './bot.ts';
 import { linkTap, noLinks } from './telegram.ts';
 import { parsePrefs } from './users.ts';
 import { DAYS } from './config.ts';
+import { strings } from './i18n/index.ts';
 
 test('finds a typed link, including brackets that belong to it', () => {
   assert.equal(firstUrl('look https://example.com/a?b=1). nice'), 'https://example.com/a?b=1');
@@ -146,6 +147,11 @@ test('formats lengths and dates', () => {
   assert.equal(savedAgo('2026-11-28T08:00:00Z', now), 'Yesterday');
   assert.equal(savedAgo('2026-11-26T08:00:00Z', now), '3 days ago');
   assert.equal(savedAgo('2026-11-20T08:00:00Z', now), 'Last week');
+  // In another language, with its own words and date format.
+  const he = strings('he');
+  assert.equal(savedAgo('2026-11-26T08:00:00Z', now, he), 'לפני 3 ימים');
+  assert.match(savedAgo('2026-01-02T08:00:00Z', now, he), /בינו/);
+  assert.equal(strings('xx'), strings('en'), 'an unknown language is English');
 });
 
 test('clips long text but keeps the start and the end', () => {
@@ -350,7 +356,7 @@ test('links are neutralized in every form Telegram would turn into one', async (
 
 test('settings: defaults match the original setup, and each feature can be turned off', async () => {
   const c = await import('./config.ts');
-  const keys = ['SIFT_SEARCH_CUTOFF', 'SIFT_AI', 'SIFT_MODEL', 'SIFT_EMBED_AI', 'SIFT_EMBED_MODEL', 'SIFT_SPEECH_AI', 'SIFT_SEARCH_MEANING', 'SIFT_LISTEN', 'SIFT_TRANSCRIBE', 'SIFT_TRANSCRIPT_PROVIDER', 'TREG_TOKEN', 'SCRAPECREATORS_API_KEY', 'SIFT_EXPIRE_DAYS', 'SIFT_DIGEST_DAY', 'SIFT_SHARING', 'SIFT_DAILY_PICK'];
+  const keys = ['SIFT_SEARCH_CUTOFF', 'SIFT_AI', 'SIFT_MODEL', 'SIFT_EMBED_AI', 'SIFT_EMBED_MODEL', 'SIFT_SPEECH_AI', 'SIFT_SEARCH_MEANING', 'SIFT_LISTEN', 'SIFT_TRANSCRIBE', 'SIFT_TRANSCRIPT_PROVIDER', 'TREG_TOKEN', 'SCRAPECREATORS_API_KEY', 'SIFT_EXPIRE_DAYS', 'SIFT_DIGEST_DAY', 'SIFT_SHARING', 'SIFT_DAILY_PICK', 'SIFT_LANGUAGE'];
   const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
   const set = (vars: Record<string, string>) => { for (const k of keys) delete process.env[k]; Object.assign(process.env, vars); };
   try {
@@ -393,6 +399,14 @@ test('settings: defaults match the original setup, and each feature can be turne
     assert.equal(c.transcribeMode({ transcribe: null }), 'auto');
     set({ TREG_TOKEN: 't', SIFT_TRANSCRIBE: 'off' });
     assert.equal(c.transcribeMode({ transcribe: 'auto' }), 'off');
+
+    // The site's language: the user's choice, else SIFT_LANGUAGE, else English; an unknown code is English.
+    set({});
+    assert.equal(c.language(), 'en');
+    set({ SIFT_LANGUAGE: 'HE' });
+    assert.deepEqual([c.language(), c.language({ language: 'en' }), c.language({ language: null })], ['he', 'en', 'he']);
+    set({ SIFT_LANGUAGE: 'xx' });
+    assert.equal(c.language(), 'en');
 
     set({ SIFT_SEARCH_MEANING: 'off', SIFT_LISTEN: 'false', SIFT_SHARING: '0', SIFT_DAILY_PICK: 'no', SIFT_EXPIRE_DAYS: '0', SIFT_DIGEST_DAY: 'off' });
     assert.deepEqual([c.embedSetup(), c.speechSetup(), c.sharing(), c.dailyPick(), c.expireDays(), c.digestDay()], [null, null, false, false, 0, null]);
@@ -827,12 +841,12 @@ test('the schedule form takes only real zones, days and numbers; empty means the
     for (const [k, v] of Object.entries(o)) f.set(k, v);
     return f;
   };
-  assert.deepEqual(parsePrefs(form({}), DAYS), { timezone: null, digest_day: null, daily_pick: null, expire_days: null, transcribe: null });
-  assert.deepEqual(parsePrefs(form({ timezone: 'UTC', digest_day: 'Friday', daily_pick: 'on', expire_days: '900', transcribe: 'ask' }), DAYS), {
-    timezone: 'UTC', digest_day: 'friday', daily_pick: true, expire_days: 365, transcribe: 'ask',
+  assert.deepEqual(parsePrefs(form({}), DAYS), { timezone: null, digest_day: null, daily_pick: null, expire_days: null, transcribe: null, language: null });
+  assert.deepEqual(parsePrefs(form({ timezone: 'UTC', digest_day: 'Friday', daily_pick: 'on', expire_days: '900', transcribe: 'ask', language: 'he' }), DAYS), {
+    timezone: 'UTC', digest_day: 'friday', daily_pick: true, expire_days: 365, transcribe: 'ask', language: 'he',
   });
   assert.equal(parsePrefs(form({ digest_day: 'off' }), DAYS).digest_day, 'off');
-  const bad: Record<string, string>[] = [{ timezone: 'Mars/Base' }, { digest_day: 'someday' }, { daily_pick: 'maybe' }, { expire_days: '-1' }, { expire_days: '1e3' }, { transcribe: 'off' }];
+  const bad: Record<string, string>[] = [{ timezone: 'Mars/Base' }, { digest_day: 'someday' }, { daily_pick: 'maybe' }, { expire_days: '-1' }, { expire_days: '1e3' }, { transcribe: 'off' }, { language: 'xx' }];
   for (const b of bad)
     assert.throws(() => parsePrefs(form(b), DAYS));
 });
@@ -1343,6 +1357,7 @@ test('dates read as written and countdowns count calendar days', async () => {
   assert.equal(at('2029-12-05'), 'In 3 years');
   assert.equal(countdown('2026-12-01', '2026-12-05', 'Happened', '2026-12-08').text, 'On now');
   assert.equal(countdown('2026-12-01', '2026-12-05', 'Happened', '2026-12-04').text, 'Happened');
+  assert.equal(countdown('2026-12-08', '2026-12-05', 'Closed', null, strings('he').time).text, 'בעוד 3 ימים');
 });
 
 test('shelves gather Enrichments across items and leave past dates off Coming up', async () => {

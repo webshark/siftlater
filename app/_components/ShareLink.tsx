@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Icon } from '@/app/_components/Icon.tsx';
+import { useText } from '@/app/_components/Lang.tsx';
 
 // The phone's share sheet where there is one, copy otherwise. `copied` says "Copied" for two seconds.
 function useShare(url: string, title: string) {
@@ -18,11 +19,12 @@ function useShare(url: string, title: string) {
 // The public link with one button.
 export function ShareLink({ url, title }: { url: string; title: string }) {
   const { copied, share } = useShare(url, title);
+  const t = useText().controls;
   return (
     <div className="later">
-      <label className="sr-only" htmlFor="share-url">Public link</label>
+      <label className="sr-only" htmlFor="share-url">{t.publicLink}</label>
       <input id="share-url" className="field" readOnly value={url} dir="ltr" onFocus={(e) => e.currentTarget.select()} />
-      <button type="button" className="btn btn--dark" onClick={share}>{copied ? 'Copied' : 'Share link'}</button>
+      <button type="button" className="btn btn--dark" onClick={share}>{copied ? t.copied : t.shareLink}</button>
     </div>
   );
 }
@@ -30,10 +32,11 @@ export function ShareLink({ url, title }: { url: string; title: string }) {
 /** The item bar's Share button (an icon on phones). Without a public link yet, it goes to the Share panel. */
 export function ShareButton({ url, title }: { url: string | null; title: string }) {
   const { copied, share } = useShare(url ?? '', title);
-  const label = <><Icon name="share" /><span>{copied ? 'Copied' : 'Share'}</span></>;
+  const t = useText().controls;
+  const label = <><Icon name="share" /><span>{copied ? t.copied : t.share}</span></>;
   return url ? (
-    <button type="button" className="btn btn--soft icon-phone" title="Share the public link" onClick={share}>{label}</button>
+    <button type="button" className="btn btn--soft icon-phone" title={t.shareTitle} onClick={share}>{label}</button>
   ) : (
-    <a className="btn btn--soft icon-phone" href="#share" title="Make a public link">{label}</a>
+    <a className="btn btn--soft icon-phone" href="#share" title={t.makeLink}>{label}</a>
   );
 }

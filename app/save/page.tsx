@@ -1,8 +1,8 @@
-import { requireUser } from '@/lib/session.ts';
+import { requireUser, uiText } from '@/lib/session.ts';
 import { sharedLinks } from '@/lib/bot.ts';
 import { saveLinks } from '@/app/actions.ts';
 
-export const metadata = { title: 'Save · SiftLater' };
+export const generateMetadata = async () => ({ title: `${(await uiText()).save.title} · SiftLater` });
 // The Save button's action reads the links after answering (processItem), within this function's time.
 export const maxDuration = 300;
 
@@ -16,14 +16,15 @@ const one = (p: Params, k: string) => (typeof p[k] === 'string' ? p[k] : '');
 export default async function SavePage({ searchParams }: { searchParams: Promise<Params> }) {
   await requireUser();
   const p = await searchParams;
+  const t = (await uiText()).save;
 
   if (p.saved !== undefined) {
     const n = Number(one(p, 'saved')) || 0;
     return (
       <main className="nf">
-        <h1>{n ? 'Saved' : 'Nothing new'}</h1>
-        <p>{n ? `${n === 1 ? 'It' : 'They'} will be on your list in a moment. You can close this tab.` : 'That was already on your list, or it is not a link SiftLater can open.'}</p>
-        <a className="btn btn--dark" href="/">Open your list</a>
+        <h1>{n ? t.saved : t.nothingNew}</h1>
+        <p>{n ? t.savedText(n) : t.nothingNewText}</p>
+        <a className="btn btn--dark" href="/">{t.openList}</a>
       </main>
     );
   }
@@ -33,21 +34,21 @@ export default async function SavePage({ searchParams }: { searchParams: Promise
   if (!urls.length)
     return (
       <main className="nf">
-        <h1>No link</h1>
-        <p>There was no web link in what was shared.</p>
-        <a className="btn btn--dark" href="/">Open your list</a>
+        <h1>{t.noLink}</h1>
+        <p>{t.noLinkText}</p>
+        <a className="btn btn--dark" href="/">{t.openList}</a>
       </main>
     );
 
   return (
     <main className="nf">
-      <h1>Save {urls.length === 1 ? 'this' : `these ${urls.length}`}?</h1>
-      <ul className="save-links">
+      <h1>{t.ask(urls.length)}</h1>
+      <ul className="save-links" dir="ltr">
         {urls.map((u) => <li key={u}>{u}</li>)}
       </ul>
       <form action={saveLinks}>
         {urls.map((u) => <input key={u} type="hidden" name="url" value={u} />)}
-        <button type="submit" className="btn btn--dark" autoFocus>Save to SiftLater</button>
+        <button type="submit" className="btn btn--dark" autoFocus>{t.button}</button>
       </form>
     </main>
   );

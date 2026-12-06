@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useText } from '@/app/_components/Lang.tsx';
 
 // ponytail: ticks are kept in this browser only (localStorage), so a list resumes on reload but not on another
 // device. Store them with the item if readers want them everywhere.
@@ -23,6 +24,7 @@ function load(key: string): string[] {
  */
 export function TickList({ items, storageKey }: { items: string[]; storageKey: string }) {
   const [ticked, setTicked] = useState<string[]>([]);
+  const t = useText().controls;
   useEffect(() => setTicked(load(storageKey)), [storageKey]);
 
   function save(next: string[]) {
@@ -47,8 +49,8 @@ export function TickList({ items, storageKey }: { items: string[]; storageKey: s
             <circle cx="18" cy="18" r="15" fill="none" strokeWidth="4" className="ring__done"
               strokeDasharray={`${(share * 94.2).toFixed(1)} 94.2`} transform="rotate(-90 18 18)" strokeLinecap="round" />
           </svg>
-          <span role="status">{done === items.length ? 'All done' : `${done} of ${items.length}`}</span>
-          {done > 0 && <button type="button" className="linklike" onClick={() => save([])}>Clear</button>}
+          <span role="status">{done === items.length ? t.allDone : t.ticked(done, items.length)}</span>
+          {done > 0 && <button type="button" className="linklike" onClick={() => save([])}>{t.clear}</button>}
         </div>
       )}
       <ul className="ticks">

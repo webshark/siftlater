@@ -66,6 +66,7 @@ anything that costs money. It runs on Vercel's free plan. To do it by hand, see
 - **Play it here:** videos, posts and audio from YouTube, TikTok, Instagram, X, Vimeo, Spotify and a few more play on the item page after one tap.
 - **Shelves:** one page that gathers what your items hold: Coming up (events, deals ending, application deadlines), Cookbook, Reading list, Watch and listen, and Places by area.
 - **Site:** New, Viewed, Favorites, Archive and Everything tabs; search by words and by meaning; public share links per item (the Shared chip lists them); add it to your phone's home screen to open it like an app.
+- **Languages:** the site comes in English (the default) and Hebrew, which reads right to left. Each person picks theirs on the Settings page. A saved item keeps its own language and direction, so an English article stays left to right on a Hebrew page and the other way round. See [Languages](#languages).
 - **Export:** Settings has two downloads of everything you saved: a JSON file with all the text (summaries, notes, full text) and a CSV for a spreadsheet. Pictures are not included.
 
 ### Enrichments
@@ -101,6 +102,25 @@ Plus `SIFT_PASSWORD` (12+ random characters) and `SESSION_SECRET` (32+). `.env.e
 [Configuration](docs/configuration.md) has the rest: what each AI provider can do, switching providers, the
 optional features (transcripts, search, Listen, sharing, expiry, the morning pick, the digest, the time zone) and
 loading your notes.
+
+## Languages
+
+The site's own words (buttons, headings, Settings) come in English and Hebrew. English is the default.
+
+- **Choose yours:** Settings, then **Language**. Hebrew turns the whole site right to left.
+- **Choose the default** for everyone who has not picked one, and for the sign-in and share pages: `SIFT_LANGUAGE=en` or `he`.
+- **What it does not change:** summaries and takeaways keep the language of what you saved, and the bot's messages are still in English.
+
+Your choice is stored with your account, so run `npm run db:migrate` once after updating to this version.
+
+### Adding a language
+
+1. Copy `lib/i18n/en.ts` to `lib/i18n/<code>.ts`, using the language's two-letter code (`es`, `ar`, `fr`). Rename the export, type it as `Strings` (see `he.ts`), and translate every string. Some entries are small functions, for counts and plurals: keep their arguments and return the sentence your language needs.
+2. Set `locale` in it to the language's date format, such as `es-ES`.
+3. Add one line to `LANGUAGES` in `lib/i18n/index.ts`: the code, the language's name in itself, and `dir: 'rtl'` for a right-to-left language (else `'ltr'`).
+4. Run `npm run typecheck`. It fails on any string you missed.
+
+The new language then appears in the Settings menu, and `SIFT_LANGUAGE` accepts its code.
 
 ## Commands
 

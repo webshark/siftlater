@@ -1,18 +1,20 @@
 'use client';
 
 import { Sieve } from './_components/Sieve.tsx';
+import { useText } from './_components/Lang.tsx';
 
 // Shown when a page throws. The details stay in the server log (the browser gets only a digest).
 export default function ErrorPage({ retry }: { error: unknown; retry: () => void }) {
+  const t = useText().error;
   return (
     <main className="nf">
       <Sieve broke />
       <h1>
-        Something <span>broke.</span>
+        {t.title[0]}<span>{t.title[1]}</span>
       </h1>
-      <p>That's on us. Your saved items are safe.</p>
+      <p>{t.text}</p>
       <button className="btn btn--dark" type="button" onClick={() => retry()}>
-        Try again
+        {t.retry}
       </button>
     </main>
   );

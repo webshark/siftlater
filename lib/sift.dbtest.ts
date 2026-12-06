@@ -484,12 +484,12 @@ test('a schedule saved in Settings is that user\'s alone', async () => {
   const { DAYS } = await import('./config.ts');
   const B = Number((await sql`insert into users (email) values ('b@t.invalid') returning id`)[0].id);
   const form = new FormData();
-  for (const [k, v] of Object.entries({ timezone: 'Asia/Tokyo', digest_day: 'monday', daily_pick: 'off', expire_days: '0', transcribe: 'ask' })) form.set(k, v);
+  for (const [k, v] of Object.entries({ timezone: 'Asia/Tokyo', digest_day: 'monday', daily_pick: 'off', expire_days: '0', transcribe: 'ask', language: 'he' })) form.set(k, v);
   await setPrefs(B, parsePrefs(form, DAYS));
   const b = (await getUser(B))!;
-  assert.deepEqual([b.timezone, b.digest_day, b.daily_pick, b.expire_days, b.transcribe], ['Asia/Tokyo', 'monday', false, 0, 'ask']);
+  assert.deepEqual([b.timezone, b.digest_day, b.daily_pick, b.expire_days, b.transcribe, b.language], ['Asia/Tokyo', 'monday', false, 0, 'ask', 'he']);
   const u = (await getUser(U))!;
-  assert.deepEqual([u.timezone, u.digest_day, u.daily_pick, u.expire_days, u.transcribe], [null, null, null, null, null]);
+  assert.deepEqual([u.timezone, u.digest_day, u.daily_pick, u.expire_days, u.transcribe, u.language], [null, null, null, null, null, null]);
   await setPrefs(B, parsePrefs(new FormData(), DAYS));
   assert.equal((await getUser(B))!.timezone, null, 'empty goes back to the default');
 });

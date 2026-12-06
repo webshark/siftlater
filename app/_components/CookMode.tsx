@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useId, useRef, useState } from 'react';
+import { useText } from '@/app/_components/Lang.tsx';
 
 /** Keeps the screen on while cooking. Shown only where the browser can do it. */
 export function CookMode() {
@@ -7,6 +8,7 @@ export function CookMode() {
   const [on, setOn] = useState(false);
   const [tooltipDismissed, setTooltipDismissed] = useState(false);
   const tooltipId = useId();
+  const t = useText().controls;
   const lock = useRef<WakeLockSentinel | null>(null);
 
   useEffect(() => {
@@ -56,10 +58,10 @@ export function CookMode() {
         onFocus={() => setTooltipDismissed(false)}
         onClick={toggle}
       >
-        {on ? 'Screen stays on' : 'Keep screen on'}
+        {on ? t.keptOn : t.keepOn}
       </button>
-      <span id={tooltipId} className="cook-mode__tooltip" role="tooltip" lang="en" dir="ltr">
-        Keeps your screen awake while this recipe is visible.
+      <span id={tooltipId} className="cook-mode__tooltip" role="tooltip">
+        {t.keepOnTip}
       </span>
     </span>
   );
