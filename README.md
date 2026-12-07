@@ -75,9 +75,19 @@ on your own machine or server. You need Docker and the same chat and AI settings
 
 ```bash
 git clone https://github.com/webshark/siftlater && cd siftlater
-cp .env.example .env    # fill in POSTGRES_PASSWORD, SIFT_PASSWORD, SESSION_SECRET, a chat and an AI provider
+cp .env.example .env    # fill it in: see below
 docker compose up -d --build
 ```
+
+In `.env`, before starting:
+
+- `POSTGRES_PASSWORD`, `SESSION_SECRET` (32 or more characters) and `SIFT_PASSWORD`, the password you sign in with
+  (12 or more; shorter ones are refused). Make each with `openssl rand -hex 24`.
+- A chat: a Telegram bot from @BotFather (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, and random
+  `TELEGRAM_WEBHOOK_SECRET` and `TELEGRAM_LINK_CODE`), or WhatsApp ([Green-API setup](docs/configuration.md#whatsapp)).
+- An AI provider: `SIFT_AI` and its key (see below).
+
+Changed `.env` later? Run `docker compose up -d` again; it restarts what uses it and keeps your data.
 
 The site is at http://localhost:3000, open to this machine only (`SIFT_PORT` picks another port). Sign-in needs
 `localhost` or https: the session cookie is marked secure.

@@ -1,4 +1,4 @@
-import { botUsername, preferredChat, whatsAppNumber, whatsAppSetup } from '@/lib/config.ts';
+import { botUsername, chatSetup, preferredChat, SOURCE_URL, whatsAppNumber, whatsAppSetup } from '@/lib/config.ts';
 import type { User } from '@/lib/users.ts';
 import { canConnectWhatsApp } from '@/lib/wa-storage.ts';
 import { disconnectTelegram, disconnectWhatsApp } from '@/app/actions.ts';
@@ -32,6 +32,17 @@ export async function ChatConnection({ user, telegramLink, inbox, firstVisit, sh
   const tgLinked = Boolean(user.chat_id);
   const linked = chatLinked(user);
   const t = (await uiText()).chat;
+  // The admin of a SiftLater with no chat app configured: say so, rather than ask for a first link it cannot get.
+  if (!settings && !linked && user.is_admin && !chatSetup()) {
+    const Title = firstVisit ? 'h1' : 'h2';
+    return (
+      <section id="chat-apps" className={firstVisit ? styles.welcome : 'panel panel--sm'} aria-labelledby="chat-heading">
+        <Title id="chat-heading">{t.noChatTitle}</Title>
+        <p className={styles.intro}>{t.noChatText}</p>
+        <p><a href={`${SOURCE_URL}#setup`} target="_blank" rel="noopener noreferrer">{t.noChatHow}</a> · <a href="/settings#save">{t.browserLink}</a></p>
+      </section>
+    );
+  }
   if (inbox && !firstVisit && (linked || (!whatsapp && !telegramLink))) return null;
   if (!linked && !whatsapp && !telegramLink && !firstVisit) return null;
 
