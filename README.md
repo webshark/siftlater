@@ -74,8 +74,11 @@ No Vercel and no Neon: the site, its own Postgres and the scheduled jobs (mornin
 on your own machine or server. You need Docker and the same chat and AI settings as anywhere else.
 
 ```bash
+# Get the code
 git clone https://github.com/webshark/siftlater && cd siftlater
-cp .env.example .env    # fill it in: see below
+# Make your settings file, then fill it in (see below)
+cp .env.example .env
+# Build and start everything
 docker compose up -d --build
 ```
 
