@@ -1,6 +1,7 @@
 // The scheduled jobs for a SiftLater that is not on Vercel (Docker, a VPS): the same cadence as vercel.ts.
 // Daily and digest at the top of every hour, the WhatsApp retry every 10 minutes. Never run this next to a
-// Vercel deployment of the same database: the jobs would run twice (each is guarded, but needlessly).
+// Vercel deployment of the same database: the jobs would run twice (each is guarded, but needlessly). The site
+// beside it needs SIFT_PAGE_CACHE=off: this process cannot drop the site's cached item pages.
 //   node --env-file=.env.local --experimental-strip-types scripts/scheduler.mjs          keeps running
 //   node --env-file=.env.local --experimental-strip-types scripts/scheduler.mjs daily    one job, once
 import { dailyJob, digestJob, whatsAppRetryJob } from '../lib/jobs.ts';

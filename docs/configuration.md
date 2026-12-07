@@ -65,7 +65,8 @@ API Read Access Token. Semantic Scholar accepts an optional key for authenticate
 | `GOOGLE_MAPS_API_KEY` | key | none | Places named in an item get map links that open the exact place, not a search. Needs the Places API (New). Asks Google for the place's id only, which Google does not charge for |
 | `SIFT_MIGRATE_ON_BUILD` | `on`, unset | unset | On Vercel, each production build creates or updates the tables before building, so `npm run db:migrate` is not needed. The Deploy button sets it. Preview builds never touch the tables. A release with a second migration step (`--before-deploy`) still needs `npm run db:migrate` once after it is live |
 | `DATABASE_APP_URL` | database address | `DATABASE_URL` | A role for the running app that can read and write rows but not change tables. Migrations keep using `DATABASE_URL`. See below |
-| `DATABASE_HTTP_URL` | address | none | A plain Postgres (not Neon) is reached through a Neon HTTP proxy at this address. `docker-compose.yml` sets it, with `POSTGRES_PASSWORD` for its own database. Off Vercel, item pages are not cached: every view reads the database |
+| `DATABASE_HTTP_URL` | address | none | A plain Postgres (not Neon) is reached through a Neon HTTP proxy at this address. `docker-compose.yml` sets it, with `POSTGRES_PASSWORD` for its own database |
+| `SIFT_PAGE_CACHE` | `on`, `off` | `on` | Item pages from the data cache (production builds). `docker-compose.yml` sets `off`, and so must any setup that runs `scripts/scheduler.mjs` in its own process, whose changes cannot drop cached pages |
 
 `SIFT_EXPIRE_DAYS`, `SIFT_DAILY_PICK`, `SIFT_DIGEST_DAY`, `SIFT_TIMEZONE` and `SIFT_LANGUAGE` are defaults: each user can choose their own on the Settings page.
 

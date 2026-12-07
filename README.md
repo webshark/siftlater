@@ -79,7 +79,8 @@ cp .env.example .env    # fill in POSTGRES_PASSWORD, SIFT_PASSWORD, SESSION_SECR
 docker compose up -d --build
 ```
 
-The site is at http://localhost:3000. Sign-in needs `localhost` or https: the session cookie is marked secure.
+The site is at http://localhost:3000, open to this machine only (`SIFT_PORT` picks another port). Sign-in needs
+`localhost` or https: the session cookie is marked secure.
 Telegram and WhatsApp must reach the site over https, so put it behind a reverse proxy (Caddy, nginx) or a
 tunnel (Cloudflare Tunnel), set `SITE_URL` to that address, and press **Connect** under **Chat webhooks** in
 Settings. For the AI, set `SIFT_AI` and its key (`AI_GATEWAY_API_KEY` for the gateway), or point `OLLAMA_URL`

@@ -39,6 +39,7 @@ services:
       DATABASE_URL_UNPOOLED: ""
       DATABASE_APP_URL: ""
       DATABASE_HTTP_URL: http://db-proxy:4444/sql
+      SIFT_PAGE_CACHE: "off"
     depends_on:
       db-proxy: { condition: service_healthy }
 
@@ -47,7 +48,8 @@ services:
     restart: unless-stopped
     env_file: .env
     environment: *db
-    ports: ["${SIFT_PORT:-3000}:3000"]   # SIFT_PORT in .env for another port on this machine
+    # This machine only: reach it from elsewhere through an https reverse proxy or tunnel (see the README).
+    ports: ["127.0.0.1:${SIFT_PORT:-3000}:3000"]
     depends_on:
       migrate: { condition: service_completed_successfully }
 
