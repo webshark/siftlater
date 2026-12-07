@@ -24,7 +24,8 @@ sign-up, invites or roles; do not add them here.
 - Next.js 16 App Router, React 19, TypeScript, plain CSS in `app/globals.css` (no Tailwind, no UI kit).
   Next 16 renamed middleware to `proxy.ts`; `params`, `searchParams` and `cookies()` are async.
   Version-matched Next docs ship in `node_modules/next/dist/docs/`; read them instead of guessing APIs.
-- Postgres on Neon through `@neondatabase/serverless` (HTTP driver, no transactions), with `pgvector`.
+- Postgres on Neon through `@neondatabase/serverless` (HTTP driver, no transactions), with `pgvector`. With Docker,
+  a plain Postgres behind Neon's HTTP proxy (`DATABASE_HTTP_URL`), so the same driver works.
 - AI SDK 7 with a choice of provider (`SIFT_AI`: Vercel AI Gateway by default, OpenAI, Anthropic, OpenRouter,
   Ollama) for summaries and answers, embeddings and text to speech. Docs for the installed version are in
   `node_modules/ai/docs/`.
@@ -48,6 +49,7 @@ npm run import-notes -- "/path/to/notes"   # load Markdown notes for "connects t
 npm run webhook -- https://your-site            # point the Telegram bot at the site
 npm run webhook:whatsapp -- https://your-site   # point the Green-API instance at the site
 npm run whatsapp:retry   # finish WhatsApp work that was interrupted
+docker compose up -d --build   # self-hosted without Vercel: site, Postgres, scheduler (README, "Run it with Docker")
 ```
 
 Run `npm run typecheck && npm test` before you finish any change, and `npm run test:db` when you touch `lib/items.ts` or the schema. Scripts read `.env.local`.
@@ -201,8 +203,8 @@ Behavior:
 - Links are stored through `canonicalUrl()` so the same video shared twice is recognized. A message may
   carry several links (`linksOf`); each is saved on its own and one failure must not stop the others.
 - Keeping an item (site, Telegram or WhatsApp) also takes it out of New. Keep the paths identical.
-- The item page's main data (`itemPage` in `lib/items.ts`) is cached for 24 hours, in production builds on Vercel
-  only. Only `ready` items are ever cached, and a new item is put in the cache at the end of processing.
+- The item page's main data (`itemPage` in `lib/items.ts`) is cached for 24 hours, in production builds
+  only, unless `SIFT_PAGE_CACHE` is off (Docker). Only `ready` items are ever cached, and a new item is put in the cache at the end of processing.
   Every write to a column the page shows must drop the entry: go through `writing()` in `lib/items.ts`, or
   call `bust(itemTag(id))` after raw SQL. A test in `lib/sift.test.ts` fails when a writer forgets.
 - A cache drop takes effect when the request's work ends, and an entry written in the same request as a

@@ -8,16 +8,18 @@
 //   not at the moment of the call. Until then other requests can still see the old entry.
 // - An entry written in the same request as a `bust` of its tag is thrown away with it. So never fill and
 //   drop the same tag in one request; lib/process.ts is written around that.
+import { pageCache } from './config.ts';
+
 type NextCache = typeof import('next/cache');
 
 let loading: Promise<NextCache | null> | undefined;
 const nextCache = () => (loading ??= import('next/cache').then((m) => m, () => null));
 
 // A dev server shares the production database but has its own cache, which production's writes never
-// clear. So only a production build caches, and only on Vercel: elsewhere the scheduled jobs run in their own
-// process (scripts/scheduler.mjs), whose changes could not drop the server's cached pages.
-// ponytail: self-hosted pages always read the database; a shared cache handler would bring caching back.
-const enabled = () => process.env.NODE_ENV === 'production' && !!process.env.VERCEL;
+// clear. So only a production build caches. SIFT_PAGE_CACHE=off (docker-compose.yml sets it) turns it off where
+// the scheduled jobs run in their own process (scripts/scheduler.mjs): their changes could not drop it.
+// ponytail: those pages always read the database; a shared cache handler would bring caching back.
+const enabled = () => process.env.NODE_ENV === 'production' && pageCache();
 
 // The two errors Next.js throws when its cache is used with no server behind it (a plain node script).
 const noRuntime = (e: unknown) => /incrementalCache missing|static generation store missing/i.test(String((e as Error)?.message));

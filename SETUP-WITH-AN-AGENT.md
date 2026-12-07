@@ -10,6 +10,8 @@ Set up SiftLater for me on Vercel: clone https://github.com/webshark/siftlater a
 SETUP-WITH-AN-AGENT.md in it, step by step.
 ```
 
+To run it on your own machine or server with Docker instead of Vercel, follow "Run it with Docker" in the README.
+
 The rest of this file is written to the agent.
 
 ---

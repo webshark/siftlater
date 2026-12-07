@@ -125,6 +125,9 @@ export function language(p: Prefs = {}): Lang {
 export const dailyPick = (p: Prefs = {}) => p.daily_pick ?? on('SIFT_DAILY_PICK');
 export const sharing = () => on('SIFT_SHARING');
 
+/** Item pages from the data cache. Off where scheduled jobs run in their own process (scripts/scheduler.mjs). */
+export const pageCache = () => on('SIFT_PAGE_CACHE');
+
 /** The weekday of the digest, 0 = Sunday, or null when it is off. */
 export function digestDay(p: Prefs = {}): number | null {
   const v = (p.digest_day ?? env('SIFT_DIGEST_DAY')).trim().toLowerCase();
