@@ -6,7 +6,9 @@
 // Exports user 1's items (the owner of a self-hosted SiftLater); SIFT_USER_ID=<id> exports another user's.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync, renameSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { neon } from '@neondatabase/serverless';
+import { neon, neonConfig } from '@neondatabase/serverless';
+// A Postgres that is not Neon (Docker) is reached through a Neon HTTP proxy at this address (docker-compose.yml).
+if (process.env.DATABASE_HTTP_URL) neonConfig.fetchEndpoint = process.env.DATABASE_HTTP_URL;
 
 const folder = process.argv[2];
 if (!folder) {

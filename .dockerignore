@@ -1,0 +1,13 @@
+# Never in the image: secrets, local builds, history.
+.env*
+!.env.example
+node_modules
+.next
+.git
+.github
+.vercel
+.claude
+.omc
+*.tsbuildinfo
+docs/media
+brand

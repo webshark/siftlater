@@ -20,7 +20,7 @@
 Send a link or a screenshot to your SiftLater chat in Telegram or WhatsApp. SiftLater reads it, summarizes it in its own language, says
 how it helps with what you are working toward, files it under a topic and lists it on a private site you open
 from your phone or desktop. Each morning it picks what matters most to your goals, and what you never open is
-archived after a last call. It runs on your own Vercel account,
+archived after a last call. It runs on your own Vercel account or on any machine with Docker,
 with the AI provider you choose.
 
 ## Quick start
@@ -67,6 +67,24 @@ When the deploy is done: open the site, sign in, open **Settings** (link at the 
 For WhatsApp, or another AI provider than the Vercel AI Gateway, add the settings from
 [Configuration](docs/configuration.md) to the Vercel project afterwards and redeploy. To update later, bring this
 repository's new commits into your copy on GitHub; the build updates the tables.
+
+### Run it with Docker
+
+No Vercel and no Neon: the site, its own Postgres and the scheduled jobs (morning pick, digest, WhatsApp retry),
+on your own machine or server. You need Docker and the same chat and AI settings as anywhere else.
+
+```bash
+git clone https://github.com/webshark/siftlater && cd siftlater
+cp .env.example .env    # fill in POSTGRES_PASSWORD, SIFT_PASSWORD, SESSION_SECRET, a chat and an AI provider
+docker compose up -d --build
+```
+
+The site is at http://localhost:3000. Sign-in needs `localhost` or https: the session cookie is marked secure.
+Telegram and WhatsApp must reach the site over https, so put it behind a reverse proxy (Caddy, nginx) or a
+tunnel (Cloudflare Tunnel), set `SITE_URL` to that address, and press **Connect** under **Chat webhooks** in
+Settings. For the AI, set `SIFT_AI` and its key (`AI_GATEWAY_API_KEY` for the gateway), or point `OLLAMA_URL`
+at a model on your own machine. The database lives in the `db` volume; `docker compose down -v` deletes it.
+To update: `git pull && docker compose up -d --build` (the tables are updated before the site starts).
 
 ## What it does
 
@@ -190,7 +208,7 @@ Found a security problem? [SECURITY.md](SECURITY.md) says how to report it priva
 - `lib/extract.ts` reads a link; `lib/ai.ts` summarizes; `lib/process.ts` ties the two together.
 - `lib/items.ts` holds every query about saved items. Search uses Postgres full-text search for words and `pgvector` for meaning.
 - `proxy.ts` and `lib/auth.ts` are the password gate.
-- `app/api/daily/route.ts`, `app/api/digest/route.ts` plus `vercel.ts` run the morning job and the weekly digest; `app/api/whatsapp-retry/route.ts` finishes interrupted WhatsApp work every 10 minutes.
+- `lib/jobs.ts` holds the morning job, the weekly digest and the WhatsApp retry (every 10 minutes). On Vercel, `vercel.ts` runs them through `app/api/daily`, `app/api/digest` and `app/api/whatsapp-retry`; with Docker, `scripts/scheduler.mjs` runs them.
 
 See `AGENTS.md` for the architecture, the rules the code relies on, and the gotchas.
 
