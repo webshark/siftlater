@@ -192,6 +192,9 @@ export const whatsAppSecretShort = () => { const n = env('GREEN_API_WEBHOOK_TOKE
 
 export const whatsAppNumber = () => /^\+?[1-9]\d{6,14}$/.test(env('WHATSAPP_NUMBER')) ? env('WHATSAPP_NUMBER').replace(/^\+/, '') : '';
 export const whatsAppOwnerCode = () => env('WHATSAPP_LINK_CODE');
+/** Whether this SiftLater has any chat app to receive links: a Telegram bot or a WhatsApp instance. */
+export const chatSetup = () => Boolean(env('TELEGRAM_BOT_TOKEN')) || Boolean(whatsAppSetup());
+
 export const preferredChat = () => env('SIFT_CHANNEL') === 'whatsapp' ? 'whatsapp' : 'telegram';
 
 export const whatsAppOwnerOnly = () => env('SIFT_WHATSAPP_ACCESS') === 'owner';
