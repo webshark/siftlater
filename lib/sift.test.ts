@@ -1494,3 +1494,22 @@ test('profileExtra shows counts only for public-facing accounts and nothing but 
   assert.equal(junk.name, '@levelsio');
   assert.equal(profileFields('X', null), null);
 });
+
+test('a user\'s content reaches Telegram only through lib/chat.ts, which checks the chat is still theirs', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const { fileURLToPath } = await import('node:url');
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  // lib/chat.ts is the checked way in. The other two each send one message to a chat that is not the working
+  // user's: the reply to /disconnect, and the owner's alert when the WhatsApp number goes down.
+  const direct = ['lib/chat.ts', 'lib/bot.ts', 'lib/wa-schedule.ts'];
+  const offenders: string[] = [];
+  for (const dir of ['lib', 'app'])
+    for (const name of readdirSync(root + dir, { recursive: true }) as string[]) {
+      const file = `${dir}/${name}`;
+      if (!/\.tsx?$/.test(file) || /test\.ts$/.test(file) || direct.includes(file)) continue;
+      for (const [, names] of readFileSync(root + file, 'utf8').matchAll(/import\s+(\*[^;]*?|\{[^}]*\})\s+from\s+'[^']*\/telegram\.ts'/g))
+        if (/^\*|\b(send|update|sendAudio)\b/.test(names)) offenders.push(file);
+    }
+  assert.deepEqual(offenders, []);
+  assert.equal(readFileSync(root + 'lib/bot.ts', 'utf8').split('sendTelegram(').length - 1, 1, 'lib/bot.ts sends directly once');
+});

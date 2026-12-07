@@ -125,6 +125,12 @@ Security and privacy:
   in `lib/users.ts`). That gives the user a new code of their own, and while the owner holds one,
   `TELEGRAM_LINK_CODE` links nothing: the chat that was unlinked may still know it. (With no
   `TELEGRAM_BOT_USERNAME` there is no Connect link to carry the new code, so there it still links.)
+- A chat can be unlinked while a save, an answer or a morning run is under way. So a message that carries a
+  user's content is sent through `send`, `update` or `sendAudio` in `lib/chat.ts`, inside `forUser()`: each
+  checks, right before delivery, that the chat is still that user's, and sends nothing otherwise. Outside
+  `forUser()` nothing is checked, which is how a Connect prompt reaches a chat that is not linked yet. Only the
+  reply to `/disconnect` and the owner's WhatsApp alert call `lib/telegram.ts` directly (a test in
+  `lib/sift.test.ts` fails when another file does).
 - A WhatsApp chat is linked only by its own tap on a Connect prompt that names the account (`requestWaConnection`,
   `acceptChallenge` in `lib/wa-storage.ts`). Each account holds its own request for a number, so one account can
   never block or replace another's, and an account can send only a few requests a day (`DAILY_REQUESTS`): every

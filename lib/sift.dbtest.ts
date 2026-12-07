@@ -417,7 +417,7 @@ async function telegramCalls(fn: () => Promise<void>): Promise<{ method: string;
   const real = globalThis.fetch;
   globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
     if (!String(url).startsWith('https://api.telegram.org/')) return real(url, init); // the database talks over fetch too
-    calls.push({ method: String(url).split('/').pop()!, body: JSON.parse(String(init?.body ?? '{}')) });
+    calls.push({ method: String(url).split('/').pop()!, body: typeof init?.body === 'string' ? JSON.parse(init.body) : (init?.body ?? {}) });
     return new Response(JSON.stringify({ ok: true, result: { message_id: 9 } }));
   }) as typeof fetch;
   try {
@@ -549,6 +549,59 @@ test('disconnecting Telegram: only the linked chat unlinks, a new code connects 
     saved.code === undefined ? delete process.env.TELEGRAM_LINK_CODE : (process.env.TELEGRAM_LINK_CODE = saved.code);
     saved.bot === undefined ? delete process.env.TELEGRAM_BOT_USERNAME : (process.env.TELEGRAM_BOT_USERNAME = saved.bot);
   }
+});
+
+test('work under way sends nothing more to a Telegram chat once it is unlinked or moved', async () => {
+  const { send, update, sendAudio } = await import('./chat.ts');
+  const { handleMessage } = await import('./bot.ts');
+  const { runDaily } = await import('./daily.ts');
+  const { getUser, linkChat } = await import('./users.ts');
+  process.env.SIFT_SEARCH_MEANING = 'off'; // the morning run would call the embedding model otherwise
+  const B = Number((await sql`insert into users (email) values ('eve@t.invalid') returning id`)[0].id);
+  await sql`update users set daily_pick = true, digest_day = 'off' where id = ${U}`;
+  await linkChat(U, 910);
+  // What a save, an answer or a morning run holds from its start: the user as they were, chat 910 and all.
+  const owner = (await getUser(U))!;
+  const morning = new Date('2026-12-09T07:00:00Z');
+  const texts = (calls: { body: any }[]) => calls.map((c) => String(c.body.text));
+
+  // Linked: a message goes out, and so does the morning pick, which is then marked.
+  assert.deepEqual(texts(await telegramCalls(() => forUser(owner, async () => void (await send(910, 'hello'))))), ['hello']);
+  const first = await item('first');
+  let log: string[] = [];
+  const sentPick = await telegramCalls(async () => void (log = await forUser(owner, () => runDaily(owner, morning))));
+  assert.equal(sentPick.length, 1);
+  assert.match(sentPick[0].body.text, /first/);
+  assert.ok(log.includes('picked 1') && (await row(first)).picked_at);
+  // Outside any user's work there is no one to check against: a Connect prompt goes to a chat that is not linked.
+  assert.equal((await telegramCalls(async () => void (await send(999, 'prompt')))).length, 1);
+
+  // The reply to /disconnect is the one message that still reaches the chat.
+  const said = await telegramCalls(() => forUser(owner, () => handleMessage(owner, { chat: { id: 910 }, text: '/disconnect' })));
+  assert.equal(said.length, 1);
+  assert.match(said[0].body.text, /^Disconnected\./);
+
+  const refused = async (why: string) => {
+    for (const go of [() => send(910, 'x'), () => update(910, 5, 'x'), () => sendAudio(910, new Uint8Array(1), 'x')]) {
+      const calls = await telegramCalls(() => assert.rejects(forUser(owner, async () => void (await go())), /no longer connected/, why));
+      assert.equal(calls.length, 0, why);
+    }
+  };
+  await refused('after a disconnect');
+  // The morning run that began before the disconnect: nothing is sent, and nothing is marked as sent.
+  // The item is old enough for a last-call warning too, which names it.
+  const second = await item('second', "waiting_since = now() - interval '30 days'");
+  const unsent = await telegramCalls(async () => void (log = await forUser(owner, () => runDaily(owner, morning))));
+  assert.equal(unsent.length, 0);
+  assert.ok(log.includes('last call failed') && log.includes('pick failed'), 'both were tried and refused');
+  assert.equal((await row(second)).last_call_at, null, 'not warned, so it cannot be archived for it');
+  assert.equal((await row(second)).picked_at, null);
+
+  // The same chat now linked to another account is still not this user's.
+  await linkChat(B, 910);
+  await refused('after the chat moved to another account');
+  const other = (await getUser(B))!;
+  assert.deepEqual(texts(await telegramCalls(() => forUser(other, async () => void (await send(910, 'theirs'))))), ['theirs']);
 });
 
 test('a schedule saved in Settings is that user\'s alone', async () => {

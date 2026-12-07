@@ -14,6 +14,9 @@ const payer = new AsyncLocalStorage<{ uid: number; lang: Lang }>();
 export const forUser = <T>(user: Prefs & { id: number }, fn: () => Promise<T>): Promise<T> =>
   payer.run({ uid: user.id, lang: language(user) }, fn);
 
+/** The user whose work is running, if any. */
+export const workUser = (): number | undefined => payer.getStore()?.uid;
+
 /** The language of the user whose work is running, if any. */
 export const workLanguage = (): Lang | undefined => payer.getStore()?.lang;
 

@@ -2,7 +2,8 @@
 import { randomBytes } from 'node:crypto';
 import * as telegram from './telegram.ts';
 import { preferredChat, whatsAppSchedules, whatsAppSetup } from './config.ts';
-import { whatsAppUser, type User } from './users.ts';
+import { userByChat, whatsAppUser, type User } from './users.ts';
+import { workUser } from './usage.ts';
 import { waEffect } from './wa-events.ts';
 import { confirmCard, recordCard, type WAChat, type WaCard } from './wa-storage.ts';
 import { trustedUrl, waAudio, waReact, waSend, waText } from './whatsapp.ts';
@@ -25,8 +26,19 @@ async function checkRecipient(chat: WAChat) {
     throw new Error('The WhatsApp chat is no longer connected to this account.');
 }
 
+// The same for Telegram, whose chat can be unlinked too. A Telegram chat id names no user, so the user is the
+// one this work runs for (forUser). Outside forUser nothing is checked: a Connect prompt goes to a chat that
+// is not linked yet. So anything that carries a user's content to Telegram is sent from here, inside forUser.
+async function checkTelegram(chat: number) {
+  const uid = workUser();
+  if (uid && (await userByChat(chat))?.id !== uid) throw new Error('The Telegram chat is no longer connected to this account.');
+}
+
 export async function send(chat: Chat, html: string, keyboard?: telegram.Keyboard, card?: WaCard) {
-  if (typeof chat === 'number') return telegram.send(chat, html, keyboard);
+  if (typeof chat === 'number') {
+    await checkTelegram(chat);
+    return telegram.send(chat, html, keyboard);
+  }
   await checkRecipient(chat);
   const links =
     keyboard
@@ -46,10 +58,13 @@ export async function send(chat: Chat, html: string, keyboard?: telegram.Keyboar
   });
 }
 
-export function update(chat: Chat, msg: number | undefined, html: string, keyboard?: telegram.Keyboard, card?: WaCard) {
-  return typeof chat === 'number' ? telegram.update(chat, msg, html, keyboard) : send(chat, html, keyboard, card);
+export async function update(chat: Chat, msg: number | undefined, html: string, keyboard?: telegram.Keyboard, card?: WaCard) {
+  if (typeof chat !== 'number') return send(chat, html, keyboard, card);
+  await checkTelegram(chat);
+  return telegram.update(chat, msg, html, keyboard);
 }
 
+// Not checked: it goes out the moment a message arrives from the linked chat, and says nothing about an item.
 export async function acknowledge(chat: Chat, text: string): Promise<number | undefined> {
   if (typeof chat === 'number')
     return telegram.send(chat, text).then(
@@ -60,7 +75,10 @@ export async function acknowledge(chat: Chat, text: string): Promise<number | un
 }
 
 export async function sendAudio(chat: Chat, mp3: Uint8Array, title: string) {
-  if (typeof chat === 'number') return telegram.sendAudio(chat, mp3, title);
+  if (typeof chat === 'number') {
+    await checkTelegram(chat);
+    return telegram.sendAudio(chat, mp3, title);
+  }
   await checkRecipient(chat);
   await waAudio(chat.chat, mp3);
 }

@@ -96,9 +96,8 @@ export async function linkChat(userId: number, chatId: number): Promise<void> {
  * Unlinks a user's Telegram chat; with `chatId`, only when that is the chat linked. Saved items stay. The user
  * gets a new code of their own, so Settings can offer Connect again. For the self-hosted owner that code also
  * retires TELEGRAM_LINK_CODE (ownerFor in lib/bot.ts): the chat just unlinked may still hold it.
- * ponytail: work that already picked this chat (a save in progress, from the chat or the site, or a morning
- * run or digest under way) can still write to it for a few minutes. To close that, check the link again
- * before each Telegram send, as checkRecipient in lib/chat.ts does for WhatsApp.
+ * Work that already picked this chat (a save in progress, a morning run under way) finds it gone when it comes
+ * to send: lib/chat.ts checks the link again before each message.
  */
 export async function disconnectTelegram(userId: number, chatId?: number): Promise<boolean> {
   const code = randomBytes(24).toString('base64url'); // 32 characters, so it fits in the bot's Connect button

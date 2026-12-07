@@ -16,8 +16,8 @@ import {
   wakeSnoozed,
   warnDays,
 } from './items.ts';
-import { esc, noLinks, send, siteUrl } from './telegram.ts';
-import { scheduledChat } from './chat.ts';
+import { esc, noLinks, siteUrl } from './telegram.ts';
+import { scheduledChat, send } from './chat.ts';
 import { queueSchedule } from './wa-schedule.ts';
 import { waText } from './whatsapp.ts';
 import { localDate, localHour, localWeekday, timeZone } from './when.ts';

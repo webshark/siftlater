@@ -4,7 +4,7 @@ import { answer, embedKey, embedQuery, speak } from './ai.ts';
 import { canonicalUrl, classify, firstUrl } from './extract.ts';
 import { addNote, createItem, findByUrl, getItem, claimAudio, itemsForQuestion, nextWaiting, setNote, setShared, triage, unviewed, type Item, type Triage } from './items.ts';
 import { processItem } from './process.ts';
-import { answerTap, botId, downloadFile, esc, linkCode, linkTap, noLinks, safe, setKeyboard, siteUrl, tg, type Keyboard } from './telegram.ts';
+import { answerTap, botId, downloadFile, esc, linkCode, linkTap, noLinks, safe, send as sendTelegram, setKeyboard, siteUrl, tg, type Keyboard } from './telegram.ts';
 import { waEffect } from './wa-events.ts';
 import { acknowledge, itemCard, send, sendAudio, update, type Chat } from './chat.ts';
 import { OWNER_ID, safeEqual } from './auth.ts';
@@ -217,7 +217,8 @@ export async function handleMessage(user: User, msg: any): Promise<void> {
   if (msg.text && text.toLowerCase() === '/disconnect') {
     try {
       // Only the chat that is linked now unlinks; a message that arrives late from an older chat changes nothing.
-      if (await disconnectTelegram(user.id, msg.chat.id)) await send(msg.chat.id, say().disconnected).catch(() => {});
+      // The reply goes straight to Telegram: send() refuses a chat that is no longer the user's, as this one now is.
+      if (await disconnectTelegram(user.id, msg.chat.id)) await sendTelegram(msg.chat.id, say().disconnected).catch(() => {});
     } catch (e) {
       console.error('Telegram disconnect failed:', (e as Error)?.message);
     }
