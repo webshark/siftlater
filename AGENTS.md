@@ -74,8 +74,10 @@ Run `npm run typecheck && npm test` before you finish any change, and `npm run t
 | `app/api/export/route.ts`, `lib/export.ts` | The Settings page's downloads: the signed-in user's items as JSON, or a table as CSV. No tokens, chat ids or image bytes |
 | `lib/process.ts` | One save from "pending" to "ready" or "failed": extract, summarize, store, notify |
 | `lib/items.ts` | Every database query. The only place SQL about items lives. Each function takes the user id first |
+| `lib/jobs.ts` | The three scheduled jobs (morning, digest, WhatsApp retry). Vercel calls them through their private routes; `scripts/scheduler.mjs` runs them anywhere else (Docker) |
+| `Dockerfile`, `docker-compose.yml` | Self-hosting without Vercel: the site, Postgres behind a Neon HTTP proxy (`DATABASE_HTTP_URL`), table setup and the scheduler |
 | `lib/daily.ts`, `app/api/daily/route.ts` | Morning run, per user at 09:00 on their clock: wake snoozed items, archive, last-call warnings, daily pick, embedding backfill |
-| `app/api/digest/route.ts` | Sunday digest and one resurfaced favorite item |
+| `app/api/digest/route.ts` | Sunday digest and one resurfaced favorite item (the job itself is `digestJob` in `lib/jobs.ts`) |
 | `lib/telegram.ts` | Telegram API calls, keyboards, HTML escaping (`esc`, `noLinks`, `safe`) |
 | `lib/cache.ts` | Next.js data cache wrapper: `cached`, `bust`; no-ops outside the Next runtime |
 | `lib/extras.ts` | Enrichments: facts about what an item is or names (a repository's stars, a recipe, places), stored in `items.extras` and shown on the item page (`app/_components/Extras.tsx`) and card. Adding a type: `docs/enrichments.md` |
@@ -199,7 +201,7 @@ Behavior:
 - Links are stored through `canonicalUrl()` so the same video shared twice is recognized. A message may
   carry several links (`linksOf`); each is saved on its own and one failure must not stop the others.
 - Keeping an item (site, Telegram or WhatsApp) also takes it out of New. Keep the paths identical.
-- The item page's main data (`itemPage` in `lib/items.ts`) is cached for 24 hours, in production builds
+- The item page's main data (`itemPage` in `lib/items.ts`) is cached for 24 hours, in production builds on Vercel
   only. Only `ready` items are ever cached, and a new item is put in the cache at the end of processing.
   Every write to a column the page shows must drop the entry: go through `writing()` in `lib/items.ts`, or
   call `bust(itemTag(id))` after raw SQL. A test in `lib/sift.test.ts` fails when a writer forgets.
@@ -265,4 +267,5 @@ Behavior:
 - The Telegram webhook must be registered with `allowed_updates` including `callback_query`, or button
   taps never arrive.
 - Scheduled functions (`app/api/daily`, `app/api/digest`, `app/api/whatsapp-retry`) are private Vercel
-  Schedules targets. Do not exempt them from `proxy.ts` or add routes to them.
+  Schedules targets. Do not exempt them from `proxy.ts` or add routes to them. Off Vercel, `scripts/scheduler.mjs` runs the
+  same jobs (`lib/jobs.ts`) in its own process, so it needs no route.

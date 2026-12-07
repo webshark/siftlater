@@ -1,7 +1,9 @@
 // npm run test:db — runs lib/*.dbtest.ts against a separate database ("sift_test") on the same server,
 // so the rules that live in SQL (expiry, snooze, picks) are tested without touching real data.
 import { spawnSync } from 'node:child_process';
-import { neon } from '@neondatabase/serverless';
+import { neon, neonConfig } from '@neondatabase/serverless';
+// A Postgres that is not Neon (Docker) is reached through a Neon HTTP proxy at this address (docker-compose.yml).
+if (process.env.DATABASE_HTTP_URL) neonConfig.fetchEndpoint = process.env.DATABASE_HTTP_URL;
 
 const main = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
 if (!main) throw new Error('DATABASE_URL is not set');

@@ -1,5 +1,7 @@
 // Creates or updates the schema. Safe to run repeatedly: npm run db:migrate
-import { neon } from '@neondatabase/serverless';
+import { neon, neonConfig } from '@neondatabase/serverless';
+// A Postgres that is not Neon (Docker) is reached through a Neon HTTP proxy at this address (docker-compose.yml).
+if (process.env.DATABASE_HTTP_URL) neonConfig.fetchEndpoint = process.env.DATABASE_HTTP_URL;
 
 // `--on-build` is how a Vercel build runs this (vercel.ts), for a SiftLater set up with the Deploy button and no
 // clone to run commands from. It does nothing unless SIFT_MIGRATE_ON_BUILD is on, and only for production: a

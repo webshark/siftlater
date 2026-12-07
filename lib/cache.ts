@@ -14,8 +14,10 @@ let loading: Promise<NextCache | null> | undefined;
 const nextCache = () => (loading ??= import('next/cache').then((m) => m, () => null));
 
 // A dev server shares the production database but has its own cache, which production's writes never
-// clear. So only a production build caches.
-const enabled = () => process.env.NODE_ENV === 'production';
+// clear. So only a production build caches, and only on Vercel: elsewhere the scheduled jobs run in their own
+// process (scripts/scheduler.mjs), whose changes could not drop the server's cached pages.
+// ponytail: self-hosted pages always read the database; a shared cache handler would bring caching back.
+const enabled = () => process.env.NODE_ENV === 'production' && !!process.env.VERCEL;
 
 // The two errors Next.js throws when its cache is used with no server behind it (a plain node script).
 const noRuntime = (e: unknown) => /incrementalCache missing|static generation store missing/i.test(String((e as Error)?.message));

@@ -16,6 +16,8 @@ before(async () => {
 const SETTINGS = ['SIFT_AI', 'SIFT_MODEL', 'SIFT_EMBED_AI', 'SIFT_EMBED_MODEL', 'SIFT_SEARCH_MEANING', 'SIFT_SEARCH_CUTOFF', 'SIFT_SHARING', 'SIFT_EXPIRE_DAYS', 'SIFT_MONTHLY_SAVES',
   'SIFT_WHATSAPP_ACCESS', 'SIFT_WHATSAPP_SCHEDULES', 'SIFT_CHANNEL'];
 const original = Object.fromEntries(SETTINGS.map((k) => [k, process.env[k]]));
+// The database's own requests, which a test that replaces fetch must let through: Neon, or the Docker proxy.
+const isDatabase = (u: URL) => u.pathname === '/sql' && (u.hostname.endsWith('.neon.tech') || u.href === process.env.DATABASE_HTTP_URL);
 after(() => {
   for (const k of SETTINGS) original[k] === undefined ? delete process.env[k] : (process.env[k] = original[k]);
 });
@@ -840,7 +842,7 @@ test('WhatsApp save, paid approval, spend and triage through the chat handler', 
   t.mock.method(globalThis, 'fetch', async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
     const u = new URL(input instanceof Request ? input.url : input.toString());
     // Preserve only the connection to the guarded sift_test database. No real provider receives this test.
-    if (u.pathname === '/sql' && u.hostname.endsWith('.neon.tech')) return fetch(input, init);
+    if (isDatabase(u)) return fetch(input, init);
     if (u.hostname.endsWith('.greenapi.com')) {
       if (u.pathname.includes('getMessage')) {
         const body = JSON.parse(String(init?.body));
@@ -1028,7 +1030,7 @@ test('Telegram captions, card notes, commands and failed-item retries still answ
   const fetch = globalThis.fetch, sent: { method: string; data: any }[] = [];
   t.mock.method(globalThis, 'fetch', async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
     const u = new URL(input instanceof Request ? input.url : input.toString());
-    if (u.pathname === '/sql' && u.hostname.endsWith('.neon.tech')) return fetch(input,init);
+    if (isDatabase(u)) return fetch(input,init);
     if (u.hostname === 'www.youtube.com') return new Response(null,{status:404});
     assert.equal(u.hostname,'api.telegram.org');
     sent.push({method:u.pathname.split('/').at(-1)!,data:JSON.parse(String(init?.body))});
@@ -1071,7 +1073,7 @@ test('WhatsApp sends one welcome after the current recipient connects', async (t
   let refuseCard = false;
   t.mock.method(globalThis, 'fetch', async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
-    if (url.pathname === '/sql' && url.hostname.endsWith('.neon.tech')) return realFetch(input, init);
+    if (isDatabase(url)) return realFetch(input, init);
     const body = JSON.parse(String(init?.body));
     if (url.href === 'https://test.greenapi.com/waInstance1234/sendContact/test') {
       cards.push(body);
@@ -1153,7 +1155,7 @@ test('one account cannot hold a WhatsApp number against another, look numbers up
   const sent: { to: string; text: string }[] = [];
   t.mock.method(globalThis, 'fetch', async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
-    if (url.pathname === '/sql' && url.hostname.endsWith('.neon.tech')) return realFetch(input, init);
+    if (isDatabase(url)) return realFetch(input, init);
     const body = JSON.parse(String(init?.body));
     sent.push({ to: body.chatId, text: body.body ?? body.message });
     return Response.json({ idMessage: 'm' + sent.length });

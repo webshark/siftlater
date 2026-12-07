@@ -1,0 +1,65 @@
+# SiftLater on your own machine or server, with its own Postgres. Set up: see "Run it with Docker" in the README.
+#   cp .env.example .env   # fill in, including POSTGRES_PASSWORD
+#   docker compose up -d --build
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: sift
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "sift"]
+      interval: 3s
+      retries: 20
+
+  # The app talks to Postgres over HTTP, the way it talks to Neon. This is Neon's own proxy, packaged to sit in
+  # front of a plain Postgres (github.com/TimoWilhelm/local-neon-http-proxy). Pinned to a tested build.
+  db-proxy:
+    image: ghcr.io/timowilhelm/local-neon-http-proxy@sha256:cd2ae14edf2feafbc3330492de5c80506f77274c3bd013154cdef697bdeb768a
+    restart: unless-stopped
+    environment:
+      PG_CONNECTION_STRING: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/sift
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/4444"]
+      interval: 3s
+      retries: 20
+
+  # Creates or updates the tables, then exits. Runs again on every `docker compose up`.
+  migrate:
+    build: .
+    image: siftlater
+    command: ["node", "scripts/migrate.mjs"]
+    env_file: .env
+    environment: &db
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/sift
+      DATABASE_URL_UNPOOLED: ""
+      DATABASE_APP_URL: ""
+      DATABASE_HTTP_URL: http://db-proxy:4444/sql
+    depends_on:
+      db-proxy: { condition: service_healthy }
+
+  app:
+    image: siftlater
+    restart: unless-stopped
+    env_file: .env
+    environment: *db
+    ports: ["${SIFT_PORT:-3000}:3000"]   # SIFT_PORT in .env for another port on this machine
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # The morning run, the weekly digest and the WhatsApp retry, on the same clock as on Vercel.
+  scheduler:
+    image: siftlater
+    restart: unless-stopped
+    command: ["node", "--experimental-strip-types", "--no-warnings", "scripts/scheduler.mjs"]
+    env_file: .env
+    environment: *db
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  db:
