@@ -164,6 +164,17 @@ Plus `SIFT_PASSWORD` (12+ random characters) and `SESSION_SECRET` (32+). `.env.e
 optional features (transcripts, search, Listen, sharing, expiry, the morning pick, the digest, the time zone) and
 loading your notes.
 
+## Connect an AI assistant to your library
+
+Ask ChatGPT, Claude Code, or Codex “Which design videos have I saved? Include the original links.” The optional MCP server gives the app you approve read access to your saves, including personal notes and available article text or transcripts.
+
+1. **Enable MCP on your instance.** Set `SIFT_MCP=on` and `SITE_URL=https://saves.example.com`, replacing the example with your own domain. Use the same password and session secret as your SiftLater website. For ChatGPT, the HTTPS address must be reachable from the internet.
+2. **Apply the update.** With Docker, put the settings in `.env` and run `docker compose up -d --build`; the migration service prepares the database. On Vercel, set both variables in Production, apply the database migration before deployment (or use the existing migrate-on-build option), and redeploy.
+3. **Connect from your assistant.** Open **Settings → Connected apps** on your instance and expand the instructions for your app. The server address ends in `/api/mcp`. In ChatGPT, add a custom MCP server with **OAuth → Dynamic Client Registration**, then install and connect it. In Claude Code or Codex, copy the terminal command shown for that app.
+4. **Approve the connection.** Your browser opens your SiftLater site. Sign in and select **Allow read access**. Return to your assistant and try the question above.
+
+Use **Settings → Connected apps → Disconnect** to end one app’s access. Content already returned may remain in the assistant’s conversation. To switch off MCP for the entire instance, set `SIFT_MCP=off` and restart or redeploy. Existing installations default to off. [MCP implementation and rollout notes](docs/mcp-plan.md)
+
 ## Languages
 
 The site's own words (buttons, headings, Settings) come in English and Hebrew. English is the default.
@@ -235,7 +246,6 @@ Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says ho
 Ideas written up but not built yet:
 
 - **Email**: forward a link from your own address. [The plan](docs/email-plan.md); not decided yet.
-- **MCP server**: let your own AI agent search and read what you saved (read only). [The plan](docs/mcp-plan.md).
 
 ## License
 

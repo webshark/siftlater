@@ -1,3 +1,6 @@
+import { mcpEnabled } from '@/lib/mcp-config.ts';
+import { mcpRequested } from '@/lib/config.ts';
+import { ConnectedApps } from '@/app/_components/ConnectedApps.tsx';
 import { headers } from 'next/headers';
 import { requireUser, uiText } from '@/lib/session.ts';
 import { LANGUAGES } from '@/lib/i18n/index.ts';
@@ -124,6 +127,7 @@ export default async function SettingsPage() {
       items: [
         ['Search by meaning', embed ? `${PROVIDER_NAME[embed.provider]}, ${embed.model}. ${stats.embedded} of ${stats.ready} items ready, match floor ${searchCutoff()}` : 'Off: word search only', 'SIFT_SEARCH_MEANING, SIFT_EMBED_AI, SIFT_EMBED_MODEL'],
         ['Chat audio', speech ? `${PROVIDER_NAME[speech.provider]}, ${speech.model}` : 'Off (the site\'s Listen button uses your device\'s voice)', 'SIFT_LISTEN, SIFT_SPEECH_AI'],
+        ['MCP connections', mcpEnabled() ? 'On, read-only' : mcpRequested() ? 'Check the site origin, password and session secret' : 'Off', 'SIFT_MCP, SITE_URL'],
         ['Share links', sharing() ? `On, ${stats.shared} shared now` : 'Off: no public pages', 'SIFT_SHARING'],
       ],
     },
@@ -318,6 +322,7 @@ export default async function SettingsPage() {
           </div>
         </section>
         {hooksOk && webhooks}
+        <ConnectedApps />
         {admin && (
           // For whoever runs this SiftLater: English, like the variable names it shows.
           <details className="panel panel--sm prefs-tech" lang="en" dir="ltr">

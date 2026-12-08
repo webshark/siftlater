@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { SESSION_COOKIE, isPublicPath, isValidSession } from './lib/auth.ts';
+import { mcpEnabled, mcpOff } from './lib/mcp-config.ts';
+import { mcpReader, mcpDenied } from './lib/mcp-access.ts';
 import { contentPolicy } from './lib/embed.ts';
 
 // Two jobs, for every request except the few in the matcher below.
@@ -10,7 +12,13 @@ import { contentPolicy } from './lib/embed.ts';
 //    header and puts it on its own scripts; nothing else on the page can run one.
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  if (!isPublicPath(pathname) && !(await isValidSession(request.cookies.get(SESSION_COOKIE)?.value))) {
+  if ((pathname === '/connect/mcp' || pathname === '/api/mcp') && !mcpEnabled()) return mcpOff();
+  // This route checks the connection token again before reading any items.
+  if (pathname === '/api/mcp') {
+    return await mcpReader(request.headers.get('authorization')) ? NextResponse.next() : mcpDenied();
+  }
+  const discovery = pathname === '/.well-known/oauth-authorization-server' || pathname === '/.well-known/oauth-protected-resource/api/mcp';
+  if (!discovery && !isPublicPath(pathname) && !(await isValidSession(request.cookies.get(SESSION_COOKIE)?.value))) {
     if (pathname.startsWith('/api/')) return new NextResponse('Unauthorized', { status: 401 });
     const login = new URL('/login', request.url);
     if (pathname !== '/') login.searchParams.set('next', pathname + search);
