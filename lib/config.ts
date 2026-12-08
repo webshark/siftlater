@@ -199,3 +199,6 @@ export const preferredChat = () => env('SIFT_CHANNEL') === 'whatsapp' ? 'whatsap
 
 export const whatsAppOwnerOnly = () => env('SIFT_WHATSAPP_ACCESS') === 'owner';
 export const whatsAppSchedules = () => env('SIFT_WHATSAPP_SCHEDULES') !== 'off';
+
+/** Read-only MCP connections are explicitly enabled per installation. */
+export const mcpRequested = () => env('SIFT_MCP').toLowerCase() === 'on';

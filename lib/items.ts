@@ -76,7 +76,7 @@ const WAITING = `viewed_at is null and archived_at is null and (snooze_until is 
 // The similarity floor for search by meaning is SIFT_SEARCH_CUTOFF (lib/config.ts), 0.35 by default, set by
 // hand from test queries on the gateway's default model. Other embedding models may need their own value.
 
-export async function listItems(uid: number, opts: { tab?: Tab; topic?: string; q?: string; qv?: number[] | null; shared?: boolean }): Promise<Item[]> {
+export async function listItems(uid: number, opts: { tab?: Tab; topic?: string; q?: string; qv?: number[] | null; shared?: boolean; limit?: number }): Promise<Item[]> {
   const tab = opts.tab ?? 'new';
   const topic = opts.topic || null;
   const q = opts.q?.trim() || null;
@@ -106,7 +106,7 @@ export async function listItems(uid: number, opts: { tab?: Tab; topic?: string; 
     order by case when ${q}::text is null then 0 else word_hit::int * 0.3 + meaning end desc,
              case when ${tab} = 'new' then score end desc nulls last,
              created_at desc
-    limit 200`;
+    limit ${opts.limit ?? 200}`;
   return rows.map(asItem);
 }
 
