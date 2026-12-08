@@ -2998,3 +2998,24 @@ summary.prefs-app__row::-webkit-details-marker { display: none; }
   text-overflow: ellipsis;
   text-decoration: none;
 }
+
+.mcp-settings, .mcp-consent { display: grid; gap: 1rem; }
+.mcp-settings { padding: clamp(1rem, 3vw, 2rem); }
+.mcp-settings details { border-block-start: 1px solid var(--line, #ddd); padding-block-start: .75rem; }
+.mcp-settings summary { font-weight: 650; cursor: pointer; }
+.mcp-settings ol { padding-inline-start: 1.5rem; }
+.mcp-settings li { margin-block: .7rem; }
+.mcp-command, .mcp-row { display: flex; gap: .65rem; align-items: center; flex-wrap: wrap; }
+.mcp-command { margin-block: .6rem; }
+.mcp-command code { overflow-wrap: anywhere; user-select: all; }
+.mcp-row { justify-content: space-between; }
+.mcp-consent.login__card { width: min(100%, 32rem); text-align: start; }
+.mcp-consent h1 { font-size: 1.65rem; line-height: 1.2; }
+.mcp-permission { border-inline-start: 3px solid currentColor; padding-inline-start: 1rem; }
+.mcp-permission h2 { font-size: 1rem; }
+
+.mcp-entry { border-block-start: 1px solid var(--line, #ddd); padding-block: .75rem; }
+.mcp-entry p { margin-block: .25rem; }
+.mcp-entry details { border: 0; }
+.mcp-entry summary { width: fit-content; }
+.mcp-consent-form { display: grid; gap: 1rem; }

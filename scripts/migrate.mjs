@@ -188,6 +188,12 @@ const statements = [
   `alter table users add column if not exists wa_request_count int not null default 0`,
   // How many times an inbound WhatsApp event was started. One that never finishes is given up on.
   `alter table wa_seen add column if not exists attempts int not null default 0`,
+  `create table if not exists mcp_connections (
+    id bigserial primary key, user_id bigint not null references users on delete cascade, client_id text not null,
+    label text not null, audience text not null, redirect_uri text not null, challenge text not null,
+    code_hash text unique, access_hash text unique, access_until timestamptz, refresh_hash text,
+    created_at timestamptz not null default now(), expires_at timestamptz not null default now()+interval '5 minutes')`,
+  `create index if not exists mcp_connections_user on mcp_connections(user_id)`,
   // The language of the site's interface for this user ('en', 'he'), empty for SIFT_LANGUAGE.
   `alter table users add column if not exists language text`,
 ];

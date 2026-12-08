@@ -156,7 +156,8 @@ Security and privacy:
   which runs as the owner.
 - Never print, log or commit secrets (`.env*` is git-ignored). Log error messages, not full model errors,
   because prompts carry the owner's private notes.
-- `proxy.ts` lets through, without a session, only: sign-in and `/s/<token>` (`isPublicPath` in `lib/auth.ts`),
+- The optional MCP route checks a scoped bearer token in both the proxy and route. Its two discovery routes return public metadata. Consent requires the owner session and the MCP flag.
+- Outside MCP, `proxy.ts` lets through, without a session, only: sign-in and `/s/<token>` (`isPublicPath` in `lib/auth.ts`),
   and, by its matcher, the Telegram and WhatsApp webhooks, static files, the manifest and the icons. Add nothing that
   carries private data to either list.
 - `proxy.ts` also sends the Content-Security-Policy (`contentPolicy` in `lib/embed.ts`) with a nonce made for

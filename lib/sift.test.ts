@@ -1513,3 +1513,23 @@ test('a user\'s content reaches Telegram only through lib/chat.ts, which checks 
   assert.deepEqual(offenders, []);
   assert.equal(readFileSync(root + 'lib/bot.ts', 'utf8').split('sendTelegram(').length - 1, 1, 'lib/bot.ts sends directly once');
 });
+
+test('MCP is opt-in and requires a usable canonical origin and owner credentials', async () => {
+  const { mcpEnabled } = await import('./mcp-config.ts');
+  const env = { SIFT_MCP: 'off', SITE_URL: 'https://saves.example', SESSION_SECRET: 's'.repeat(32), SIFT_PASSWORD: 'p'.repeat(12) };
+  const previous = Object.fromEntries(Object.keys(env).map(k => [k, process.env[k]]));
+  try {
+    Object.assign(process.env, env);
+    assert.equal(mcpEnabled(), false);
+    process.env.SIFT_MCP = 'on';
+    assert.equal(mcpEnabled(), true);
+    process.env.SITE_URL = 'http://saves.example';
+    assert.equal(mcpEnabled(), false);
+    process.env.SITE_URL = 'http://localhost:3000';
+    assert.equal(mcpEnabled(), true);
+    delete process.env.SIFT_PASSWORD;
+    assert.equal(mcpEnabled(), false);
+  } finally {
+    for (const [k, v] of Object.entries(previous)) v === undefined ? delete process.env[k] : (process.env[k] = v);
+  }
+});
