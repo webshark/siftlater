@@ -88,6 +88,10 @@ export function repoExtra(info: any, now = new Date()): RepoExtra | null {
 
 export const repoOf = (extras: Extra[] | null | undefined): RepoExtra | null => extras?.find((e) => e?.type === 'repo') ?? null;
 
+/** The repository's page on GitHub, built from the name GitHub itself returned ("owner/name"), never from the saved link. */
+export const repoUrl = (repo: RepoExtra | null): string | null =>
+  repo && /^[\w.-]+\/[\w.-]+$/.test(repo.name) ? `https://github.com/${repo.name}` : null;
+
 // Entities a page writes into its data, and the tags some sites leave inside it.
 const ENTITY: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
 /** Outside text as one plain line: no tags, entities decoded, spaces collapsed, at most `max` characters. */

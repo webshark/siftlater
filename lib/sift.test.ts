@@ -917,6 +917,11 @@ test('repoExtra keeps only checked facts from GitHub', async () => {
   assert.deepEqual(badges([r]), ['★ 48.2K']);
   assert.deepEqual(factRows(r).map((f) => f.label), ['Stars', 'Forks', 'Language', 'Last push', 'Checked']);
   assert.deepEqual(factRows({ type: 'later' } as any), []);
+  const { repoUrl } = await import('./extras.ts');
+  assert.equal(repoUrl(r), `https://github.com/${r!.name}`);
+  assert.equal(repoUrl({ ...r!, name: 'a/b/../../evil.example' }), null);
+  assert.equal(repoUrl({ ...r!, name: 'javascript:alert(1)' }), null);
+  assert.equal(repoUrl(null), null);
 });
 
 test('recipes come from the page\'s one schema.org Recipe, checked and in plain text', async () => {

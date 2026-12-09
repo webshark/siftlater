@@ -23,7 +23,7 @@ import { isRtl } from '@/lib/ai.ts';
 import { labels } from '@/lib/labels.ts';
 import { sharing } from '@/lib/config.ts';
 import { displayTitle, isHttp, lower } from '@/app/_components/format.ts';
-import { checklistOf, factRows, placesOf, recipeOf } from '@/lib/extras.ts';
+import { checklistOf, factRows, placesOf, recipeOf, repoOf, repoUrl } from '@/lib/extras.ts';
 import { eventOf, eventReminder } from '@/lib/enrichments/event.ts';
 import { dealReminder, giftRecipient } from '@/lib/enrichments/source.ts';
 import { CatalogSection } from '@/app/_components/CatalogSection.tsx';
@@ -292,7 +292,17 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
               <dl className="facts">
                 {item.source && (<><dt>{ti.source}</dt><dd dir="auto">{item.source}</dd></>)}
                 {item.author && !account && (<><dt>{ti.author}</dt><dd dir="auto">{item.author}</dd></>)}
-                {item.length && (<><dt>{item.kind === 'repo' ? ti.repo : ti.length}</dt><dd dir="auto">{item.length}</dd></>)}
+                {item.length && (
+                  <>
+                    <dt>{item.kind === 'repo' ? ti.repo : ti.length}</dt>
+                    <dd dir="auto">
+                      {/* A repository's own page, so it is one tap from the details. */}
+                      {item.kind === 'repo' && repoUrl(repoOf(item.extras))
+                        ? <a href={repoUrl(repoOf(item.extras))!} target="_blank" rel="noopener noreferrer">{item.length}</a>
+                        : item.length}
+                    </dd>
+                  </>
+                )}
                 {/* Facts from enrichments (lib/extras.ts), such as a repository's stars. */}
                 {(item.extras ?? []).filter(e => e.type === 'repo').flatMap(factRows).map((r, i) => (
                   <Fragment key={i}>
