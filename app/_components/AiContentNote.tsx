@@ -7,7 +7,7 @@ export async function AiContentNote({ url }: { url: string | null }) {
   const lang = await uiLanguage();
   const t = strings(lang).common;
   return (
-    <p className="muted" lang={lang} dir={dirOf(lang)} data-ui>
+    <p className="muted ai-note" lang={lang} dir={dirOf(lang)} data-ui>
       <small>
         <span aria-hidden="true">* </span>
         {t.aiNote}{' '}
