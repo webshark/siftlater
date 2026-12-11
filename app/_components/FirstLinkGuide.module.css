@@ -12,3 +12,6 @@
 .intro { font-size: clamp(17px, 2vw, 20px); }
 .telegram { background: #0079af; color: white; }
 .telegram:hover { background: #006a99; }
+.example { margin-top: 8px; padding: 20px; border-radius: 20px; background: var(--card); }
+.example strong { font-size: 14px; color: var(--violet); }
+.example h2 { margin: 8px 0; font-size: 22px; }

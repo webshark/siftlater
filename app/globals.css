@@ -579,6 +579,15 @@ button {
 
 /* Inbox grid and cards */
 
+.inbox-pages {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
@@ -1653,9 +1662,9 @@ button {
     right: 16px;
     bottom: max(16px, env(safe-area-inset-bottom));
     display: grid;
-    /* One column per tab, whatever their number, so a new tab can never wrap to a second row. */
+    /* Let longer labels use the space left by shorter ones. */
     grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-columns: auto;
     padding: 8px;
     background: var(--ink);
     border-radius: 999px;
@@ -1664,7 +1673,8 @@ button {
 
   .tabs--dock .tab {
     justify-content: center;
-    gap: 8px;
+    font-size: clamp(12px, 3.55vw, 15px);
+    gap: 4px;
     min-height: 48px;
     padding: 0 4px;
     color: var(--on-dark-2);
@@ -1677,6 +1687,11 @@ button {
   /* Five tabs leave no room for five counts: only New, the one that asks for attention, shows its count. */
   .tabs--dock .tab:not(:first-child) .tab__n {
     display: none;
+  }
+
+  @media (max-width: 389px) {
+    .tabs--dock { left: 8px; right: 8px; padding: 6px; }
+    .tabs--dock .tab__n { display: none; }
   }
 
   .tabs--dock .tab[aria-current='page'] {
@@ -1725,8 +1740,10 @@ button {
     padding: 0;
   }
 
-  .card:first-child .card__meta,
-  .card:first-child .card__summary {
+  .card:first-child .thumb:not(:has(img)) { height: 104px; }
+  .card:first-child .card__summary { -webkit-line-clamp: 2; }
+
+  .card:first-child .card__meta {
     display: none;
   }
 
@@ -2056,6 +2073,8 @@ button {
   text-align: start;
 }
 
+.share-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
 .share-screenshot {
   display: flex;
   align-items: center;
@@ -2203,6 +2222,11 @@ button {
 }
 
 /* Inbox: "finish setting up" list */
+.grid > .setup { grid-column: 1 / -1; }
+@media (min-width: 720px) {
+  .grid > .setup { order: -1; }
+}
+
 .setup__head {
   display: flex;
   align-items: center;
@@ -2684,10 +2708,11 @@ button {
 
 .prefs-duo {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 24px;
 }
 
+.prefs > *, .prefs-duo > *, .prefs .field { min-width: 0; }
 .prefs-apps {
   display: flex;
   flex-direction: column;
@@ -2701,6 +2726,7 @@ button {
 
 .prefs-app__row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   min-height: 62px;
@@ -2710,7 +2736,8 @@ button {
 summary.prefs-app__row { list-style: none; cursor: pointer; border-radius: 18px; }
 summary.prefs-app__row::-webkit-details-marker { display: none; }
 .prefs-app[open] .prefs-app__row .btn { background: var(--ink); color: #fff; }
-.prefs-app .connect-whatsapp { max-width: none; padding: 0 16px 16px; }
+.prefs-app .connect-whatsapp .btn, .prefs-way .btn { max-width: 100%; white-space: normal; }
+.prefs-app .connect-whatsapp { grid-template-columns: minmax(0, 1fr); max-width: none; padding: 0 16px 16px; }
 
 .prefs-hook { flex-wrap: wrap; }
 .prefs-hook .prefs-app__name { flex: 0 0 110px; }
@@ -2729,7 +2756,7 @@ summary.prefs-app__row::-webkit-details-marker { display: none; }
 }
 
 .prefs-app__icon--wa { background: #25d366; color: #082818; }
-.prefs-app__name { flex: 1; min-width: 0; font-weight: 700; }
+.prefs-app__name { flex: 1 0 90px; min-width: 0; font-weight: 700; }
 .prefs-app__name small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
 
 .prefs-badge {
@@ -2750,7 +2777,7 @@ summary.prefs-app__row::-webkit-details-marker { display: none; }
 
 .prefs-way {
   display: grid;
-  grid-template-columns: 32px 1fr;
+  grid-template-columns: 32px minmax(0, 1fr);
   gap: 4px 16px;
   padding: 16px 0;
   border-top: 1px solid #e6e4ef;
@@ -2868,7 +2895,7 @@ summary.prefs-app__row::-webkit-details-marker { display: none; }
 
 @media (max-width: 860px) {
   .prefs .panel.prefs-goals,
-  .prefs-duo { grid-template-columns: 1fr; }
+  .prefs-duo { grid-template-columns: minmax(0, 1fr); }
   .prefs .panel.prefs-goals { gap: 16px; }
 }
 
@@ -2881,7 +2908,7 @@ summary.prefs-app__row::-webkit-details-marker { display: none; }
   .prefs-actions { flex-direction: column; align-items: stretch; }
   .prefs-opts,
   .prefs-data,
-  .prefs-tech dl > div { grid-template-columns: 1fr; }
+  .prefs-tech dl > div { grid-template-columns: minmax(0, 1fr); }
   .prefs-tech dd:last-child { text-align: left; }
   .prefs-tech > summary { padding: 16px 24px; }
   .prefs-tech__body { padding: 0 24px 24px; }

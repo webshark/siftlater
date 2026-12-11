@@ -593,7 +593,7 @@ test('the call that writes shareable fields never sees the reader\'s profile, no
   const prompts: string[] = [];
   globalThis.fetch = (async (_url: string, init: any) => {
     const body = JSON.parse(init.body);
-    prompts.push(body.messages.map((m: any) => m.content).join('\n'));
+    prompts.push(JSON.stringify(body.messages));
     const reply = prompts.length === 1
       ? { title: 'T', summary: 'S', takeaways: ['one'], topic: 'Work', tags: ['x'], language: 'en', recipe: null, places: [], sourceDetails: null, tools: [], checklist: null }
       : { relevance: 'Helps.', relatedNotes: ['Plan'], score: 4 };
@@ -616,6 +616,16 @@ test('the call that writes shareable fields never sees the reader\'s profile, no
     assert.ok(!prompts[1].includes('Page text.'), 'the second call reads the description, not the page');
     assert.equal(s.summary, 'S');
     assert.deepEqual([s.relevance, s.relatedNotes, s.score], ['Helps.', ['Plan'], 4]);
+    // Image captions are notes too. Inspect both the text and the multimodal message.
+    prompts.length = 0;
+    await summarize({
+      kind: 'image', source: 'Screenshot', content: '', topics: [], profile: 'PROFILE-SECRET',
+      image: { data: new Uint8Array([1, 2, 3]), mime: 'image/png' }, note: 'CAPTION-SECRET',
+    });
+    assert.equal(prompts.length, 2);
+    assert.match(prompts[0], /attached image/);
+    assert.doesNotMatch(prompts[0], /CAPTION-SECRET|PROFILE-SECRET/);
+    assert.match(prompts[1], /CAPTION-SECRET/);
     // No profile: one call, and nothing about the reader.
     prompts.length = 0;
     const plain = await summarize({ kind: 'article', source: 'example.com', content: 'Page text.', topics: [] });
@@ -1537,4 +1547,12 @@ test('MCP is opt-in and requires a usable canonical origin and owner credentials
   } finally {
     for (const [k, v] of Object.entries(previous)) v === undefined ? delete process.env[k] : (process.env[k] = v);
   }
+});
+
+test('first-save previews keep one sentence, avoid repeated titles and bound long text', async () => {
+  const { summaryPreview } = await import('./process.ts');
+  assert.equal(summaryPreview('Try the sample first. Then sign up.', null), 'Try the sample first.');
+  assert.equal(summaryPreview('כדאי להתחיל כאן. עוד משפט.', null), 'כדאי להתחיל כאן.');
+  assert.equal(summaryPreview('Same title', 'Same title'), '');
+  assert.equal(summaryPreview('🍋'.repeat(201), null), '🍋'.repeat(199) + '…');
 });

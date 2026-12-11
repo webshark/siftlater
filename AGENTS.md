@@ -178,7 +178,7 @@ Security and privacy:
   republish someone else's page. Enrichment facts (`items.extras`) are shared: they describe the item.
   So the model call that writes shared fields (`describe` in `lib/ai.ts`) never sees the owner's note, profile
   or notes, or a hostile page could have them copied there; only `connect`, which writes what stays private, does.
-  The one exception is a picture's caption, the owner's own words about that picture.
+  A picture's caption is also a private note. Only the private connection may use it.
 
 Behavior:
 - "Drop" and auto-expiry archive; nothing deletes data except the explicit Delete control on the site.

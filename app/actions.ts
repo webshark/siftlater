@@ -173,13 +173,14 @@ export async function archiveItem(form: FormData) {
 export async function saveLinks(form: FormData) {
   const user = await requireUser();
   const ids: number[] = [];
+  const seen = new Set<string>();
   for (const raw of [...new Set(form.getAll('url').map(String))].slice(0, MAX_LINKS)) {
     try {
       const url = await canonicalUrl(raw); // refuses anything that is not a public web address
-      const dup = await items.findByUrl(user.id, url);
-      if (dup?.status === 'ready') continue;
-      // Sending a link again retries one that failed or got stuck, as on Telegram.
-      ids.push(dup?.id ?? (await items.createItem(user.id, { url, ...classify(new URL(url)), chatId: user.chat_id ?? undefined })));
+      if (seen.has(url)) continue;
+      seen.add(url);
+      const { id, claimed } = await items.claimLink(user.id, { url, ...classify(new URL(url)), chatId: user.chat_id ?? undefined });
+      if (claimed) ids.push(id);
     } catch (e) {
       console.error('saveLinks: link skipped:', (e as Error)?.message);
     }

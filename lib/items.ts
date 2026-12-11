@@ -3,7 +3,7 @@
 // see, change or be matched against another user's items. The one exception is a public share link, which is
 // found by its random token alone.
 import { randomBytes } from 'node:crypto';
-import { itemMutation, sql, type MutationReceipt } from './db.ts';
+import { itemMutation, linkInsert, sql, type MutationReceipt } from './db.ts';
 import { embedSetup, expireDays, searchCutoff, sharing } from './config.ts';
 import { bust, cached, DAY, deployment, itemTag } from './cache.ts';
 import type { ExportItem } from './export.ts';
@@ -63,10 +63,11 @@ export type Item = {
 /** The "how this connects" text, or null when the model rated the item unrelated (1 of 5): it only says so. */
 export const connects = (i: Pick<Item, 'relevance' | 'score'>) => (i.score === 1 ? null : i.relevance);
 
+const STALE = "(status = 'pending' and updated_at < now() - interval '6 minutes')";
 const cols = `id, url, kind, source, title, author, thumbnail, length, note, summary, takeaways, relevance,
   related_notes, topic, topic_color, tags, status, error, viewed_at, kept, image is not null as has_image, cover is not null as has_cover, created_at,
   score, archived_at, snooze_until, share_token, share_include_screenshot, lang, extras,
-  (status = 'pending' and updated_at < now() - interval '6 minutes') as stale`;
+  ${STALE} as stale`;
 
 const asItem = (r: Record<string, any>): Item => ({ ...r, id: Number(r.id) }) as Item;
 
@@ -76,7 +77,13 @@ const WAITING = `viewed_at is null and archived_at is null and (snooze_until is 
 // The similarity floor for search by meaning is SIFT_SEARCH_CUTOFF (lib/config.ts), 0.35 by default, set by
 // hand from test queries on the gateway's default model. Other embedding models may need their own value.
 
-export async function listItems(uid: number, opts: { tab?: Tab; topic?: string; q?: string; qv?: number[] | null; shared?: boolean; limit?: number }): Promise<Item[]> {
+type ListOptions = { tab?: Tab; topic?: string; q?: string; qv?: number[] | null; shared?: boolean; limit?: number };
+
+export async function listItems(uid: number, opts: ListOptions): Promise<Item[]> {
+  return (await listPage(uid, opts)).items;
+}
+
+export async function listPage(uid: number, opts: ListOptions & { offset?: number }) {
   const tab = opts.tab ?? 'new';
   const topic = opts.topic || null;
   const q = opts.q?.trim() || null;
@@ -86,7 +93,7 @@ export async function listItems(uid: number, opts: { tab?: Tab; topic?: string; 
   const shared = Boolean(opts.shared);
   // A search looks through everything, by words and by meaning; the tabs only apply when browsing.
   const rows = await sql`
-    select * from (
+    select *, count(*) over ()::int as total_matches from (
       select ${sql.unsafe(cols)},
         (${q}::text is not null and search @@ websearch_to_tsquery('english', coalesce(${q}::text, ''))) as word_hit,
         case when ${qv}::vector is null or embedding is null or embed_model is distinct from ${model} then 0
@@ -105,9 +112,9 @@ export async function listItems(uid: number, opts: { tab?: Tab; topic?: string; 
     where ${q}::text is null or word_hit or meaning >= ${searchCutoff()}
     order by case when ${q}::text is null then 0 else word_hit::int * 0.3 + meaning end desc,
              case when ${tab} = 'new' then score end desc nulls last,
-             created_at desc
-    limit ${opts.limit ?? 200}`;
-  return rows.map(asItem);
+             created_at desc, id desc
+    limit ${opts.limit ?? 200} offset ${opts.offset ?? 0}`;
+  return { items: rows.map(asItem), total: Number(rows[0]?.total_matches ?? 0) };
 }
 
 export type Counts = Record<Tab, number> & {
@@ -232,13 +239,30 @@ export const markViewed = (uid: number, id: number) =>
   writing(id, sql`update items set viewed_at = now() where user_id = ${uid} and id = ${id} and viewed_at is null`);
 // No cache drop here on purpose: only failed or stuck items are retried, and those are never cached. A drop
 // in this request would also throw away the entry that processing fills when the item becomes ready.
-// False when the user has no such item, so the caller does not go on to process it.
+// Only one retry can acquire the item, even when the same link arrives in two chats.
 export const markPending = async (uid: number, id: number) =>
-  (await sql`update items set status = 'pending', error = null, updated_at = now() where user_id = ${uid} and id = ${id} returning id`).length > 0;
+  (await sql`update items set status = 'pending', error = null, updated_at = now()
+    where user_id = ${uid} and id = ${id} and (status = 'failed' or ${sql.unsafe(STALE)}) returning id`).length > 0;
+
 export async function findByUrl(uid: number, url: string): Promise<{ id: number; title: string | null; status: string } | null> {
   const [r] = await sql`select id, title, status from items where user_id = ${uid} and url = ${url} order by id limit 1`;
   return r ? { id: Number(r.id), title: r.title, status: r.status } : null;
 }
+/** Only a newly inserted or successfully reclaimed link should start paid work. */
+export async function claimLink(uid: number, link: { url: string; kind: string; source: string; note?: string; chatId?: number }) {
+  const { url, kind, source, note, chatId } = link;
+  const write = linkInsert(uid, url);
+  const [added] = await write`insert into items (user_id, url, kind, source, note, tg_chat_id)
+    select ${uid}, ${url}, ${kind}, ${source}, ${note?.trim() || null}, ${chatId ?? null}
+    where not exists (select 1 from items where user_id = ${uid} and url = ${url}) returning id`;
+  if (added) return { id: Number(added.id), claimed: true, title: null };
+  const existing = await findByUrl(uid, url);
+  if (!existing) throw new Error('This save was removed.');
+  const claimed = existing.status !== 'ready' && await markPending(uid, existing.id);
+  if (claimed && note) await setNote(uid, existing.id, note);
+  return { ...existing, claimed };
+}
+
 /** Back to New: unread, unarchived, unsnoozed, and its waiting time starts again. */
 export const markNew = (uid: number, id: number) => writing(id, sql`update items set viewed_at = null, archived_at = null, snooze_until = null,
   waiting_since = now(), last_call_at = null where user_id = ${uid} and id = ${id}`);
@@ -272,6 +296,22 @@ export type SharedItem = Pick<Item, 'id' | 'lang' | 'url' | 'kind' | 'source' | 
   transcript: string | null;
 };
 
+// Both paths use the same public projection. Only the screenshot opt-in differs.
+const sharedColumns = `id, lang, url, kind, source, title, author, thumbnail, length, summary, takeaways, topic, topic_color,
+      tags, cover is not null as has_cover, created_at, extras,
+      case when content like '%No transcript was available for this video%' then null
+           when kind in ('video', 'short') then nullif(btrim(content), '')
+           when kind = 'post' and content like '%Said in the video:%' then btrim(content)
+      end as transcript`;
+
+/** The owner can review the public page without creating or looking up a share token. */
+export async function previewShare(uid: number, id: number, screenshot: boolean): Promise<SharedItem | null> {
+  if (!sharing()) return null;
+  const [row] = await sql`select ${sql.unsafe(sharedColumns)}, (${screenshot} and image is not null) as has_image
+    from items where user_id = ${uid} and id = ${id} and status = 'ready'`;
+  return row ? ({ ...row, id: Number(row.id) } as SharedItem) : null;
+}
+
 /**
  * What a share link shows. Only the public parts: never your note, the "connects to your work" text (it is
  * drawn from your private notes) or the score. A video's transcript is included, since the video itself is
@@ -281,12 +321,7 @@ export type SharedItem = Pick<Item, 'id' | 'lang' | 'url' | 'kind' | 'source' | 
 export async function getShared(token: string): Promise<SharedItem | null> {
   if (!canReadShare(token)) return null;
   // The marker text is NO_TRANSCRIPT in lib/extract.ts (a test keeps the two in step).
-  const rows = await sql`select id, lang, url, kind, source, title, author, thumbnail, length, summary, takeaways, topic, topic_color,
-      tags, (share_include_screenshot and image is not null) as has_image, cover is not null as has_cover, created_at, extras,
-      case when content like '%No transcript was available for this video%' then null
-           when kind in ('video', 'short') then nullif(btrim(content), '')
-           when kind = 'post' and content like '%Said in the video:%' then btrim(content)
-      end as transcript
+  const rows = await sql`select ${sql.unsafe(sharedColumns)}, (share_include_screenshot and image is not null) as has_image
     from items where share_token = ${token} and status = 'ready'`;
   return rows[0] ? ({ ...rows[0], id: Number(rows[0].id) } as SharedItem) : null;
 }
@@ -435,8 +470,8 @@ export async function pickForToday(uid: number, n: number, exclude: number[] = [
 export const markPicked = (uid: number, id: number) => sql`update items set picked_at = now() where user_id = ${uid} and id = ${id}`;
 
 /** Snoozed items whose time has come. Their waiting time starts again from today. */
-export async function wakeSnoozed(uid: number, markPickedOnWake = true): Promise<Item[]> {
-  const rows = await sql`update items set snooze_until = null, waiting_since = now(), last_call_at = null, picked_at = case when ${markPickedOnWake} then now() else picked_at end
+export async function wakeSnoozed(uid: number): Promise<Item[]> {
+  const rows = await sql`update items set snooze_until = null, waiting_since = now(), last_call_at = null
     where user_id = ${uid} and snooze_until <= now() and archived_at is null returning ${sql.unsafe(cols)}`;
   await bust(...rows.map((r) => itemTag(Number(r.id))));
   // Opened while snoozed: nothing to bring back.

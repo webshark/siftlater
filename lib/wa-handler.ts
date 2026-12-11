@@ -113,6 +113,8 @@ async function dispatch(user: User, c: WAChat, e: WaEvent, received: Date) {
     }
     if (action === 'share') {
       if (!sharing()) return void (await send(c, say().sharingOff));
+      if ((await getItem(c.uid, card.id))?.has_image)
+        return void (await send(c, say().reviewShare, [[{ text: say().reviewButton, url: `${siteUrl()}/item/${card.id}#share` }]]));
       await setShared(c.uid, card.id, true);
       const token = (await getItem(c.uid, card.id))?.share_token;
       if (token) await send(c, say().publicLinkTo, [[{ text: say().shareButton, url: `${siteUrl()}/s/${token}` }]]);

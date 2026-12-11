@@ -8,7 +8,7 @@ import { CATEGORIES, savedAgo, topicColor } from '@/lib/topics.ts';
 import { Icon } from '@/app/_components/Icon.tsx';
 import { KeepButton } from '@/app/_components/KeepButton.tsx';
 import { ListenButton } from '@/app/_components/ListenButton.tsx';
-import { ShareButton, ShareLink } from '@/app/_components/ShareLink.tsx';
+import { ShareButton, ShareLink, ShareOptions } from '@/app/_components/ShareLink.tsx';
 import { AutoRefresh } from '@/app/_components/AutoRefresh.tsx';
 import { MarkViewed } from '@/app/_components/MarkViewed.tsx';
 import { ItemLink } from '@/app/_components/ItemLink.tsx';
@@ -342,29 +342,18 @@ export default async function ItemPage({ params }: { params: Promise<{ id: strin
             {item.status === 'ready' && sharing() && (
               <section className="panel panel--sm" id="share">
                 <h2 className="eyebrow">{ti.share}</h2>
-                {item.share_token ? (
-                  <>
-                    <p className="muted">{ti.shareOn(Boolean(transcript && ['video', 'short', 'post'].includes(item.kind)))}{hasImage && (item.share_include_screenshot ? ti.screenshotIn : ti.screenshotOut)}</p>
-                    <ShareLink url={`${siteUrl()}/s/${item.share_token}`} title={title} />
-                  </>
-                ) : (
-                  <p className="muted">{ti.shareOff}</p>
-                )}
+                <p className="muted">
+                  {ti.shareDetails}
+                  {hasImage && (item.share_token ? (item.share_include_screenshot ? ti.screenshotIn : ti.screenshotOut) : ti.reviewImage)}
+                </p>
+                {item.share_token && <ShareLink url={`${siteUrl()}/s/${item.share_token}`} title={title} />}
                 <form action={shareItem}>
                   <input type="hidden" name="id" value={item.id} />
                   <input type="hidden" name="shared" value={String(!item.share_token)} />
                   {item.share_token ? (
                     <button type="submit" className="linklike">{ti.stopSharing}</button>
                   ) : (
-                    <>
-                      {hasImage && (
-                        <label className="share-screenshot">
-                          <input type="checkbox" name="includeScreenshot" value="true" />
-                          {ti.includeScreenshot}
-                        </label>
-                      )}
-                      <button type="submit" className="btn btn--dark">{ti.createLink}</button>
-                    </>
+                    <ShareOptions id={item.id} hasImage={hasImage} />
                   )}
                 </form>
               </section>

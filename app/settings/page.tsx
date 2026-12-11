@@ -94,7 +94,7 @@ export default async function SettingsPage() {
         ...(wa ? [['WhatsApp schedules', whatsAppSchedules() ? 'Enabled' : 'Paused', 'SIFT_CHANNEL, SIFT_WHATSAPP_SCHEDULES'],
           ['WhatsApp connections', whatsAppOwnerOnly() ? 'Owner only' : 'Active accounts', 'SIFT_WHATSAPP_ACCESS']] as [string,string,string][] : []),
         ['AI model', `${PROVIDER_NAME[aiProvider()]}, ${aiModel()}${missing.length ? `. Missing: ${missing.join(', ')}` : ''}`, 'SIFT_AI, SIFT_MODEL'],
-        ['Monthly saves', limit == null || monthSaves == null ? 'No limit' : `${monthSaves} of ${limit} this month`, 'SIFT_MONTHLY_SAVES'],
+        ['Monthly reads', limit ? `${limit} per non-admin account` : 'No limit', 'SIFT_MONTHLY_SAVES'],
         ['Database', stats.db_can_change ? `Connected as ${stats.db_role}, which can also change tables` : `Connected as ${stats.db_role}: rows only, tables cannot be changed`, 'DATABASE_APP_URL'],
         ['Tables', migrateOnBuild() ? 'Created and updated by each production build on Vercel' : 'Updated by hand: npm run db:migrate', 'SIFT_MIGRATE_ON_BUILD'],
       ],
@@ -302,6 +302,7 @@ export default async function SettingsPage() {
             <span className="prefs-tile prefs-tile--pink"><Icon name="download" /></span>
             <h2>{t.data}</h2>
           </div>
+          {limit != null && monthSaves != null && <p className="muted">{t.reads(monthSaves, limit)}</p>}
           <div className="prefs-data">
             <p className="muted">{t.dataText(stats.total)}</p>
             <div className="exports">

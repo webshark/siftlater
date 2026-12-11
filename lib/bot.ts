@@ -2,7 +2,7 @@
 // digest. Everything is done for that user and their own items only.
 import { answer, embedKey, embedQuery, speak } from './ai.ts';
 import { canonicalUrl, classify, firstUrl } from './extract.ts';
-import { addNote, createItem, findByUrl, getItem, claimAudio, itemsForQuestion, nextWaiting, setNote, setShared, triage, unviewed, type Item, type Triage } from './items.ts';
+import { addNote, claimLink, createItem, findByUrl, getItem, claimAudio, itemsForQuestion, nextWaiting, setShared, triage, unviewed, type Item, type Triage } from './items.ts';
 import { processItem } from './process.ts';
 import { answerTap, botId, downloadFile, esc, linkCode, linkTap, noLinks, safe, send as sendTelegram, setKeyboard, siteUrl, tg, type Keyboard } from './telegram.ts';
 import { waEffect } from './wa-events.ts';
@@ -116,15 +116,13 @@ async function saveLink(uid: number, chatId: Chat, raw: string, note: string, se
     if (seen.has(url)) return; // the same thing twice in one message
     seen.add(url);
     const save = async () => {
-      const dup = await findByUrl(uid, url);
-      if (dup?.status === 'ready') {
-        await send(chatId, say().alreadySaved(safe(dup.title ?? url)), [[{ text: say().open, url: `${siteUrl()}/item/${dup.id}` }]],
-          typeof chatId === 'number' ? undefined : itemCard(dup.id, true));
+      const { id, claimed, title } = await claimLink(uid, { url, note, ...classify(new URL(url)), chatId: typeof chatId === 'number' ? chatId : undefined });
+      if (!claimed) {
+        await send(chatId, say().alreadySaved(safe(title ?? url)), [[{ text: say().open, url: `${siteUrl()}/item/${id}` }]],
+          typeof chatId === 'number' ? undefined : itemCard(id, true));
         return;
       }
       ackId = await ack(chatId);
-      const id = dup?.id ?? await createItem(uid, { url, note, ...classify(new URL(url)), chatId: typeof chatId === 'number' ? chatId : undefined });
-      if (dup && note) await setNote(uid, dup.id, note);
       await processItem(id, { notify: true, chat: chatId, ackId });
     };
     if (typeof chatId === 'number') await save();
@@ -478,6 +476,11 @@ export async function handleTap(user: User, q: any): Promise<void> {
     }
     if (tap.kind === 'share') {
       if (!sharing()) return void (await answerTap(q.id, t.sharingOff));
+      // Older screenshot summaries can include caption text. Review them on the private page first.
+      if ((await getItem(uid, tap.id))?.has_image) {
+        await answerTap(q.id);
+        return void (await send(chatId, t.reviewShare, [[{ text: t.reviewButton, url: `${siteUrl()}/item/${tap.id}#share` }]]));
+      }
       // A public link to the summary, sent on its own so it is easy to forward. Stop sharing on the item page in SiftLater.
       await setShared(uid, tap.id, true);
       const token = (await getItem(uid, tap.id))?.share_token;

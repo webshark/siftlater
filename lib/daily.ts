@@ -74,13 +74,20 @@ export async function runDaily(user: User, now = new Date()): Promise<string[]> 
     const t = say();
     // Snoozes end first, so an item coming back is never warned or archived on its return morning.
     await step('wake', async () => {
-      const woken = await wakeSnoozed(uid, typeof owner === 'number');
+      const woken = await wakeSnoozed(uid);
       wokenIds.push(...woken.map(i => i.id));
       if (!owner) return;
       for (const item of woken.slice(0, MAX_CARDS)) {
-        if (typeof owner === 'number') await sendCard(owner, item, t.backFromLater);
-        else await queueSchedule(owner, day, 'wake', [item.id], waText(cardText(item, t.backFromLater)), 'wake:' + item.id);
-        cards++;
+        await step('wake card', async () => {
+          if (typeof owner === 'number') {
+            await sendCard(owner, item, t.backFromLater);
+            await markPicked(uid, item.id);
+          } else {
+            // WhatsApp records the pick only when its delivery receipt arrives.
+            await queueSchedule(owner, day, 'wake', [item.id], waText(cardText(item, t.backFromLater)), 'wake:' + item.id);
+          }
+          cards++;
+        });
       }
       if (typeof owner === 'number' && woken.length > MAX_CARDS) await send(owner, t.moreBack(woken.length - MAX_CARDS));
       if (woken.length) log.push(`woke ${woken.length}`);
@@ -128,16 +135,20 @@ export async function runDaily(user: User, now = new Date()): Promise<string[]> 
       await step('pick', async () => {
         const n = Math.min(pickCount((await counts(uid)).new), MAX_CARDS - cards);
         const picks = n > 0 ? await pickForToday(uid, n, wokenIds) : [];
+        let sent = 0;
         for (const [i, item] of picks.entries()) {
           const heading = picks.length > 1 ? t.pickOf(i + 1, picks.length) : t.pick;
-          if (typeof owner !== 'number') {
-            await queueSchedule(owner, day, 'pick', [item.id], waText(cardText(item, heading)), 'pick:' + i);
-            continue;
-          }
-          await sendCard(owner, item, heading);
-          await markPicked(uid, item.id); // only once it was actually sent
+          await step('pick', async () => {
+            if (typeof owner === 'number') {
+              await sendCard(owner, item, heading);
+              await markPicked(uid, item.id);
+            } else {
+              await queueSchedule(owner, day, 'pick', [item.id], waText(cardText(item, heading)), 'pick:' + i);
+            }
+            sent++;
+          });
         }
-        if (picks.length) log.push(`picked ${picks.length}`);
+        if (sent) log.push(`picked ${sent}`);
       });
   }
 

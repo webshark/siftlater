@@ -85,6 +85,18 @@ test('expiry: nothing is archived without a warning that has aged', async () => 
   assert.deepEqual(ids(await I.dueForLastCall(U)), [], 'an archived item is not warned again');
 });
 
+test('all matching items are reachable even with identical timestamps and scores', async () => {
+  await sql`insert into items (user_id, title, status, score, topic, created_at)
+    select ${U}, 'matching item ' || i, 'ready', 4, 'Examples', now() from generate_series(1,201) i`;
+  const seen: number[] = [];
+  for (const offset of [0, 60, 120, 180]) {
+    const page = await I.listPage(U, { q: 'matching', topic: 'Examples', limit: 60, offset });
+    assert.equal(page.total, 201);
+    seen.push(...page.items.map(i => i.id));
+  }
+  assert.deepEqual(seen, Array.from({ length: 201 }, (_, i) => 201 - i));
+});
+
 test('a warned item that is snoozed comes back instead of being archived', async () => {
   const id = await item('warned', "waiting_since = now() - interval '25 days', last_call_at = now() - interval '4 days'");
   await I.triage(U, id, 'later', new Date(Date.now() + 7 * 86_400_000));
@@ -159,12 +171,16 @@ test('categories: an existing one keeps its spelling and color, a new one gets t
 
 test('share links show only the public parts, and stop working when turned off', async () => {
   const id = await item('shared', "note = 'private note', relevance = 'private relevance', score = 5, content = 'full transcript'");
+  const preview = await I.previewShare(U, id, false);
+  assert.equal((await row(id)).share_token, null);
+  assert.equal(await I.previewShare(U + 1, id, false), null);
   await I.setShared(U, id, true);
   const token = (await row(id)).share_token as string;
   assert.match(token, /^[A-Za-z0-9_-]{24}$/);
   await I.setShared(U, id, true);
   assert.equal((await row(id)).share_token, token, 'sharing again keeps the same link');
   const pub = (await I.getShared(token)) as Record<string, unknown>;
+  assert.deepEqual(preview, pub);
   assert.equal(pub.title, 'shared');
   assert.ok(Array.isArray(pub.extras), 'enrichment facts are shared');
   for (const secret of ['note', 'relevance', 'score', 'content', 'related_notes', 'share_token']) assert.ok(!(secret in pub), `${secret} must not be exposed`);
@@ -190,6 +206,8 @@ test('public links serve screenshots only when the link was created with consent
   const cover = Buffer.from([4, 5, 6]);
   const legacyToken = 'l'.repeat(24);
   await sql`update items set image = ${screenshot}, image_mime = 'image/png', share_token = ${legacyToken} where id = ${id}`;
+  assert.equal((await I.previewShare(U, id, false))?.has_image, false);
+  assert.equal((await I.previewShare(U, id, true))?.has_image, true);
   assert.equal((await I.getShared(legacyToken))?.has_image, false);
   assert.equal(await I.getSharedImage(legacyToken), null);
   assert.deepEqual(await I.getImage(U, id), { data: screenshot, mime: 'image/png' });
@@ -348,6 +366,8 @@ test('one user never sees, changes or is matched against another user\'s items',
   assert.deepEqual(await I.shelfItems(B), []);
   assert.equal(await I.getItem(B, waiting), null);
   assert.equal(await I.itemPage(B, waiting), null);
+  assert.equal(await I.previewShare(B, waiting, true), null);
+  assert.deepEqual(await I.listPage(B, { tab: 'all', limit: 60, offset: 0 }), { items: [], total: 0 });
   assert.equal(await I.getContent(B, waiting), null);
   assert.equal(await I.getImage(B, waiting), null);
   assert.deepEqual(await I.related(B, mine), []);
@@ -387,7 +407,8 @@ test('one user never sees, changes or is matched against another user\'s items',
   assert.equal(await rows(), before, 'not one column of the first user\'s items changed');
 
   // The same link saved by both is two items, one each.
-  const theirs = await I.createItem(B, { url: 'https://t.invalid/mine' });
+  const { id: theirs, claimed } = await I.claimLink(B, { url: 'https://t.invalid/mine', kind: 'article', source: 't.invalid' });
+  assert.equal(claimed, true);
   assert.notEqual(theirs, waiting);
   assert.equal((await I.findByUrl(U, 'https://t.invalid/mine'))?.id, waiting);
   assert.equal((await I.findByUrl(B, 'https://t.invalid/mine'))?.id, theirs);
@@ -414,12 +435,13 @@ test('users: a chat belongs to one user, and only active users are found by it',
 });
 
 /** Runs `fn` with Telegram's API replaced by a recorder, so nothing is sent; returns the calls made. */
-async function telegramCalls(fn: () => Promise<void>): Promise<{ method: string; body: any }[]> {
+async function telegramCalls(fn: () => Promise<void>, failAt = 0): Promise<{ method: string; body: any }[]> {
   const calls: { method: string; body: any }[] = [];
   const real = globalThis.fetch;
   globalThis.fetch = (async (url: string | URL, init?: RequestInit) => {
     if (!String(url).startsWith('https://api.telegram.org/')) return real(url, init); // the database talks over fetch too
     calls.push({ method: String(url).split('/').pop()!, body: typeof init?.body === 'string' ? JSON.parse(init.body) : (init?.body ?? {}) });
+    if (calls.length === failAt) return Response.json({ ok: false, description: 'simulated failed send' });
     return new Response(JSON.stringify({ ok: true, result: { message_id: 9 } }));
   }) as typeof fetch;
   try {
@@ -551,6 +573,40 @@ test('disconnecting Telegram: only the linked chat unlinks, a new code connects 
     saved.code === undefined ? delete process.env.TELEGRAM_LINK_CODE : (process.env.TELEGRAM_LINK_CODE = saved.code);
     saved.bot === undefined ? delete process.env.TELEGRAM_BOT_USERNAME : (process.env.TELEGRAM_BOT_USERNAME = saved.bot);
   }
+});
+
+test('a failed wake does not block the next card or give undelivered items a cooldown', async () => {
+  const { runDaily } = await import('./daily.ts');
+  const { getUser, linkChat } = await import('./users.ts');
+  process.env.SIFT_SEARCH_MEANING = 'off';
+  await linkChat(U, 910);
+  const owner = (await getUser(U))!;
+  for (let i = 1; i <= 5; i++) await item('wake-' + i, "snooze_until = now() - interval '1 hour'");
+  const calls = await telegramCalls(async () => { await forUser(owner, () => runDaily(owner)); }, 2);
+  const attempted = calls.map(c => c.body.text.match(/wake-\d/)?.[0]).filter(Boolean);
+  assert.equal(attempted.length, 4);
+  const delivered = attempted.filter((_, i) => i !== 1);
+  const picked = await sql`select title from items where user_id = ${U} and picked_at is not null`;
+  assert.deepEqual(picked.map(r => r.title).sort(), delivered.sort());
+  assert.equal((await I.pickForToday(U, 5)).length, 2);
+});
+
+test('one link can be claimed only once per new save, failure or stale attempt', async () => {
+  const link = { url: 'https://t.invalid/repeated', kind: 'article', source: 't.invalid' };
+  const claimTwice = () => Promise.all([I.claimLink(U, link), I.claimLink(U, link)]);
+  const first = await claimTwice();
+  assert.equal(first.filter(r => r.claimed).length, 1);
+  const id = first[0].id;
+  assert.equal(first[1].id, id);
+  assert.equal((await I.counts(U)).all, 1);
+  assert.equal(await I.markPending(U, id), false);
+  await sql`update items set status = 'failed' where id = ${id}`;
+  assert.equal((await claimTwice()).filter(r => r.claimed).length, 1);
+  await sql`update items set updated_at = now() - interval '7 minutes' where id = ${id}`;
+  assert.equal((await claimTwice()).filter(r => r.claimed).length, 1);
+  await sql`update items set status = 'ready' where id = ${id}`;
+  assert.equal((await I.claimLink(U, link)).claimed, false);
+  assert.equal(await I.markPending(U, id), false);
 });
 
 test('work under way sends nothing more to a Telegram chat once it is unlinked or moved', async () => {
@@ -914,8 +970,8 @@ test('WhatsApp save, paid approval, spend and triage through the chat handler', 
   assert.equal(await charges(), 1);
   assert.equal((await row(item.id)).status, 'ready');
   const saved = sent.find((s) => s.body?.buttons?.[0]?.buttonId.startsWith('keep:'))!, card = saved.id;
-  assert.match(saved.body.body, new RegExp(`^\\*Test video\\*\\nSaved ✓ · _Filed under Technology_\\n\\S+/item/${item.id}$`),
-    'the title leads in bold, then the topic in italics, then the link');
+  assert.match(saved.body.body, new RegExp(`^\\*Test video\\*\\nSaved ✓ · _Filed under Technology_\\nAn example summary\\.\\n\\S+/item/${item.id}$`),
+    'the first successful save includes a summary before the link');
   assert.deepEqual(saved.body.buttons.map((b: { buttonText: string }) => b.buttonText), ['⭐ Favorite', '⏰ Later', '📝 Summary']);
   // Summary answers once with a card of its own: the summary, its points, and the buttons to decide, Drop among them.
   const tapped = { kind: 'button' as const, text: saved.body.buttons[2].buttonId, id: crypto.randomUUID(), chat, target: card };

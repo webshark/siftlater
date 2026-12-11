@@ -60,3 +60,16 @@ export function itemMutation(uid: number, receipt?: MutationReceipt) {
     }
   };
 }
+
+/** Serialize inserts for one owner's canonical link. Take the lock in a separate statement so
+ * the insert sees the previous transaction's commit, even when the requests arrived together. */
+export function linkInsert(uid: number, url: string) {
+  return async (strings: TemplateStringsArray, ...values: unknown[]) => {
+    const db = get();
+    const [, rows] = await db.transaction([
+      db`select pg_advisory_xact_lock(hashtextextended(${url}, ${uid}::bigint))`,
+      db(strings, ...values),
+    ], { isolationLevel: 'ReadCommitted' });
+    return rows;
+  };
+}

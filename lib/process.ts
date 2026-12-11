@@ -21,6 +21,14 @@ import { say } from './i18n/bot.ts';
 // Postgres text columns reject NUL characters, which turn up in scraped pages and READMEs.
 const clean = (s: string | null | undefined) => (s ?? '').replace(/\u0000/g, '').trim();
 
+export function summaryPreview(summary: string, title: string | null): string {
+  const text = clean(summary).replace(/\s+/g, ' ');
+  const first = text.match(/^.*?[.!?。！？](?=\s|$)/u)?.[0] ?? text;
+  if (first === title) return '';
+  const chars = Array.from(first);
+  return chars.length > 200 ? chars.slice(0, 199).join('').trimEnd() + '…' : first;
+}
+
 function plainError(e: unknown, isImage: boolean): string {
   const msg = e instanceof Error ? e.message : String(e);
   // The free model cannot look at images; say so instead of showing a bare API error.
@@ -165,7 +173,7 @@ export async function processItem(id: number, opts: { notify: boolean; chat?: Ch
     const stored = extras.length ? extras : previous.filter(e => ['repo', 'recipe', 'place', 'checklist'].includes(e.type));
     // Keep a copy of thumbnails whose links expire. Failing to get one is not worth failing the save.
     const cover = !image && expiringImage(ex.thumbnail) ? await fetchImage(ex.thumbnail!).catch(() => null) : null;
-    await sql`update items set
+    const [saved] = await sql`update items set
         cover = coalesce(${cover ? `\\x${cover.data.toString('hex')}` : null}::bytea, cover),
         cover_mime = coalesce(${cover?.mime ?? null}, cover_mime),
         kind = ${ex.kind}, source = ${clean(ex.source)}, title = ${title}, author = ${clean(ex.author) || null},
@@ -177,7 +185,9 @@ export async function processItem(id: number, opts: { notify: boolean; chat?: Ch
         related_notes = ${JSON.stringify(relatedNotes)}::jsonb,
         topic = ${topic}, topic_color = ${topicColor}, tags = ${JSON.stringify(s.tags.slice(0, 5).map(clean))}::jsonb,
         status = 'ready', error = null, updated_at = now()
-      where user_id = ${uid} and id = ${id}`;
+      where user_id = ${uid} and id = ${id}
+      returning not exists (select 1 from items where user_id = ${uid} and id <> ${id} and status = 'ready') as first_ready`;
+    if (!saved) return; // Removed while processing.
 
     // Pre-cache: load the finished page data into the cache now, so the first open does not wait for the
     // database. (No drop first: nothing is cached for an item that was not ready, see itemPage.)
@@ -199,8 +209,10 @@ export async function processItem(id: number, opts: { notify: boolean; chat?: Ch
       const text = typeof chatId === 'number'
         ? `<b>${t.saved}</b> ${name}\n<i>${filed ? filed + '.' : t.savedNoTopic}</i>`
         : `<b>${name}</b>\n${t.savedTick} · <i>${filed || t.noTopic}</i>`;
+      // Show what was learned on the first successful save. Keep subsequent confirmations short.
+      const preview = saved.first_ready ? summaryPreview(s.summary, title) : '';
       // A failed confirmation must not undo a successful save.
-      await update(chatId, opts.ackId, text, cardButtons(id), itemCard(id, true)).catch((e) =>
+      await update(chatId, opts.ackId, preview ? `${text}\n${safe(preview)}` : text, cardButtons(id), itemCard(id, true)).catch((e) =>
         console.error('confirmation not sent:', (e as Error)?.message),
       );
     }

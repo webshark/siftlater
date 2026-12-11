@@ -17,11 +17,16 @@
   <sub><a href="https://siftlater.com/launch.mp4">Watch the full 43-second film</a>.</sub>
 </p>
 
-Send a link or a screenshot to your SiftLater chat in Telegram or WhatsApp. SiftLater reads it, summarizes it in its own language, says
-how it helps with what you are working toward, files it under a topic and lists it on a private site you open
-from your phone or desktop. Each morning it picks what matters most to your goals, and what you never open is
-archived after a last call. It runs on your own Vercel account or on any machine with Docker,
-with the AI provider you choose.
+Send a link or screenshot on Telegram or WhatsApp. SiftLater summarizes it, files it by topic and brings back
+up to three saves in the morning. Run it on Vercel or Docker with the AI provider you choose.
+
+**Yesterday** you saved a video about letting people try a product before signup. **This morning** it comes
+back in chat. If you’ve added an onboarding goal, the saved page can suggest a next step, like letting visitors
+try a sample dashboard. Favorite it, bring it back later or mark it done.
+
+[Run it with Docker](#run-it-with-docker) · [Join the hosted beta waitlist](https://app.siftlater.com/login?join=1)
+
+If you’d like to follow the project, give [SiftLater a star on GitHub](https://github.com/webshark/siftlater).
 
 ## Quick start
 
@@ -126,7 +131,7 @@ To update: `git pull && docker compose up -d --build` (the tables are updated be
 - **Sunday:** a digest of what is waiting, most relevant first, and one favorite item brought back. `/digest` sends it now.
 - **Play it here:** videos, posts and audio from YouTube, TikTok, Instagram, X, Vimeo, Spotify and a few more play on the item page after one tap.
 - **Shelves:** one page that gathers what your items hold: Coming up (events, deals ending, application deadlines), Cookbook, Reading list, Watch and listen, and Places by area.
-- **Site:** New, Viewed, Favorites, Archive and Everything tabs; search by words and by meaning; public share links per item (the Shared chip lists them); add it to your phone's home screen to open it like an app.
+- **Site:** New, Viewed, Favorites, Archive and Everything tabs; search by words and by meaning; a private preview before sharing an item publicly (the Shared chip lists public links); add it to your phone's home screen to open it like an app.
 - **Languages:** the site comes in English (the default) and Hebrew, which reads right to left. Each person picks theirs on the Settings page. A saved item keeps its own language and direction, so an English article stays left to right on a Hebrew page and the other way round. See [Languages](#languages).
 - **Export:** Settings has two downloads of everything you saved: a JSON file with all the text (summaries, notes, full text) and a CSV for a spreadsheet. Pictures are not included.
 

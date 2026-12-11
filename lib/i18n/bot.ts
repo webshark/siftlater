@@ -92,6 +92,8 @@ const en = {
   topFive: 'Your top five in SiftLater',
   listenOff: 'Listen is turned off.',
   makingAudio: 'Making the audio. It takes a few seconds.',
+  reviewShare: 'Check the summary before sharing. It may contain text from your screenshot or an older caption.',
+  reviewButton: 'Review and share',
   sharingOff: 'Sharing is turned off.',
   linkReady: 'Public link ready',
   stopSharing: 'Stop sharing in SiftLater',
@@ -112,7 +114,7 @@ const en = {
     slow: 'That took too long. Press Retry to try again.',
     plan: 'The AI model is not available on the current plan.',
     unreadable: 'The AI model gave an answer that could not be read. Try again.',
-    monthly: (limit: number) => `This month's ${limit} saves are used up. The link is kept: press Retry on it next month.`,
+    monthly: (limit: number) => `You’ve used all ${limit} reads this month. Failed attempts and retries count. Your item is saved. Try again next month.`,
   },
 
   // Morning run
@@ -235,6 +237,8 @@ const he: BotStrings = {
   topFive: 'חמשת הראשונים שלך ב־SiftLater',
   listenOff: 'ההאזנה כבויה.',
   makingAudio: 'ההקלטה בהכנה. זה לוקח כמה שניות.',
+  reviewShare: 'לפני השיתוף כדאי לבדוק אם הסיכום כולל טקסט מצילום המסך או מכיתוב ישן.',
+  reviewButton: 'בדיקה ושיתוף',
   sharingOff: 'השיתוף כבוי.',
   linkReady: 'הקישור הציבורי מוכן',
   stopSharing: 'הפסקת השיתוף ב־SiftLater',
@@ -254,7 +258,7 @@ const he: BotStrings = {
     slow: 'זה לקח יותר מדי זמן. אפשר ללחוץ על ניסיון חוזר.',
     plan: 'מודל ה־AI לא זמין בתוכנית הנוכחית.',
     unreadable: 'מודל ה־AI החזיר תשובה שאי אפשר לקרוא. אפשר לנסות שוב.',
-    monthly: (limit) => `${limit} השמירות של החודש נוצלו. הקישור נשמר: אפשר ללחוץ עליו על ניסיון חוזר בחודש הבא.`,
+    monthly: (limit) => `ניצלת את כל ${limit} הקריאות החודשיות, כולל ניסיונות שנכשלו וניסיונות חוזרים. הפריט נשמר. אפשר לנסות שוב בחודש הבא.`,
   },
 
   backFromLater: 'חזר מ"אחר כך"',

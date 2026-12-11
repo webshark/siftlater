@@ -1,7 +1,9 @@
+import { Fragment } from 'react';
+import { redirect } from 'next/navigation';
 import { retry } from '@/app/actions.ts';
 import { requireUser, uiText } from '@/lib/session.ts';
 import type { Strings } from '@/lib/i18n/index.ts';
-import { counts as getCounts, listItems, topics as getTopics, type Item, type Tab } from '@/lib/items.ts';
+import { counts as getCounts, listPage, topics as getTopics, type Item, type Tab } from '@/lib/items.ts';
 import { ChatConnection } from '@/app/_components/ChatConnection.tsx';
 import { connectLink } from '@/lib/telegram.ts';
 import { embedKey, embedQuery } from '@/lib/ai.ts';
@@ -46,11 +48,22 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<Re
   const topic = first(sp.topic)?.trim() || undefined;
   const q = first(sp.q)?.trim() || undefined;
   const shared = first(sp.shared) === '1';
+  const limit = 60;
+  const requested = Number(first(sp.page));
+  const page = Number.isSafeInteger(requested * limit) && Number.isInteger(requested) && requested > 0 ? requested : 1;
+  const pageHref = (n: number) => {
+    const p = new URLSearchParams({ tab: tabParam(tab) });
+    if (q) p.set('q', q);
+    if (topic) p.set('topic', topic);
+    if (shared) p.set('shared', '1');
+    if (n > 1) p.set('page', String(n));
+    return `/?${p}`;
+  };
 
   // Search by meaning when the embedding service answers; plain word search when it does not.
   const qv = q && embedKey() ? await embedQuery(q).catch(() => null) : null;
-  const [items, counts, topicList, tgLink, hidden, goals, savedFromWeb, ua, t] = await Promise.all([
-    listItems(user.id, { tab, topic, q, qv, shared }),
+  const [{ items, total }, counts, topicList, tgLink, hidden, goals, savedFromWeb, ua, t] = await Promise.all([
+    listPage(user.id, { tab, topic, q, qv, shared, limit, offset: (page - 1) * limit }),
     getCounts(user.id),
     getTopics(user.id),
     connectLink(user).catch(() => null),
@@ -60,13 +73,14 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<Re
     headers().then((h) => h.get('user-agent')),
     uiText(),
   ]);
+  if (!items.length && page > 1) redirect(pageHref(1));
   const ti = t.inbox;
 
   const head = q
-    ? { heading: ti.results(q), sub: items.length === 0 ? ti.nothingMatched : ti.found(items.length) }
+    ? { heading: ti.results(q), sub: items.length === 0 ? ti.nothingMatched : ti.found(total) }
     : shared
-      ? { heading: ti.shared(items.length), sub: ti.sharedSub }
-      : copy(tab, topic ? items.length : counts[tab], expireDays(user), ti);
+      ? { heading: ti.shared(total), sub: ti.sharedSub }
+      : copy(tab, topic ? total : counts[tab], expireDays(user), ti);
 
   const chipHref = (t: string) => {
     const p = new URLSearchParams({ tab: tabParam(tab) });
@@ -95,6 +109,10 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<Re
       </div>
     );
   }
+
+  const setup = page === 1 && !q && !shared && !hidden && (
+    <Setup t={t.setup} steps={setupSteps({ goals: Boolean(goals), savedFromWeb: Boolean(savedFromWeb), platform: platformOf(ua) }, t)} />
+  );
 
   return (
     <div className="page">
@@ -159,9 +177,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<Re
 
         <ChatConnection user={user} telegramLink={tgLink} inbox refreshOnConnect={Boolean(q)} />
 
-        {!q && !shared && !hidden && (
-          <Setup t={t.setup} steps={setupSteps({ goals: Boolean(goals), savedFromWeb: Boolean(savedFromWeb), platform: platformOf(ua) }, t)} />
-        )}
+        {!items.length && setup}
 
         {counts.all === 0 ? (
           <div className="empty">
@@ -174,8 +190,11 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<Re
 
         {items.length > 0 && (
           <div className="grid">
-            {items.map((item) => (
-              <Card key={item.id} item={item} tz={timeZone(user.timezone)} t={t} />
+            {items.map((item, i) => (
+              <Fragment key={item.id}>
+                <Card item={item} tz={timeZone(user.timezone)} t={t} />
+                {i === 0 && setup}
+              </Fragment>
             ))}
             {(user.chat_id || user.wa_chat_id) && (
               <aside className="cta on-dark">
@@ -187,6 +206,14 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<Re
               </aside>
             )}
           </div>
+        )}
+
+        {total > limit && (
+          <nav className="inbox-pages" aria-label={ti.pages}>
+            {page > 1 && <a className="btn btn--soft" href={pageHref(page - 1)}>{ti.previous}</a>}
+            <span>{ti.pageOf(page, Math.ceil(total / limit))}</span>
+            {page * limit < total && <a className="btn btn--soft" href={pageHref(page + 1)}>{ti.next}</a>}
+          </nav>
         )}
 
         <InboxFooter t={t} />

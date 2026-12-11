@@ -193,9 +193,11 @@ export const isRtl = (lang: string | null | undefined) => ['he', 'ar', 'fa', 'ur
  * field. The second, only when there is a profile, writes what only the reader sees: how it connects.
  */
 export async function summarize(input: SummarizeInput): Promise<Summary> {
-  const item = await describe(input);
+  // Screenshot captions are stored as editable private notes too.
+  const { profile, notes, note, ...source } = input;
+  const item = await describe(source);
   const none = { relevance: '', relatedNotes: [], score: null };
-  if (!input.profile) return { ...item, ...none };
+  if (!profile) return { ...item, ...none };
   // Optional, like every enrichment: a failure here must not fail the save.
   const connection = await connect(input, item).catch((e) => {
     console.error('relevance failed:', (e as Error)?.message);
@@ -204,7 +206,7 @@ export async function summarize(input: SummarizeInput): Promise<Summary> {
   return { ...item, ...connection };
 }
 
-async function describe(input: SummarizeInput): Promise<z.infer<typeof Summary>> {
+async function describe(input: Omit<SummarizeInput, 'note' | 'notes' | 'profile'>): Promise<z.infer<typeof Summary>> {
   const known = scriptLanguage(`${input.title ?? ''}\n${input.content}`);
   const system = [
     'You file things one person saved to read or watch later. Write in plain words.',
@@ -236,9 +238,6 @@ async function describe(input: SummarizeInput): Promise<z.infer<typeof Summary>>
   ].filter(Boolean).join('\n');
   const text = [
     `Kind: ${input.kind}.`,
-    // A picture's caption is often all there is to say what it is, and it is the reader's own words about this
-    // one item, so it is the one exception. Elsewhere the note is the reader's and stays with connect().
-    input.image && input.note && `The reader's caption: ${input.note}`,
     input.image
       ? [found && wrap('content', found), 'The item is the attached image. Read any text in it and describe what it shows.'].filter(Boolean).join('\n')
       : wrap('content', [found, clip(input.content) || '(no text could be read from this link)'].filter(Boolean).join('\n\n')),
@@ -256,7 +255,8 @@ async function describe(input: SummarizeInput): Promise<z.infer<typeof Summary>>
         content: input.image
           ? [
               { type: 'text', text },
-              { type: 'file', mediaType: input.image.mime, data: input.image.data },
+              // The Ollama adapter expects inline image bytes as base64.
+              { type: 'file', mediaType: input.image.mime, data: Buffer.from(input.image.data).toString('base64') },
             ]
           : text,
       },

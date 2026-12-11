@@ -40,3 +40,23 @@ export function ShareButton({ url, title }: { url: string | null; title: string 
     <a className="btn btn--soft icon-phone" href="#share" title={t.makeLink}>{label}</a>
   );
 }
+
+/** The preview follows the checkbox. Only the form submit actually publishes anything. */
+export function ShareOptions({ id, hasImage }: { id: number; hasImage: boolean }) {
+  const t = useText().item;
+  const [include, setInclude] = useState(false);
+  return (
+    <>
+      {hasImage && (
+        <label className="share-screenshot">
+          <input type="checkbox" name="includeScreenshot" value="true" checked={include} onChange={e => setInclude(e.target.checked)} />
+          {t.includeScreenshot}
+        </label>
+      )}
+      <div className="share-actions">
+        <a href={`/item/${id}/preview${include ? '?screenshot=1' : ''}`} className="btn btn--soft" target="_blank" rel="noopener">{t.preview}</a>
+        <button type="submit" className="btn btn--dark">{t.createLink}</button>
+      </div>
+    </>
+  );
+}
