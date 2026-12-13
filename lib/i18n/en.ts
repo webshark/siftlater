@@ -154,6 +154,9 @@ export const en = {
     transcript: 'Show transcript',
     /** Around the link to SiftLater: "Summarized with SiftLater." */
     summarized: ['Summarized with ', '.'],
+    /** Shown when SIFT_SHARE_INVITE is set, before a link to it. */
+    invite: 'Want summaries like this for the links you save?',
+    inviteLink: 'Try SiftLater',
   },
   shelves: {
     title: 'Shelves',

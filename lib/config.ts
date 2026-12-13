@@ -125,6 +125,9 @@ export function language(p: Prefs = {}): Lang {
 export const dailyPick = (p: Prefs = {}) => p.daily_pick ?? on('SIFT_DAILY_PICK');
 export const sharing = () => on('SIFT_SHARING');
 
+/** Where a shared page invites its visitors to try SiftLater, or null for no invitation. Web addresses only. */
+export const shareInvite = () => (/^https?:\/\//i.test(env('SIFT_SHARE_INVITE')) ? env('SIFT_SHARE_INVITE') : null);
+
 /** Item pages from the data cache. Off where scheduled jobs run in their own process (scripts/scheduler.mjs). */
 export const pageCache = () => on('SIFT_PAGE_CACHE');
 

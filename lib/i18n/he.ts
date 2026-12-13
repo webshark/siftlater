@@ -152,6 +152,8 @@ export const he: Strings = {
     shared: 'שותף מ־SiftLater',
     transcript: 'הצגת התמליל',
     summarized: ['סוכם בעזרת ', '.'],
+    invite: 'רוצים סיכומים כאלה לקישורים ששומרים?',
+    inviteLink: 'לנסות את SiftLater',
   },
   shelves: {
     title: 'מדפים',

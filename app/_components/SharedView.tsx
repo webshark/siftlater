@@ -9,7 +9,7 @@ import { Credit } from '@/app/_components/Credit.tsx';
 import { isRtl } from '@/lib/ai.ts';
 import { labels } from '@/lib/labels.ts';
 import { isHttp } from '@/app/_components/format.ts';
-import { SOURCE_URL } from '@/lib/config.ts';
+import { SOURCE_URL, shareInvite } from '@/lib/config.ts';
 import { checklistOf, placesOf, recipeOf } from '@/lib/extras.ts';
 import { CatalogSection } from '@/app/_components/CatalogSection.tsx';
 import { ChecklistSection, PlacesSection, RecipeSection } from '@/app/_components/Extras.tsx';
@@ -27,6 +27,7 @@ export async function SharedView({ item, token }: { item: SharedItem; token?: st
   const recipe = recipeOf(item.extras);
   const places = placesOf(item.extras);
   const checklist = checklistOf(item.extras);
+  const invite = shareInvite();
 
   return (
     <div className="page">
@@ -121,6 +122,7 @@ export async function SharedView({ item, token }: { item: SharedItem; token?: st
         </article>
 
         <footer className="foot" lang={uiLang} dir={dirOf(uiLang)} data-ui>
+          {invite && <p>{ui.share.invite} <a href={invite}>{ui.share.inviteLink}</a></p>}
           <p className="muted">{ui.share.summarized[0]}<a href={SOURCE_URL} target="_blank" rel="noopener">SiftLater</a>{ui.share.summarized[1]}</p>
           <Credit />
         </footer>

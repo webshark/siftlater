@@ -62,6 +62,7 @@ API Read Access Token. Semantic Scholar accepts an optional key for authenticate
 | `SIFT_TIMEZONE` | IANA name | `UTC` | For the 09:00 runs and snooze dates. Like every setting on Vercel, a change applies from the next deploy |
 | `SIFT_LANGUAGE` | `en`, `he` | `en` | The language of the site (not of summaries, which keep the item's own). See "Languages" in the README |
 | `SITE_URL` | address | the Vercel production address | Used in bot links |
+| `SIFT_SHARE_INVITE` | web address | none | Shared pages end with "Want summaries like this for the links you save? Try SiftLater", linking here. Unset, they only credit SiftLater |
 | `GITHUB_TOKEN` | token | none | Higher GitHub API limits for repo links. Private repos are never read, but a token with no repository access is enough (a classic token with no scopes, or a fine-grained one for public repositories only) |
 | `GOOGLE_MAPS_API_KEY` | key | none | Places named in an item get map links that open the exact place, not a search. Needs the Places API (New). Asks Google for the place's id only, which Google does not charge for |
 | `SIFT_MIGRATE_ON_BUILD` | `on`, unset | unset | On Vercel, each production build creates or updates the tables before building, so `npm run db:migrate` is not needed. The Deploy button sets it. Preview builds never touch the tables. A release with a second migration step (`--before-deploy`) still needs `npm run db:migrate` once after it is live |
