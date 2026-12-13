@@ -24,25 +24,14 @@ up to three saves in the morning. Run it on Vercel or Docker with the AI provide
 back in chat. If you’ve added an onboarding goal, the saved page can suggest a next step, like letting visitors
 try a sample dashboard. Favorite it, bring it back later or mark it done.
 
-[Run it with Docker](#run-it-with-docker) · [Join the hosted beta waitlist](https://app.siftlater.com/login?join=1)
+[Deploy to Vercel](#deploy-button) · [Run it with Docker](#run-it-with-docker) · [Join the hosted beta waitlist](https://app.siftlater.com/login?join=1)
 
 If you’d like to follow the project, give [SiftLater a star on GitHub](https://github.com/webshark/siftlater).
 
 ## Quick start
 
-You need a Telegram bot or a linked WhatsApp number, a database and an AI key, so it takes longer than 30 seconds. A coding agent does the
-rest. Paste this into Claude Code, Codex, Cursor or another coding agent:
-
-```text
-Set up SiftLater for me on Vercel: clone https://github.com/webshark/siftlater and follow
-SETUP-WITH-AN-AGENT.md in it, step by step.
-```
-
-It clones the code, creates the Vercel project and database, generates the private values, deploys, and
-connects your chat. It asks whether you want Telegram, WhatsApp or both. You do the parts only a person can:
-signing in to Vercel, creating the Telegram bot or linking the WhatsApp number, pasting your AI key, and
-anything that costs money. It runs on Vercel's free plan. To do it by hand, see
-[Setup](#setup).
+You need a Telegram bot or a linked WhatsApp number, a database and an AI key. There are three ways to set it up:
+the [Deploy button](#deploy-button), [a coding agent](#with-a-coding-agent) or [Docker](#run-it-with-docker).
 
 ### Deploy button
 
@@ -72,6 +61,21 @@ When the deploy is done: open the site, sign in, open **Settings** (link at the 
 For WhatsApp, or another AI provider than the Vercel AI Gateway, add the settings from
 [Configuration](docs/configuration.md) to the Vercel project afterwards and redeploy. To update later, bring this
 repository's new commits into your copy on GitHub; the build updates the tables.
+
+### With a coding agent
+
+A coding agent can do the setup for you. Paste this into Claude Code, Codex, Cursor or another coding agent:
+
+```text
+Set up SiftLater for me on Vercel: clone https://github.com/webshark/siftlater and follow
+SETUP-WITH-AN-AGENT.md in it, step by step.
+```
+
+It clones the code, creates the Vercel project and database, generates the private values, deploys, and
+connects your chat. It asks whether you want Telegram, WhatsApp or both. You do the parts only a person can:
+signing in to Vercel, creating the Telegram bot or linking the WhatsApp number, pasting your AI key, and
+anything that costs money. It runs on Vercel's free plan. To do it by hand, see
+[Setup](#setup).
 
 ### Run it with Docker
 
@@ -137,7 +141,7 @@ To update: `git pull && docker compose up -d --build` (the tables are updated be
 
 ### Enrichments
 
-SiftLater adds 32 kinds of Enrichments in both the self-hosted and hosted apps. A recipe gets ingredients
+SiftLater adds 33 kinds of Enrichments in both the self-hosted and hosted apps. A recipe gets ingredients
 you can tick off. A city guide gets map links. A job post gets the location, salary and application deadline
 when listed. A tutorial can give you steps to follow and exact snippets to copy.
 

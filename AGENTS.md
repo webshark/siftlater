@@ -97,7 +97,8 @@ Run `npm run typecheck && npm test` before you finish any change, and `npm run t
 | `scripts/set-webhook.mjs` | `npm run webhook`: points the Telegram bot at the site, with the secret and `callback_query` |
 | `SETUP-WITH-AN-AGENT.md` | Step-by-step Vercel setup written for a coding agent; keep it true when setup changes |
 | `docs/configuration.md` | Every optional setting, the AI provider table and switching providers; the README links to it |
-| `docs/email-plan.md`, `docs/mcp-plan.md` | Plans only. Neither is built, so do not take them for features |
+| `docs/email-plan.md` | A plan only. It is not built, so do not take it for a feature |
+| `docs/mcp-plan.md` | How the MCP server was built and rolled out. The server itself is shipped (README, "Connect an AI assistant to your library") |
 | `lib/auth.ts`, `lib/session.ts`, `proxy.ts` | Password gate and session cookie (signed for one user id); `requireUser()` loads the user |
 | `app/page.tsx`, `app/item/[id]/page.tsx` | Inbox and item page (server components) |
 | `app/shelves/page.tsx`, `lib/shelves.ts` | Shelves: saves gathered across items by their Enrichments (Coming up, Cookbook, Reading list, Watch, listen and play, Places and Trips, Toolbox, Guides, Prompts and snippets). A new shelf type also goes in `SHELF_TYPES` (`lib/items.ts`); a test fails otherwise |
