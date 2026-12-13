@@ -61,6 +61,38 @@ test('tabs: an item is in exactly the lists its state says', async () => {
   assert.ok(viewed);
 });
 
+test('filters: platform, type and when it was saved', async () => {
+  const yt = await item('yt', "source = 'YouTube', kind = 'video', created_at = now() - interval '2 days'");
+  const short = await item('short', "source = 'TikTok', kind = 'short', created_at = now() - interval '20 days'");
+  const old = await item('old', "source = 'YouTube', kind = 'video', created_at = now() - interval '400 days'");
+  const post = await item('post', "source = 'X', kind = 'post', archived_at = now(), created_at = now() - interval '100 days'");
+  const all = (o: object) => I.listItems(U, { tab: 'all', ...o }).then(ids);
+  assert.deepEqual(await all({ source: 'YouTube' }), [yt, old]);
+  assert.deepEqual(await all({ kind: 'short' }), [short]);
+  assert.deepEqual(await all({ since: 'week' }), [yt]);
+  assert.deepEqual(await all({ since: 'month' }), [yt, short]);
+  assert.deepEqual(await all({ since: 'year' }), [yt, short, post]);
+  assert.deepEqual(await all({ since: 'older' }), [old]);
+  assert.deepEqual(await all({ source: 'YouTube', since: 'year' }), [yt], 'filters combine');
+  assert.deepEqual(ids(await I.listItems(U, { tab: 'archive', kind: 'post' })), [post], 'and work within a tab');
+  assert.deepEqual(ids(await I.listItems(U, { tab: 'archive', kind: 'video' })), []);
+  assert.deepEqual(await I.facets(U), { sources: ['YouTube', 'TikTok', 'X'], kinds: ['video', 'post', 'short'] });
+});
+
+test('the length filter reads the lengths the extractor writes', async () => {
+  const { minutes } = await import('./extract.ts');
+  const clip = await item('clip', `length = '${minutes(45)}'`);
+  const talk = await item('talk', `length = '${minutes(12 * 60)}'`);
+  const film = await item('film', `length = '${minutes(95 * 60)}'`);
+  const essay = await item('essay', "length = '7 min read'"); // the article reader's format, lib/extract.ts
+  await item('repo', "length = 'owner/repo'");
+  await item('none');
+  const by = (length: I.Length) => I.listItems(U, { tab: 'all', length }).then(ids);
+  assert.deepEqual(await by('short'), [clip]);
+  assert.deepEqual(await by('medium'), [essay, talk]);
+  assert.deepEqual(await by('long'), [film]);
+});
+
 test('New is sorted by how much an item matters, then by age', async () => {
   const low = await item('low', 'score = 1');
   const none = await item('none');
@@ -362,6 +394,7 @@ test('one user never sees, changes or is matched against another user\'s items',
   assert.deepEqual(await I.listItems(B, { tab: 'all' }), []);
   assert.deepEqual(await I.listItems(B, { q: 'mine', qv: [1, 0, 0] }), []);
   assert.deepEqual(await I.topics(B), []);
+  assert.deepEqual(await I.facets(B), { sources: [], kinds: [] });
   assert.equal((await I.counts(U)).shelves, 1);
   assert.deepEqual(await I.shelfItems(B), []);
   assert.equal(await I.getItem(B, waiting), null);

@@ -396,6 +396,22 @@ button {
   margin-top: -16px;
 }
 
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: -16px;
+}
+
+.filters .field {
+  width: auto;
+  max-width: 100%;
+  min-height: 44px;
+  height: 44px;
+  font-size: 14px;
+}
+
 .topics__label {
   margin-inline-end: 4px;
   font-size: 13px;

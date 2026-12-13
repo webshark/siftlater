@@ -77,7 +77,25 @@ const WAITING = `viewed_at is null and archived_at is null and (snooze_until is 
 // The similarity floor for search by meaning is SIFT_SEARCH_CUTOFF (lib/config.ts), 0.35 by default, set by
 // hand from test queries on the gateway's default model. Other embedding models may need their own value.
 
-type ListOptions = { tab?: Tab; topic?: string; q?: string; qv?: number[] | null; shared?: boolean; limit?: number };
+/** How long ago an item was saved: within the last week, month or year, or before that. */
+export type Since = 'week' | 'month' | 'year' | 'older';
+export const SINCES: Since[] = ['week', 'month', 'year', 'older'];
+const SINCE_DAYS: Record<Since, number> = { week: 7, month: 30, year: 365, older: 365 };
+
+/** How long an item takes: under 5 minutes, 5 to 20, or over 20. */
+export type Length = 'short' | 'medium' | 'long';
+export const LENGTHS: Length[] = ['short', 'medium', 'long'];
+// ponytail: minutes are read from the shown text ("45 sec", "12 min", "6 min read", from minutes() and the article
+// reader in lib/extract.ts), so no column or backfill is needed. A test fails if those formats change; a repository's
+// "owner/repo" and an empty length match no bucket. Store a number instead if lengths ever get another format.
+const MINUTES = `(case when length ~ '^[0-9]+ sec$' then 0
+  when length ~ '^[0-9]+ min( read)?$' then split_part(length, ' ', 1)::int end)`;
+
+type ListOptions = {
+  tab?: Tab; topic?: string; q?: string; qv?: number[] | null; shared?: boolean; limit?: number;
+  /** Filters: the platform (`source`), the content type (`kind`) and when it was saved. */
+  source?: string; kind?: string; since?: Since; length?: Length;
+};
 
 export async function listItems(uid: number, opts: ListOptions): Promise<Item[]> {
   return (await listPage(uid, opts)).items;
@@ -91,6 +109,11 @@ export async function listPage(uid: number, opts: ListOptions & { offset?: numbe
   // Only vectors made by the current model are comparable (and of the same size) with the query's.
   const model = embedSetup()?.key ?? null;
   const shared = Boolean(opts.shared);
+  const source = opts.source || null;
+  const kind = opts.kind || null;
+  const days = opts.since ? SINCE_DAYS[opts.since] : null;
+  const older = opts.since === 'older';
+  const length = opts.length ?? null;
   // A search looks through everything, by words and by meaning; the tabs only apply when browsing.
   const rows = await sql`
     select *, count(*) over ()::int as total_matches from (
@@ -107,6 +130,13 @@ export async function listPage(uid: number, opts: ListOptions & { offset?: numbe
              or (${tab} = 'keep' and kept)
              or (${tab} = 'archive' and archived_at is not null))
         and (${topic}::text is null or topic = ${topic})
+        and (${source}::text is null or source = ${source})
+        and (${kind}::text is null or kind = ${kind})
+        and (${length}::text is null
+             or (${length} = 'short' and ${sql.unsafe(MINUTES)} < 5)
+             or (${length} = 'medium' and ${sql.unsafe(MINUTES)} between 5 and 20)
+             or (${length} = 'long' and ${sql.unsafe(MINUTES)} > 20))
+        and (${days}::int is null or (created_at >= now() - make_interval(days => ${days}::int)) <> ${older})
         and (not ${shared} or share_token is not null)
     ) x
     where ${q}::text is null or word_hit or meaning >= ${searchCutoff()}
@@ -155,6 +185,19 @@ export async function topics(uid: number): Promise<{ topic: string; n: number; c
   return (await sql`
     select topic, count(*)::int as n, min(topic_color)::int as color from items where user_id = ${uid} and topic is not null
     group by topic order by n desc, topic`) as { topic: string; n: number; color: number | null }[];
+}
+
+/** The platforms and content types a user's items come in, most used first: the choices of the list's filters. */
+export async function facets(uid: number): Promise<{ sources: string[]; kinds: string[] }> {
+  const rows = (await sql`
+    select 'source' as f, source as v, count(*) as n from items where user_id = ${uid} and source is not null group by source
+    union all
+    select 'kind', kind, count(*) from items where user_id = ${uid} group by kind
+    order by n desc, v`) as { f: string; v: string }[];
+  return {
+    sources: rows.filter((r) => r.f === 'source').map((r) => r.v),
+    kinds: rows.filter((r) => r.f === 'kind').map((r) => r.v),
+  };
 }
 
 export async function getItem(uid: number, id: number): Promise<Item | null> {

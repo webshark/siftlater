@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { retry } from '@/app/actions.ts';
 import { requireUser, uiText } from '@/lib/session.ts';
 import type { Strings } from '@/lib/i18n/index.ts';
-import { counts as getCounts, listPage, topics as getTopics, type Item, type Tab } from '@/lib/items.ts';
+import { counts as getCounts, facets as getFacets, LENGTHS, listPage, SINCES, topics as getTopics, type Item, type Tab } from '@/lib/items.ts';
 import { ChatConnection } from '@/app/_components/ChatConnection.tsx';
 import { connectLink } from '@/lib/telegram.ts';
 import { embedKey, embedQuery } from '@/lib/ai.ts';
@@ -18,6 +18,7 @@ import { Thumb } from '@/app/_components/Thumb.tsx';
 import { DeleteButton } from '@/app/_components/DeleteButton.tsx';
 import { AutoRefresh } from '@/app/_components/AutoRefresh.tsx';
 import { Credit } from '@/app/_components/Credit.tsx';
+import { FilterForm } from '@/app/_components/FilterForm.tsx';
 import { ItemLink } from '@/app/_components/ItemLink.tsx';
 import { isRtl } from '@/lib/ai.ts';
 import { displayTitle, platformOf, setupSteps } from '@/app/_components/format.ts';
@@ -48,24 +49,46 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<Re
   const topic = first(sp.topic)?.trim() || undefined;
   const q = first(sp.q)?.trim() || undefined;
   const shared = first(sp.shared) === '1';
+  // Not on New, the home page: it is a short queue to work through, not something to dig in.
+  const showFilters = tab !== 'new' || Boolean(q || shared);
+  const filter = (name: string) => (showFilters ? first(sp[name])?.trim() || undefined : undefined);
+  const source = filter('source');
+  const kind = filter('kind');
+  const since = SINCES.find((w) => w === filter('since'));
+  const length = LENGTHS.find((l) => l === filter('length'));
+  const filtered = Boolean(source || kind || since || length);
+  // Filters ride along on every link that changes the page or the topic.
+  const withFilters = (p: URLSearchParams) => {
+    if (source) p.set('source', source);
+    if (kind) p.set('kind', kind);
+    if (since) p.set('since', since);
+    if (length) p.set('length', length);
+    return p;
+  };
   const limit = 60;
   const requested = Number(first(sp.page));
   const page = Number.isSafeInteger(requested * limit) && Number.isInteger(requested) && requested > 0 ? requested : 1;
-  const pageHref = (n: number) => {
+  // The list as it is, without paging or filters.
+  const listParams = () => {
     const p = new URLSearchParams({ tab: tabParam(tab) });
     if (q) p.set('q', q);
     if (topic) p.set('topic', topic);
     if (shared) p.set('shared', '1');
+    return p;
+  };
+  const pageHref = (n: number) => {
+    const p = withFilters(listParams());
     if (n > 1) p.set('page', String(n));
     return `/?${p}`;
   };
 
   // Search by meaning when the embedding service answers; plain word search when it does not.
   const qv = q && embedKey() ? await embedQuery(q).catch(() => null) : null;
-  const [{ items, total }, counts, topicList, tgLink, hidden, goals, savedFromWeb, ua, t] = await Promise.all([
-    listPage(user.id, { tab, topic, q, qv, shared, limit, offset: (page - 1) * limit }),
+  const [{ items, total }, counts, topicList, facets, tgLink, hidden, goals, savedFromWeb, ua, t] = await Promise.all([
+    listPage(user.id, { tab, topic, q, qv, shared, source, kind, since, length, limit, offset: (page - 1) * limit }),
     getCounts(user.id),
     getTopics(user.id),
+    getFacets(user.id),
     connectLink(user).catch(() => null),
     getSetting(user.id, 'setup_hidden'),
     getSetting(user.id, 'goals'),
@@ -80,14 +103,14 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<Re
     ? { heading: ti.results(q), sub: items.length === 0 ? ti.nothingMatched : ti.found(total) }
     : shared
       ? { heading: ti.shared(total), sub: ti.sharedSub }
-      : copy(tab, topic ? total : counts[tab], expireDays(user), ti);
+      : copy(tab, topic || filtered ? total : counts[tab], expireDays(user), ti);
 
   const chipHref = (t: string) => {
     const p = new URLSearchParams({ tab: tabParam(tab) });
     if (q) p.set('q', q);
     if (shared) p.set('shared', '1');
     if (topic !== t) p.set('topic', t);
-    return `/?${p.toString()}`;
+    return `/?${withFilters(p)}`;
   };
 
   const brand = (
@@ -175,6 +198,39 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<Re
           </div>
         )}
 
+        {showFilters && counts.all > 0 && (
+          <FilterForm className="filters" action="/" method="get" aria-label={ti.filters}>
+            <input type="hidden" name="tab" value={tabParam(tab)} />
+            {q && <input type="hidden" name="q" value={q} />}
+            {topic && <input type="hidden" name="topic" value={topic} />}
+            {shared && <input type="hidden" name="shared" value="1" />}
+            <select name="source" aria-label={ti.platform} className="field field--tall" defaultValue={source ?? ''}>
+              <option value="">{ti.anyPlatform}</option>
+              {/* A platform the list is filtered by stays a choice even when no item has it any more. */}
+              {[...new Set([...facets.sources, ...(source ? [source] : [])])].map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+            <select name="kind" aria-label={ti.kind} className="field field--tall" defaultValue={kind ?? ''}>
+              <option value="">{ti.anyKind}</option>
+              {[...new Set([...facets.kinds, ...(kind ? [kind] : [])])].map((k) => <option key={k} value={k}>{t.kinds[k] ?? k}</option>)}
+            </select>
+            <select name="since" aria-label={ti.when} className="field field--tall" defaultValue={since ?? ''}>
+              <option value="">{ti.anyTime}</option>
+              {SINCES.map((w) => <option key={w} value={w}>{ti.since[w]}</option>)}
+            </select>
+            <select name="length" aria-label={ti.length} className="field field--tall" defaultValue={length ?? ''}>
+              <option value="">{ti.anyLength}</option>
+              {LENGTHS.map((l) => <option key={l} value={l}>{ti.lengths[l]}</option>)}
+            </select>
+            {/* With scripts on, a change applies at once (FilterForm); without them this button does it. */}
+            <noscript><button type="submit" className="btn btn--soft">{ti.applyFilters}</button></noscript>
+            {filtered && (
+              <a className="linklike" href={`/?${listParams()}`}>
+                {ti.clearFilters}
+              </a>
+            )}
+          </FilterForm>
+        )}
+
         <ChatConnection user={user} telegramLink={tgLink} inbox refreshOnConnect={Boolean(q)} />
 
         {!items.length && setup}
@@ -185,7 +241,7 @@ export default async function Inbox({ searchParams }: { searchParams: Promise<Re
             <p>{ti.emptyText}</p>
           </div>
         ) : items.length === 0 ? (
-          <p className="empty empty--line">{q ? ti.noMatch : ti.nothingHere}</p>
+          <p className="empty empty--line">{q ? ti.noMatch : filtered ? ti.noFilterMatch : ti.nothingHere}</p>
         ) : null}
 
         {items.length > 0 && (
