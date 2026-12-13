@@ -367,7 +367,7 @@ test('shelves hold ready items with a shelf Enrichment, and leave dropped ones o
   const keptArchived = await item('kept book', `${shelf('book')}, kept = true, archived_at = now()`);
   await item('dropped', `${shelf('movie')}, archived_at = now()`);
   await item('pending', `${shelf('event')}, status = 'pending'`);
-  await item('repo', shelf('repo'));
+  await item('claims', shelf('claims'));
   await item('plain');
   assert.deepEqual(ids(await I.shelfItems(U)).sort(), [recipe, keptArchived].sort());
   assert.equal((await I.counts(U)).shelves, 2);

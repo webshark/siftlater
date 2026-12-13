@@ -153,7 +153,8 @@ export type Counts = Record<Tab, number> & {
 };
 
 /** Enrichment types the Shelves page gathers across items. */
-export const SHELF_TYPES = ['recipe', 'book', 'movie', 'music', 'podcast', 'place', 'itinerary', 'event', 'deal', 'job'];
+export const SHELF_TYPES = ['recipe', 'book', 'movie', 'music', 'podcast', 'game', 'paper', 'course', 'place', 'itinerary', 'event',
+  'deal', 'job', 'repo', 'tool', 'model', 'package', 'app', 'howto', 'workout', 'checklist', 'prompts', 'snippets'];
 const SHELF_MATCH = SHELF_TYPES.map((type) => JSON.stringify([{ type }]));
 // An archived item stays off the shelves unless it was kept: dropping one says it is not wanted.
 const ON_SHELF = `status = 'ready' and (archived_at is null or kept)`;

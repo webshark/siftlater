@@ -1400,6 +1400,31 @@ test('shelves gather Enrichments across items and leave past dates off Coming up
   assert.deepEqual(s.cookbook.map((c) => c.recipe.name), ['Soup']);
   assert.deepEqual(s.media.map((m) => m.detail.name), ['Film']);
   assert.deepEqual(s.places.map((a) => [a.area, a.places.map((p) => p.place.name)]), [['Lisbon', ['Cafe A', 'Shop C']], ['Other places', ['Bar B']]]);
+
+  // Things to try, follow and copy, and the Details that join the reading list and the watch list.
+  const more = shelves([
+    item(6, [{ type: 'repo', name: 'owner/tool', stars: 1, forks: 0, language: null, license: null, pushedAt: null, archived: false, checkedAt: at },
+      { type: 'app', name: 'Notes', facts: [], image: 'https://is1-ssl.mzstatic.com/a.png', checkedAt: at }]),
+    item(7, [{ type: 'howto', name: 'Fix a tap', steps: ['a', 'b', 'c'], tools: [], materials: [], checkedAt: at },
+      { type: 'checklist', items: ['x', 'y'], checkedAt: at }]),
+    item(8, [{ type: 'prompts', entries: [{ text: 'p', attribution: null }], checkedAt: at },
+      { type: 'snippets', entries: [{ text: 'a', attribution: null }, { text: 'b', attribution: null }], checkedAt: at }]),
+    item(9, [{ type: 'paper', name: 'Attention', facts: [], checkedAt: at }, { type: 'game', name: 'Chess', facts: [], checkedAt: at },
+      { type: 'claims', entries: [], checkedAt: at }]),
+  ], '2026-12-05');
+  assert.deepEqual(more.toolbox.map((t) => [t.kind, t.name, t.image ?? null]), [['repo', 'owner/tool', null], ['app', 'Notes', 'https://is1-ssl.mzstatic.com/a.png']]);
+  assert.deepEqual(more.guides.map((g) => [g.kind, g.name, g.steps]), [['howto', 'Fix a tap', 3], ['checklist', null, 2]]);
+  assert.deepEqual(more.copy.map((c) => [c.item.id, c.prompts, c.snippets]), [[8, 1, 2]], 'one card for an item with both');
+  assert.deepEqual(more.reading.map((r) => r.detail?.name), ['Attention']);
+  assert.deepEqual(more.media.map((m) => m.detail.name), ['Chess']);
+});
+
+test('every Enrichment a shelf shows is one the shelves query selects', async () => {
+  const { SHELF_TYPES } = await import('./items.ts');
+  const { readFileSync } = await import('node:fs');
+  const code = readFileSync(new URL('./shelves.ts', import.meta.url), 'utf8');
+  const used = [...code.matchAll(/(?:e\.type|kind) === '([a-z]+)'/g)].map((m) => m[1]).filter((t) => t !== 'pick');
+  for (const type of new Set(used)) assert.ok(SHELF_TYPES.includes(type), `${type} is sorted onto a shelf but shelfItems never loads it`);
 });
 
 test('the monthly save limit is a positive whole number, or none', async () => {

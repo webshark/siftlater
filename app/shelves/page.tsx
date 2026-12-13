@@ -58,6 +58,9 @@ export default async function ShelvesPage() {
     ['reading', t.reading, s.reading.length],
     ['watch', t.watch, s.media.length],
     ['places', t.places, s.places.reduce((n, a) => n + a.places.length, 0) + s.trips.length],
+    ['toolbox', t.toolbox, s.toolbox.length],
+    ['guides', t.guides, s.guides.length],
+    ['copy', t.copy, s.copy.length],
   ];
   const shown = nav.filter(([, , n]) => n > 0);
 
@@ -123,8 +126,10 @@ export default async function ShelvesPage() {
         {s.reading.length > 0 && (
           <Shelf id="reading" icon="book" title={t.reading} count={s.reading.length}>
             <div className="shelf-grid">
-              {s.reading.map(({ item, book }, i) => (
+              {s.reading.map(({ item, book, detail }, i) => book ? (
                 <ShelfCard key={i} item={item} image={coverUrl(book)} name={book.name} meta={book.authors.join(', ')} />
+              ) : (
+                <ShelfCard key={i} item={item} name={detail?.name || title(item)} meta={detail && t.readKinds[detail.type]} />
               ))}
             </div>
           </Shelf>
@@ -171,6 +176,37 @@ export default async function ShelvesPage() {
                 </div>
               </div>
             )}
+          </Shelf>
+        )}
+
+        {s.toolbox.length > 0 && (
+          <Shelf id="toolbox" icon="package" title={t.toolbox} count={s.toolbox.length}>
+            <div className="shelf-grid">
+              {s.toolbox.map(({ item, kind, name, image }, i) => (
+                <ShelfCard key={i} item={item} image={image} shape="square" name={name} meta={t.toolKinds[kind]} />
+              ))}
+            </div>
+          </Shelf>
+        )}
+
+        {s.guides.length > 0 && (
+          <Shelf id="guides" icon="steps" title={t.guides} count={s.guides.length}>
+            <div className="shelf-grid">
+              {s.guides.map(({ item, kind, name, steps }, i) => (
+                <ShelfCard key={i} item={item} name={name || title(item)} meta={t.guideSteps[kind](steps)} />
+              ))}
+            </div>
+          </Shelf>
+        )}
+
+        {s.copy.length > 0 && (
+          <Shelf id="copy" icon="code" title={t.copy} count={s.copy.length}>
+            <div className="shelf-grid">
+              {s.copy.map(({ item, prompts, snippets }, i) => (
+                <ShelfCard key={i} item={item} name={title(item)}
+                  meta={[prompts && t.copyCount.prompts(prompts), snippets && t.copyCount.snippets(snippets)].filter(Boolean).join(' · ')} />
+              ))}
+            </div>
           </Shelf>
         )}
       </div>
