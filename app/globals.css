@@ -937,6 +937,11 @@ button {
   text-align: center;
 }
 
+/* On a phone the invitation's link starts its own line, so it is not split across two. */
+@media (max-width: 719.98px) {
+  .foot__invite span { display: block; }
+}
+
 .foot__links {
   display: flex;
   flex-wrap: wrap;

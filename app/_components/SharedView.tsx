@@ -122,7 +122,7 @@ export async function SharedView({ item, token }: { item: SharedItem; token?: st
         </article>
 
         <footer className="foot" lang={uiLang} dir={dirOf(uiLang)} data-ui>
-          {invite && <p>{ui.share.invite} <a href={invite}>{ui.share.inviteLink}</a></p>}
+          {invite && <p className="foot__invite"><span>{ui.share.invite}</span> <a href={invite}>{ui.share.inviteLink}</a></p>}
           <p className="muted">{ui.share.summarized[0]}<a href={SOURCE_URL} target="_blank" rel="noopener">SiftLater</a>{ui.share.summarized[1]}</p>
           <Credit />
         </footer>
