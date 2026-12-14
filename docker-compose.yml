@@ -1,6 +1,6 @@
 # SiftLater on your own machine or server, with its own Postgres. Set up: see "Run it with Docker" in the README.
 #   cp .env.example .env   # fill in, including POSTGRES_PASSWORD
-#   docker compose up -d --build
+#   docker compose up -d           # pulls the published image; add --build to build this folder's code instead
 services:
   db:
     image: pgvector/pgvector:pg17
@@ -29,9 +29,10 @@ services:
       retries: 20
 
   # Creates or updates the tables, then exits. Runs again on every `docker compose up`.
+  # The image is pulled from ghcr.io when this machine has none; with no published one for its processor, it is built here.
   migrate:
     build: .
-    image: siftlater
+    image: ghcr.io/webshark/siftlater:latest
     command: ["node", "scripts/migrate.mjs"]
     env_file: .env
     environment: &db
@@ -44,7 +45,7 @@ services:
       db-proxy: { condition: service_healthy }
 
   app:
-    image: siftlater
+    image: ghcr.io/webshark/siftlater:latest
     restart: unless-stopped
     env_file: .env
     environment: *db
@@ -55,7 +56,7 @@ services:
 
   # The morning run, the weekly digest and the WhatsApp retry, on the same clock as on Vercel.
   scheduler:
-    image: siftlater
+    image: ghcr.io/webshark/siftlater:latest
     restart: unless-stopped
     command: ["node", "--experimental-strip-types", "--no-warnings", "scripts/scheduler.mjs"]
     env_file: .env
