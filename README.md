@@ -24,7 +24,9 @@ up to three saves in the morning. Run it on Vercel or Docker with the AI provide
 back in chat. If you’ve added an onboarding goal, the saved page can suggest a next step, like letting visitors
 try a sample dashboard. Favorite it, bring it back later or mark it done.
 
-[Deploy to Vercel](#deploy-button) · [Run it with Docker](#run-it-with-docker) · [Join the hosted beta waitlist](https://app.siftlater.com/login?join=1)
+[Try the demo](https://demo.siftlater.com) · [Deploy to Vercel](#deploy-button) · [Run it with Docker](#run-it-with-docker) · [Join the hosted beta waitlist](https://app.siftlater.com/login?join=1)
+
+The demo signs in with the password `siftlater-demo`. It is read-only, with sample saves for a made-up person's goals.
 
 If you’d like to follow the project, give [SiftLater a star on GitHub](https://github.com/webshark/siftlater).
 
