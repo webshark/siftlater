@@ -123,7 +123,7 @@ An account can send one connection request a minute and five a day. To unlink a 
 
 The private retry schedule checks for interrupted work every ten minutes. To recover queued work manually, run `npm run whatsapp:retry` with the webhook deployment's database and instance settings. A worker lease lasts six minutes. Each run works through the waiting messages, and a message that was started five times without finishing is dropped with a notice in the chat. If a provider call ended without a confirmed result, check the item or the chat history before explicitly trying it again.
 
-Green-API's successful send response means queued. A scheduled item is counted as picked, warned or resurfaced only on a delivered/read receipt for that message and active recipient. A missing receipt leaves the archive clock untouched. If cards stop, check instance authorization, webhook settings, plan chat limits and the configured media host for audio. A shared number has one provider queue.
+Green-API's successful send response means queued. A scheduled item is counted as picked, warned or resurfaced only on a delivered/read receipt for that message and active recipient. A missing receipt leaves the archive clock untouched. The 10-minute retry job also asks Green-API whether the number is still connected; while it is not, the owner gets a Telegram message at once and again every 3 hours. If cards stop, check instance authorization, webhook settings, plan chat limits and the configured media host for audio. A shared number has one provider queue.
 
 Know what you are relying on:
 

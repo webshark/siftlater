@@ -1322,9 +1322,10 @@ test('scheduled WhatsApp warnings advance only named, still-waiting items on mat
   await sql`delete from wa_instance_state where instance=${instance}`;
 });
 
-test('a shared WhatsApp queue pauses on disconnect, alerts once and records picks and digests on delivery', async t => {
-  const { queueSchedule, runScheduleQueue, scheduleWebhook } = await import('./wa-schedule.ts');
+test('a shared WhatsApp queue pauses on disconnect, alerts once per 3 hours and records picks and digests on delivery', async t => {
+  const { checkInstance, queueSchedule, runScheduleQueue, scheduleWebhook } = await import('./wa-schedule.ts');
   const instance='44002';
+  let live: unknown;
   const settings = { GREEN_API_URL:'https://44002.api.greenapi.com', GREEN_API_INSTANCE:instance,
     GREEN_API_TOKEN:'test-only', GREEN_API_WEBHOOK_TOKEN:'test-only-'.repeat(3), SIFT_WHATSAPP_SCHEDULES:'on',
     TELEGRAM_BOT_TOKEN:'345678:'+'x'.repeat(32) };
@@ -1339,6 +1340,7 @@ test('a shared WhatsApp queue pauses on disconnect, alerts once and records pick
     const host=new URL(typeof url==='string'?url:url.url??url).hostname;
     if (host==='api.telegram.org') { calls.push('alert'); return Response.json({ok:true,result:{}}); }
     if (host==='44002.api.greenapi.com') {
+      if (String(url).includes('/getStateInstance/')) return live ? Response.json({stateInstance:live}) : new Response('',{status:500});
       const chat=JSON.parse(String(init?.body)).chatId;
       calls.push(chat);
       if (chat==='12345678@c.us') return new Response('',{status:503});
@@ -1364,6 +1366,12 @@ test('a shared WhatsApp queue pauses on disconnect, alerts once and records pick
   await scheduleWebhook({...state,stateInstance:'blocked'},instance);
   await runScheduleQueue(instance);
   assert.deepEqual(calls,['alert']);
+  // Still down three hours later: said again, once.
+  await sql`update settings set value=${String(Date.now()-3*3_600_000)} where user_id=${U} and key='wa_alert_at'`;
+  await runScheduleQueue(instance);
+  await runScheduleQueue(instance);
+  assert.deepEqual(calls,['alert','alert']);
+  calls.pop();
   await scheduleWebhook({...state,timestamp:state.timestamp+1,stateInstance:'authorized'},instance);
   await runScheduleQueue(instance);
   assert.deepEqual(calls,['alert',a.chat,b.chat,b.chat]);
@@ -1375,6 +1383,24 @@ test('a shared WhatsApp queue pauses on disconnect, alerts once and records pick
     await scheduleWebhook({...receipt,status:'read'},instance);
     if (kind==='pick') assert.ok((await row(id)).picked_at);
   }
+  // A logout whose webhook never came is found by asking. A failed or unknown answer changes nothing.
+  const stored=async()=>(await sql`select state,changed_at from wa_instance_state where instance=${instance}`)[0];
+  await assert.rejects(checkInstance(instance));
+  live='something new';
+  await checkInstance(instance);
+  assert.equal((await stored()).state,'authorized');
+  await sql`update wa_instance_state set changed_at=changed_at-60 where instance=${instance}`;
+  live='notAuthorized';
+  await checkInstance(instance);
+  const down=await stored();
+  assert.equal(down.state,'notAuthorized');
+  await sql`update wa_instance_state set changed_at=changed_at-60 where instance=${instance}`;
+  await checkInstance(instance);
+  assert.equal(Number((await stored()).changed_at),Number(down.changed_at)-60,'an unchanged state keeps its time');
+  calls.length=0;
+  await runScheduleQueue(instance);
+  assert.deepEqual(calls,['alert'],'a new outage is reported at once, whenever the last one was');
+  await sql`delete from settings where user_id=${U} and key='wa_alert_at'`;
   const digest=await sql`select value from settings where user_id=${b.uid} and key='last_digest_at'`;
   assert.ok(Number(digest[0]?.value)>0);
   assert.ok(!(await sql`select from settings where user_id=${a.uid} and key='last_digest_at'`).length);

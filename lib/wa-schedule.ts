@@ -1,7 +1,7 @@
 // Scheduled work is reserved per local day before any provider call. Green-API's queue
 // acceptance identifies a send. Only its delivered/read webhook advances the user's clocks.
 import { randomBytes } from 'node:crypto';
-import { sql } from './db.ts';
+import { getSetting, setSetting, sql } from './db.ts';
 import { applyScheduledReceipt } from './items.ts';
 import { getUser } from './users.ts';
 import { OWNER_ID } from './auth.ts';
@@ -55,15 +55,29 @@ export async function setInstanceState(instance: string, state: string, seconds:
       (wa_instance_state.changed_at=excluded.changed_at and wa_instance_state.state<>excluded.state and excluded.state<>'authorized')`;
 }
 
+/** Asks Green-API for the state itself, because the webhook that reports a logout can get lost. */
+export async function checkInstance(instance: string) {
+  const state = (await green('getStateInstance'))?.stateInstance;
+  if (!states.has(state)) return;
+  const [known] = await sql`select state from wa_instance_state where instance=${instance}`;
+  // Only a change is written, so changed_at keeps saying when the number went down.
+  if (known?.state !== state) await setInstanceState(instance, state, Math.floor(Date.now() / 1000));
+}
+
+// One message is easy to miss among the day's cards, so it repeats for as long as the number is down.
+const REMIND_MS = 3 * 3_600_000;
+
 async function alertOwner(instance: string) {
-  const [r] = await sql`update wa_instance_state set alerted=true,alert_pending=false where instance=${instance} and alert_pending returning changed_at`;
+  const remind = Date.now() - Number((await getSetting(OWNER_ID, 'wa_alert_at')) ?? 0) >= REMIND_MS;
+  const [r] = await sql`update wa_instance_state set alerted=true,alert_pending=false where instance=${instance}
+    and (alert_pending or (${remind} and alerted and state<>'authorized')) returning changed_at`;
   if (!r) return;
   console.warn('WhatsApp instance unavailable. Scheduled sends paused.');
-  const owner = await getUser(OWNER_ID);
-  if (owner?.status === 'active' && owner.chat_id) {
-    try { await telegramSend(owner.chat_id, botStrings(language(owner)).whatsAppDown); }
-    catch { await sql`update wa_instance_state set alerted=false,alert_pending=true where instance=${instance} and changed_at=${r.changed_at}`; }
-  }
+  try {
+    await setSetting(OWNER_ID, 'wa_alert_at', String(Date.now()));
+    const owner = await getUser(OWNER_ID);
+    if (owner?.status === 'active' && owner.chat_id) await telegramSend(owner.chat_id, botStrings(language(owner)).whatsAppDown);
+  } catch { await sql`update wa_instance_state set alerted=false,alert_pending=true where instance=${instance} and changed_at=${r.changed_at}`; }
 }
 
 // The webhook for an API send and the outgoing journal carry our unique link or button ID.

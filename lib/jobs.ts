@@ -9,7 +9,7 @@ import { counts, markResurfaced, resurfaceKept, unviewed } from './items.ts';
 import { esc, siteUrl } from './telegram.ts';
 import { digestDay, speechSetup, whatsAppSetup } from './config.ts';
 import { scheduledChat, send } from './chat.ts';
-import { queueSchedule, runScheduleQueue } from './wa-schedule.ts';
+import { checkInstance, queueSchedule, runScheduleQueue } from './wa-schedule.ts';
 import { reconcileCard } from './wa-storage.ts';
 import { drainWa } from './wa-handler.ts';
 import { waText } from './whatsapp.ts';
@@ -77,7 +77,8 @@ export async function whatsAppRetryJob() {
   // One failing part must not cut the others short. A single save can take minutes, so new events are
   // started only in the first two; one left unfinished keeps its lease for the next run.
   await Promise.all([
-    runScheduleQueue(cfg.instance).catch(failed),
+    // The check goes first, so a number found down is reported in this same run.
+    checkInstance(cfg.instance).catch(failed).then(() => runScheduleQueue(cfg.instance)).catch(failed),
     reconcileCard(cfg.instance).catch(failed),
     drainWa(cfg.instance, 120_000).catch(failed),
   ]);

@@ -155,7 +155,7 @@ const en = {
     'Then send articles or videos here whenever you want to come back to them.\n\nThis request expires in 10 minutes.',
   accountNumber: (id: number) => `SiftLater account #${id}`,
   numberTaken: 'Someone asked to connect this number to another SiftLater account. Nothing changed. To move this chat, send /disconnect here first.',
-  whatsAppDown: 'WhatsApp is disconnected. Check the linked number in Green-API. Scheduled WhatsApp messages are paused.',
+  whatsAppDown: '⚠️ WhatsApp is disconnected or restricted. Links people send it may not be saved, and replies may not go out. Check the linked number in Green-API.',
 };
 
 export type BotStrings = typeof en;
@@ -297,7 +297,7 @@ const he: BotStrings = {
     'אחר כך אפשר לשלוח לכאן כתבות או סרטונים בכל פעם שרוצים לחזור אליהם.\n\nהבקשה תפוג בעוד 10 דקות.',
   accountNumber: (id) => `חשבון SiftLater מספר ${id}`,
   numberTaken: 'מישהו ביקש לחבר את המספר הזה לחשבון SiftLater אחר. שום דבר לא השתנה. כדי להעביר את הצ׳אט, יש לשלוח כאן קודם /disconnect.',
-  whatsAppDown: 'WhatsApp מנותק. כדאי לבדוק את המספר המקושר ב־Green-API. ההודעות המתוזמנות ב־WhatsApp מושהות.',
+  whatsAppDown: '⚠️ WhatsApp מנותק או מוגבל. ייתכן שקישורים שנשלחים אליו לא נשמרים ושתשובות לא יוצאות. צריך לבדוק את המספר המקושר ב־Green-API.',
 };
 
 const BOT: Record<Lang, BotStrings> = { en, he };
