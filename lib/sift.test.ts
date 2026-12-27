@@ -637,6 +637,51 @@ test('the call that writes shareable fields never sees the reader\'s profile, no
   }
 });
 
+test('a summary written in the wrong script is asked for once more, and never fails the save', async () => {
+  const { summarize } = await import('./ai.ts');
+  const real = globalThis.fetch;
+  const saved = { ...process.env };
+  const he = 'הסרטון מציג שיטת מסחר בת שלושה שלבים לניהול עסקאות.';
+  const en = 'The video presents a three step trading method.';
+  const prompts: string[] = [];
+  // Answers each call with the next reply; null is a call that fails.
+  const run = async (content: string, ...replies: ([language: string | null, summary: string] | null)[]) => {
+    prompts.length = 0;
+    globalThis.fetch = (async (_url: string, init: any) => {
+      prompts.push(JSON.stringify(JSON.parse(init.body).messages));
+      const reply = replies[prompts.length - 1];
+      if (!reply) return new Response('{"error":"bad"}', { status: 400 });
+      const [language, summary] = reply;
+      const answer = { language, title: 'T', summary, takeaways: [], topic: 'Money', tags: [], recipe: null, places: [], sourceDetails: null, tools: [], checklist: null };
+      return new Response(JSON.stringify({
+        model: 'm', created_at: new Date().toISOString(), message: { role: 'assistant', content: JSON.stringify(answer) },
+        done: true, done_reason: 'stop', prompt_eval_count: 1, eval_count: 1,
+      }), { headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch;
+    return [(await summarize({ kind: 'short', source: 'TikTok', content, topics: [] })).summary, prompts.length];
+  };
+  try {
+    process.env.SIFT_AI = 'ollama';
+    const page = 'An English transcript about trading.';
+    assert.deepEqual(await run(page, ['en', he], ['en', en]), [en, 2]);
+    assert.match(prompts[1], /in English, and in no other language/);
+    assert.deepEqual(await run(page, ['en', en]), [en, 1]);
+    assert.deepEqual(await run(page, ['en', he], ['en', he]), [he, 2]);
+    assert.deepEqual(await run(page, ['en', he], null), [he, 2]);
+    // The source's own script outranks the language the model names.
+    assert.deepEqual(await run(he, ['en', en], ['he', he]), [he, 2]);
+    // Persian shares the Arabic script; an unnamed language is left alone.
+    const fa = 'این ویدیو یک روش سه مرحله‌ای برای معامله را معرفی می‌کند.';
+    assert.deepEqual(await run('.', ['fa', fa]), [fa, 1]);
+    assert.deepEqual(await run(fa, ['fa', en], ['fa', fa]), [fa, 2]);
+    assert.match(prompts[1], /in Persian, and in no other language/);
+    assert.deepEqual(await run('.', [null, he]), [he, 1]);
+  } finally {
+    globalThis.fetch = real;
+    process.env = saved;
+  }
+});
+
 test('Facebook: reels and videos are recognized, share links are tidied, and the player address is safe', async () => {
   const { classify, normalizeUrl, parseTranscript } = await import('./extract.ts');
   const { embedFor } = await import('./embed.ts');
