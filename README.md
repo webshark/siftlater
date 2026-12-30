@@ -9,6 +9,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/webshark/siftlater" alt="License: AGPL-3.0"></a>
   <a href="https://github.com/webshark/siftlater/commits/main"><img src="https://img.shields.io/github/last-commit/webshark/siftlater" alt="Last commit"></a>
+  <a href="https://www.opensourcealternatives.to"><img src="https://www.opensourcealternatives.to/badge-osa.svg" height="20" alt="As seen on Open Source Alternatives"></a>
 </p>
 
 <p align="center">
