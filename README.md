@@ -249,7 +249,7 @@ Found a security problem? [SECURITY.md](SECURITY.md) says how to report it priva
 - `lib/extract.ts` reads a link; `lib/ai.ts` summarizes; `lib/process.ts` ties the two together.
 - `lib/items.ts` holds every query about saved items. Search uses Postgres full-text search for words and `pgvector` for meaning.
 - `proxy.ts` and `lib/auth.ts` are the password gate.
-- `lib/jobs.ts` holds the morning job, the weekly digest and the WhatsApp retry (every 10 minutes). On Vercel, `vercel.ts` runs them through `app/api/daily`, `app/api/digest` and `app/api/whatsapp-retry`; with Docker, `scripts/scheduler.mjs` runs them.
+- `lib/jobs.ts` holds the morning job, the weekly digest and the WhatsApp retry (hourly on Vercel, every 10 minutes with Docker). On Vercel, `vercel.ts` runs them through `app/api/daily`, `app/api/digest` and `app/api/whatsapp-retry`; with Docker, `scripts/scheduler.mjs` runs them.
 
 See `AGENTS.md` for the architecture, the rules the code relies on, and the gotchas.
 

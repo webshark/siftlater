@@ -30,7 +30,7 @@ sign-up, invites or roles; do not add them here.
   Ollama) for summaries and answers, embeddings and text to speech. Docs for the installed version are in
   `node_modules/ai/docs/`.
 - Vercel: Fluid Compute functions, Vercel Schedules (`vercel.ts`): hourly for the morning run and the digest,
-  every 10 minutes for the WhatsApp retry.
+  and at 3 minutes past for the WhatsApp retry (every 10 minutes with Docker).
 - Telegram Bot API and Green-API (WhatsApp), each called directly with `fetch` (no bot library). Both are
   optional, but at least one must be set up.
 - Video transcripts (optional) from ScrapeCreators, directly or through treg (`https://treg.to`), which
@@ -63,7 +63,7 @@ Run `npm run typecheck && npm test` before you finish any change, and `npm run t
 | `lib/chat.ts` | Picks a user's chat, Telegram or WhatsApp (`notificationChat`, `scheduledChat`), and sends replies and cards to either (`send`). Scheduled WhatsApp messages are queued in `lib/wa-schedule.ts` instead |
 | `lib/whatsapp.ts` | Green-API calls, buttons, and `waText` / `trustedUrl`, which keep outside text from becoming a link |
 | `lib/wa-storage.ts`, `lib/wa-events.ts` | WhatsApp linking requests and sent cards; the inbound event queue and its leases |
-| `app/api/whatsapp-retry/route.ts`, `scripts/whatsapp-retry.mjs` | Every 10 minutes (or by hand): reclaims WhatsApp work that was queued or interrupted |
+| `app/api/whatsapp-retry/route.ts`, `scripts/whatsapp-retry.mjs` | Hourly on Vercel, every 10 minutes with Docker (or by hand): reclaims WhatsApp work that was queued or interrupted |
 | `lib/wa-schedule.ts` | Scheduled WhatsApp sends, matched delivery receipts and state alerts. Queue acceptance never starts the archive clock. |
 | `lib/users.ts` | Users: lookup by id, chat and link code; linking and unlinking a Telegram chat |
 | `lib/bot.ts` | Messages (save, question, commands) and button taps (`parseTap`, `handleTap`), cards, digest text |

@@ -70,7 +70,7 @@ export async function digestJob(now = new Date()) {
 
 const failed = (error: unknown) => console.error('whatsapp-retry:', error instanceof Error ? error.message.slice(0, 200) : 'unknown error');
 
-/** Every 10 minutes: WhatsApp work that was queued or interrupted. Does nothing without WhatsApp. */
+/** Hourly on Vercel, every 10 minutes with Docker: WhatsApp work that was queued or interrupted. Does nothing without WhatsApp. */
 export async function whatsAppRetryJob() {
   const cfg = whatsAppSetup();
   if (!cfg) return;
